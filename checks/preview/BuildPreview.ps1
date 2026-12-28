@@ -21,11 +21,19 @@ $sources=foreach($source in Get-ChildItem -LiteralPath $root -Filter '*.java' -F
             $text=$text.Replace('fav.clear();','all.keySet().retainAll(Arrays.asList(INITIAL.split(",")));fav.clear();')
             $text=$text.Replace('if(lib.linked()&&(lastSync','if(false&&(lastSync')
             $text=$text.Replace('if(!overlay()&&lastMinute!=minute)','if(false)')
+            $text=$text.Replace('if(showSpotlight&&rotate&&page', 'if(false&&showSpotlight&&rotate&&page')
             $text=$text.Replace('notifyReady=true','notifyReady=false')
             $text=$text.Replace('super.onNewIntent(i);checkPair(i);','super.onNewIntent(i);')
+            $text=$text.Replace('Showcase.load(this);','Showcase.load(this);if(getIntent().getBooleanExtra("show_prompt",false))panels.open(Panels.PROMPT);')
             if(!$text.Contains('Showcase.load(this);')){throw 'Missing preview data entry point.'}
         }
-        'Artwork.java' {$text=$text.Replace('private Bitmap stage(', 'Bitmap stage(')}
+        'Artwork.java' {$text=$text.Replace('private Bitmap stage(', 'Bitmap stage(').Replace('int budget=small?24:36;', 'int budget=48;')}
+        'Panels.java' {
+            # Use synthetic device states in screen captures. No network or Bluetooth access.
+            $text=$text.Replace('String link=tv.connection();','String link="Wi-Fi connected";')
+            $text=$text.Replace('devices.nearby.networkStatus(link)','"Connected"').Replace('devices.nearby.bluetoothStatus()','"Connected"')
+            $text=$text.Replace('android.provider.Settings.Global.getInt(h.getContentResolver(),android.provider.Settings.Global.ADB_ENABLED,0)==1','true')
+        }
         'Wallpapers.java' {
             if($SurfaceTest){$text=$text.Replace('return mode.getPhysicalWidth()>=3840&&mode.getPhysicalHeight()>=2160;', 'return true;')}
         }
@@ -41,7 +49,7 @@ $sources+="$PSScriptRoot\Showcase.java"
 & "$j\java.exe" -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $api --output $out "$out\code.jar" @libs
 New-Item -ItemType Directory -Force -Path "$out\assets\sample" | Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot\sample\featured.png","$PSScriptRoot\sample\programmes.png" -Destination "$out\assets\sample"
-& "$j\jar.exe" uf0 "$out\raw.apk" assets/GoogleSans.ttf assets/GoogleSans-OFL.txt assets/ZXing-Apache-2.0.txt assets/wallpapers -C $out classes.dex -C $out assets/sample/featured.png -C $out assets/sample/programmes.png
+& "$j\jar.exe" uf0 "$out\raw.apk" assets/GoogleSans.ttf assets/GoogleSans-OFL.txt assets/Symbols.ttf assets/MaterialSymbols-Apache-2.0.txt assets/badges/iplayer.webp assets/badges/prime.webp assets/badges/netflix.webp assets/badges/spotify.webp assets/ZXing-Apache-2.0.txt assets/wallpapers -C $out classes.dex -C $out assets/sample/featured.png -C $out assets/sample/programmes.png
 & "$bt\zipalign.exe" -f 4 "$out\raw.apk" "$out\aligned.apk"
 & "$j\java.exe" --enable-native-access=ALL-UNNAMED -jar "$bt\lib\apksigner.jar" sign --ks $debugKey --ks-key-alias androiddebugkey --ks-pass pass:android --out "$out\sample.apk" "$out\aligned.apk"
 & "$j\java.exe" --enable-native-access=ALL-UNNAMED -jar "$bt\lib\apksigner.jar" verify "$out\sample.apk"

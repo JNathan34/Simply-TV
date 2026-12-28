@@ -6,12 +6,18 @@ import static uk.plexpoint.tvhome.Home.*;
 /** Remote-operated account, quick settings and context sheets. */
 final class Panels {
     static final int ACCOUNT=1,LAYOUT=2,PINS=3,APP=4,PROFILES=5,RESET=6,DISCONNECT=7,REMOVE=8,
-        SOURCES=9,TITLE=10,ABOUT=11,TASTE=12,PRIVACY=13,VISIBLE=14,YOUTUBE=16,SUBS=17,YT_REMOVE=18,CLEAR=19,ENTERTAINMENT=20,AUDIO=21,AMBIENT=22,SETTINGS=23,MANAGE_ACCOUNTS=24,WALLPAPERS=25,REMOTE=26;
-    long drawMinute=-1;
-    int quickTile=1;
+        SOURCES=9,TITLE=10,ABOUT=11,TASTE=12,PRIVACY=13,VISIBLE=14,YOUTUBE=16,SUBS=17,YT_REMOVE=18,CLEAR=19,ENTERTAINMENT=20,AUDIO=21,AMBIENT=22,SETTINGS=23,MANAGE_ACCOUNTS=24,WALLPAPERS=25,REMOTE=26,UPDATE=27,WATCH=28,MOVE=29,
+        DISPLAY=30,SOUND=31,NETWORK=32,BLUETOOTH=33,REMOTES=34,ACCESS=35,STORAGE=36,PERMISSIONS=37,
+        DEVICE=38,TIME=39,MODE_TEST=40,NETWORKS=41,JOIN=42,PASSWORD=43,PAIR=44,SCANNER=45,DEVICE_INFO=46,PROMPT=47,STREAM=48;
+    long drawMinute=-1,lastStatus;
+    int quickTile=1,alertCount;
+    final AppMove mover;
+    final DevicePanels devices;
+    final Set<String> cleared=new HashSet<>();
     static final class Option {
         final String name,value;
         final Runnable press;
+        String icon="",pkg="";
         boolean toggle,enabled;
         Option(String n,String v,Runnable p){name=n;value=v;press=p;}
     }
@@ -27,7 +33,7 @@ final class Panels {
     Title media;
     final ArrayList<Option> rows=new ArrayList<>();
     final ArrayDeque<int[]> back=new ArrayDeque<>();
-    Panels(Home home){h=home;tv=new TvSettings(this);editor=new HomeEditor(this);}
+    Panels(Home home){h=home;tv=new TvSettings(this);editor=new HomeEditor(this);mover=new AppMove(home);devices=new DevicePanels(this);}
     void open(int next){
         back.clear();push(next);
         back.clear();
@@ -48,18 +54,65 @@ final class Panels {
         build();
         h.screen.drawerChanged();h.refresh();
     }
-    void close(){back.clear();portraits.clear();members.clear();mode=index=0;if(h.screen!=null)h.screen.drawerChanged();h.refresh();}
+    void close(){if(mode==ACCOUNT&&h.screen!=null)h.screen.quick.dismiss(this);devices.leaveAll();back.clear();portraits.clear();members.clear();mode=index=0;if(h.screen!=null)h.screen.drawerChanged();h.refresh();}
     void previous(){
+        devices.leaving(mode);
         if(back.isEmpty()){close();return;}
         if(mode==PROFILES){members.clear();portraits.clear();}
         int[] pair=back.pop();mode=pair[0];index=pair[1];build();h.screen.drawerChanged();
     }
+    String stream="";
+    void streaming(String pkg){stream=pkg;open(STREAM);}
     void app(String pkg){app=pkg;open(APP);}
     void title(Title t){if(t==null)return;media=t;open(TITLE);}
     void option(String text,Runnable cb){rows.add(new Option(text,"",cb));}
     void value(String text,String value,Runnable cb){rows.add(new Option(text,value,cb));}
     void toggle(String label,boolean on,Runnable cb){
         Option row=new Option(label,"",cb);row.toggle=true;row.enabled=on;rows.add(row);
+    }
+    void icon(String name){rows.get(rows.size()-1).icon=name;}
+    void appIcon(String id){rows.get(rows.size()-1).pkg=id;}
+    void alert(String id,String name,String note,String icon,Runnable press){
+        if(cleared.contains(id))return;
+        value(name,note,press);icon(icon);rows.get(rows.size()-1).pkg=id;alertCount++;
+    }
+    void quick(){
+        lastStatus=android.os.SystemClock.elapsedRealtime();
+        heading=h.accounts.name;
+        option("Settings",()->push(SETTINGS));
+        option("Switch account",()->push(PROFILES));
+        option("Screensaver",()->push(AMBIENT));icon("ambient");
+        String link=tv.connection();
+        value(link.startsWith("Ethernet")?"Ethernet":link.startsWith("Network")?"Network":"Wi-Fi",
+            devices.nearby.networkStatus(link),()->push(NETWORK));
+        rows.get(3).enabled=link.endsWith(" connected");
+        icon(link.startsWith("Ethernet")?"ethernet":"wifi");
+        if(h.all.containsKey(LIVE)&&!h.hiddenApps.contains(LIVE)){option("Live TV",h::live);icon("guide");}
+        else{option("Display",()->push(DISPLAY));icon("display");}
+        String bt=devices.nearby.bluetoothStatus();
+        value("Bluetooth",bt,()->push(BLUETOOTH));icon("bluetooth");
+        rows.get(5).enabled=bt.equals("Connected")||bt.equals("On");
+        value("Audio output",tv.audioOutput(),()->push(SOUND));icon("display");
+        option("Accessibility",()->{push(SETTINGS);tv.section=6;tv.inside=true;tv.build();});icon("access");
+        alertCount=0;
+        if(h.updates.available())alert("release."+h.updates.version(),"Software update",h.updates.summary(),"download",()->push(UPDATE));
+        if(link.equals("Offline"))alert("offline","No connection","Open network settings","wifi",()->push(NETWORK));
+        else cleared.remove("offline");
+        if(h.tube.relink())alert("youtube","Reconnect YouTube","Refresh your connection","play",()->push(YOUTUBE));
+        else cleared.remove("youtube");
+        try{
+            if(android.provider.Settings.Global.getInt(h.getContentResolver(),android.provider.Settings.Global.ADB_ENABLED,0)==1){
+                alert("debug","ADB debugging is on","About this device","code",()->push(DEVICE));
+            }else cleared.remove("debug");
+        }catch(RuntimeException ignored){}
+        if(alertCount>0){
+            option("Clear all",()->{
+                for(int i=0;i<alertCount;i++)cleared.add(rows.get(8+i).pkg);
+                index=6+quickTile;
+            });icon("trash");
+        }
+        option("Simply TV",()->{push(UPDATE);h.updates.manual();});icon("download");
+        option("Remote shortcuts",()->push(REMOTE));icon("help");
     }
     void resumeDirectory(){
         if(!h.tube.hasSetup()||h.tube.subscriptions.isEmpty())return;
@@ -76,6 +129,15 @@ final class Panels {
         return portraits.get(id);
     }
     void key(int key){
+        if(mode==PROMPT){
+            if(key==BACK||key==MENU)h.updates.later();
+            else if(key==LEFT||key==UP)index=0;
+            else if(key==RIGHT||key==DOWN)index=1;
+            else if(key==OK){if(index==0)h.updates.select();else h.updates.later();}
+            return;
+        }
+        if(mode==PASSWORD){devices.passwordKey(key);return;}
+        if(mode==MOVE){mover.key(key);return;}
         if(mode==SETTINGS){tv.key(key);return;}
         if(mode==LAYOUT){editor.key(key);return;}
         if(mode==WALLPAPERS){h.wallpapers.key(key);return;}
@@ -98,17 +160,16 @@ final class Panels {
             return;
         }
         if(key==MENU){close();return;}
+        if(mode==SOUND&&devices.soundKey(key))return;
         if(rows.isEmpty()){close();return;}
         if(mode==ACCOUNT){
-            if(key==UP||key==DOWN){
-                if(key==DOWN)index=index==0?quickTile:index<=2?3:clamp(index+1,rows.size());
-                else index=index==3?quickTile:index<=2?0:index-1;
-                return;
-            }
-            if((index==1||index==2)&&(key==LEFT||key==RIGHT)){
-                if(index==1&&key==LEFT){previous();return;}
-                index=quickTile=key==LEFT?1:2;return;
-            }
+            if(key==OK){rows.get(index).press.run();if(mode==ACCOUNT)build();return;}
+            if(index<8)quickTile=index%2;
+            else if(index>=rows.size()-2)quickTile=index-rows.size()+2;
+            index=Navigation.quick(index,rows.size(),key==LEFT?-1:key==RIGHT?1:0,key==UP?-1:key==DOWN?1:0,quickTile);
+            if(index<8)quickTile=index%2;
+            else if(index>=rows.size()-2)quickTile=index-rows.size()+2;
+            return;
         }
         if(key==UP||key==DOWN){index=clamp(index+(key==UP?-1:1),rows.size());return;}
         if(key==LEFT||key==RIGHT){
@@ -136,27 +197,44 @@ final class Panels {
         }
         h.save();
     }
-    void move(int delta){
-        int from=h.fav.indexOf(app);if(from<0)return;
-        int to=clamp(from+delta,h.fav.size());
-        Collections.swap(h.fav,from,to);h.save();close();
-    }
     void build(){
         rows.clear();sub="";
         boolean linked=h.accounts.linked();
         switch(mode){
-            case ACCOUNT:
-                heading=h.accounts.name;
-                sub=linked?"Google profile on this TV":"Guest profile on this TV";
-                option("Switch account",()->push(PROFILES));
-                option("Settings",()->push(SETTINGS));
-                option("Ambient mode",()->push(AMBIENT));
-                option("Customise home",()->push(LAYOUT));
-                option("Your services",()->push(SOURCES));
-                option("Edit favourite apps",()->push(PINS));
-                option("Live TV guide",h::live);
-                option("Privacy and preferences",()->push(PRIVACY));
-                option("Fire TV settings",h::settings);
+            case ACCOUNT:quick();break;
+            default:if(devices.current())devices.build();break;
+            case MOVE:case PROMPT:return;
+            case WATCH:
+                heading="Continue watching";sub="Choose the libraries for this profile.";
+                if(!h.lib.linked())option("Connect Plex",()->{close();h.shortcut("library");});
+                else if(h.lib.sections.isEmpty()){
+                    sub=h.lib.busy||h.lib.browsing?"Finding your libraries…":"No libraries loaded.";
+                    option("Refresh libraries",h.lib::sync);icon("refresh");
+                }else{
+                    Set<String> enabled=h.lib.enabledSections();
+                    for(Map.Entry<String,String> entry:h.lib.sections.entrySet()){
+                        String id=entry.getKey();
+                        toggle(entry.getValue(),enabled.contains(id),()->h.lib.chooseLibrary(id));icon("library");
+                    }
+                }
+                break;
+            case STREAM:
+                heading=h.services.label(stream);
+                sub="Signed in on this TV? Turn on recent releases in Library. TVmaze lists public releases. Availability varies by region.";
+                if(h.services.shown(stream)){
+                    toggle("Show in Library",h.services.enabled(stream),()->h.services.toggle(stream));
+                    option("Open "+heading,()->{close();h.launch(stream);});icon("external");
+                    if(h.services.enabled(stream)){
+                        String anchor=h.services.anchors.get(stream);
+                        if(anchor!=null){option("Browse recent releases",()->{close();h.services.browse(ServiceRows.BROWSE+stream);});icon("library");}
+                        else sub=h.services.loading?"Looking up releases…":"No recent TVmaze listings found this week. Open the app to browse its full catalogue.";
+                    }
+                }else option("Back",this::previous);
+                break;
+            case UPDATE:
+                heading="Software update";sub=h.updates.detail();
+                option(h.updates.action(),h.updates::select);icon(h.updates.available()?"download":"refresh");
+                if(h.updates.available()&&!h.updates.busy()){option("Check again",h.updates::manual);icon("refresh");}
                 break;
             case WALLPAPERS:
                 heading="Wallpapers";return;
@@ -168,7 +246,7 @@ final class Panels {
                     if(h.hiddenApps.contains(pkg))continue;
                     boolean audio=pkg.equals(SPOTIFY)||pkg.equals(Home.YOUTUBE)||pkg.equals("com.amazon.bueller.music");
                     if(mode==AUDIO?!audio:audio&&!pkg.equals(Home.YOUTUBE))continue;
-                    option(h.all.get(pkg).name,()->{close();h.launch(pkg);});
+                    option(h.all.get(pkg).name,()->{close();h.launch(pkg);});appIcon(pkg);
                 }
                 if(rows.isEmpty()){sub="No matching apps are visible.";option("Show or hide apps",()->push(VISIBLE));}
                 break;
@@ -205,16 +283,23 @@ final class Panels {
                 option("Keep my layout",this::previous);
                 option("Reset layout",()->{
                     h.tabs.flags=Navigation.DEFAULT;h.theme=0;h.size=1;h.spotlight=0;h.showClock=h.reduceMotion=h.appsFirst=false;
-                    h.showRecent=h.showResume=h.rotate=h.youtubePicks=true;
-                    h.wallpapers.reset();h.hiddenApps=new LinkedHashSet<>(UTILITY);h.pref.edit().remove("fav").apply();h.scan();h.catalog.resetRows();h.save();h.resetHome();h.toast("Layout restored");
+                    h.showBadges=h.showSpotlight=h.showRecent=h.showResume=h.rotate=h.youtubePicks=true;
+                    h.wallpapers.reset();h.hiddenApps=new LinkedHashSet<>(UTILITY);h.pref.edit().remove("fav").remove("appOrder").apply();h.fav.clear();h.scan();h.catalog.resetRows();h.save();h.resetHome();h.toast("Layout restored");
                 });break;
             case SOURCES:
-                heading="Your services";sub="Choose what appears on For you. Press Menu on a video to add its channel.";
+                heading="Your services";sub="Choose your Library services. Press Menu on a video to add its channel.";
+                if(h.lib.linked()){option("Continue watching",()->push(WATCH));icon("library");}
                 value("YouTube",h.tube.relink()?"Reconnect":h.tube.hasSetup()?h.tube.busy?"Syncing…":"Connected":"Connect",()->push(YOUTUBE));
                 toggle("YouTube in top picks",h.youtubePicks,()->{h.youtubePicks=!h.youtubePicks;h.save();});
                 toggle("UK programme guide",h.discover.guideOn(),()->{
                     h.pref.edit().putBoolean(h.discover.local("guide"),!h.discover.guideOn()).apply();h.discover.sync(true);h.loaded();
                 });
+                if(h.pref.contains("nativeSearch")&&h.services.shown(Home.YOUTUBE))
+                    toggle("Trending on YouTube",h.services.chartOn(),h.services::toggleChart);
+                for(String id:new String[]{NETFLIX,PRIME})if(h.services.shown(id)){
+                    toggle(h.services.label(id)+" releases",h.services.enabled(id),()->h.services.toggle(id));
+                    appIcon(id);
+                }
                 for(int i=0;i<Discover.CHANNELS.length;i++){
                     int n=i;toggle(Discover.CHANNELS[n],h.discover.enabled(n),()->h.discover.toggleChannel(Discover.IDS[n],Discover.CHANNELS[n]));
                 }
@@ -234,6 +319,9 @@ final class Panels {
                 if(connected){
                     if(!h.tube.subscriptions.isEmpty())value("All subscriptions",Integer.toString(h.tube.subscriptions.size()),()->push(SUBS));
                     option(h.tube.busy?"Syncing…":"Refresh subscriptions",()->h.tube.sync(true));
+                    if(h.tube.subscriptions.size()>32){
+                        option("Check every channel for uploads",()->h.tube.sync(true,true));icon("refresh");
+                    }
                 }
                 option("Open YouTube Home",()->{close();h.shortcut("youtube-home");});
                 if(linked){
@@ -263,46 +351,45 @@ final class Panels {
                 option("Keep connected",this::previous);
                 option("Disconnect",()->{h.lib.disconnect();h.catalog.forgetLibrary();h.finder.clear();h.resetHome();});break;
             case VISIBLE:
-                heading="Show or hide apps";sub="Only visible apps appear in Apps and search. Hiding an app also unpins it.";
+                heading="Show or hide apps";sub="Hidden apps also leave your favourites.";
                 ArrayList<String> visible=new ArrayList<>(h.all.keySet());
                 visible.sort((a,b)->h.all.get(a).name.compareToIgnoreCase(h.all.get(b).name));
-                for(String id:visible)toggle(h.all.get(id).name,!h.hiddenApps.contains(id),()->visibility(id));
+                for(String id:visible){toggle(h.all.get(id).name,!h.hiddenApps.contains(id),()->visibility(id));appIcon(id);}
                 break;
             case PINS:
-                heading="Favourite apps";sub="Select an app to pin it. Use Menu on a home tile to move it.";
+                heading="Favourite apps";sub="Choose your home screen apps.";
                 ArrayList<String> apps=new ArrayList<>(h.all.keySet());
                 apps.sort((a,b)->h.all.get(a).name.compareToIgnoreCase(h.all.get(b).name));
                 apps.removeAll(h.hiddenApps);
-                for(String id:apps)toggle(h.all.get(id).name,h.fav.contains(id),()->pin(id));
+                for(String id:apps){toggle(h.all.get(id).name,h.fav.contains(id),()->pin(id));appIcon(id);}
                 break;
             case APP:
                 heading=h.all.containsKey(app)?h.all.get(app).name:"App";
-                option("Open",()->{close();h.launch(app);});
-                if(Home.YOUTUBE.equals(app))option("YouTube subscriptions",()->push(YOUTUBE));
-                if(h.fav.contains(app)){
-                    if(h.fav.indexOf(app)>0)option("Move left",()->move(-1));
-                    if(h.fav.indexOf(app)<h.fav.size()-1)option("Move right",()->move(1));
-                    option("Unpin from home",()->{pin(app);close();});
-                }else option("Pin to home",()->{pin(app);close();});
-                option("Hide from Apps",()->{visibility(app);close();});
-                option("Edit favourite apps",()->push(PINS));break;
+                option("Open",()->{close();h.launch(app);});icon("play");
+                if(h.page==APPS||h.page==FOR_YOU&&h.fav.contains(app)){option("Move",()->mover.start(app));icon("reorder");}
+                boolean pinned=h.fav.contains(app);
+                option(pinned?"Unpin from home":"Pin to home",()->{pin(app);close();});icon(pinned?"unpin":"pin");
+                option("Hide from Apps",()->{visibility(app);close();});icon("hide");
+                option("Show or hide apps",()->push(VISIBLE));icon("visible");
+                if(Home.YOUTUBE.equals(app)){option("YouTube subscriptions",()->push(YOUTUBE));icon("play");}
+                break;
             case TITLE:
-                heading=media.title;sub=Title.words(media.provider,media.sub);
-                option(h.watchText(media),()->{close();h.play(media);});
+                heading=media.title;sub=media.sub;
+                option(h.watchText(media),()->{close();h.play(media);});icon("play");
                 if(media.kind.equals("clip"))break;
-                if(media.origin==Title.VIDEO&&h.tube.hasRecent(media.id))
-                    option("Remove from recently opened",()->{close();h.tube.forget(media.id);});
-                if(media.origin==Title.VIDEO&&h.discover.validId(media.channelId)){
-                    option(h.discover.added(media.channelId)?"Remove channel from home":"Add channel to home",()->{
-                        close();h.discover.toggleChannel(media.channelId,media.feed);
-                    });
+                if(media.origin==Title.VIDEO&&h.tube.hasRecent(media.id)){
+                    option("Remove from recently opened",()->{close();h.tube.forget(media.id);});icon("history");
                 }
-                option(h.catalog.saved.containsKey(media.key())?"Remove from watchlist":"Add to watchlist",()->{close();h.catalog.toggle(media,true);});
-                option(h.catalog.likes.containsKey(media.key())?"Remove like":"More like this",()->{close();h.catalog.toggle(media,false);});
-                option("Not for me",()->{close();h.catalog.hide(media);if(h.detail==media)h.backDetail();});
-                option("Search YouTube",()->{close();h.youtube(media.title);});
-                option("Search Google",()->{close();h.googleSearch(media.title);});
-                if(h.all.containsKey(SPOTIFY)&&media.origin!=Title.VIDEO)option("Find soundtrack on Spotify",()->{close();h.spotify(media.title+" soundtrack");});
+                if(media.origin==Title.VIDEO&&h.discover.validId(media.channelId)){
+                    boolean added=h.discover.added(media.channelId);
+                    option(added?"Remove channel from Library":"Add channel to Library",()->{
+                        close();h.discover.toggleChannel(media.channelId,media.feed);
+                    });icon(added?"unpin":"pin");
+                }
+                boolean saved=h.catalog.saved.containsKey(media.key()),liked=h.catalog.likes.containsKey(media.key());
+                option(saved?"Remove from watchlist":"Add to watchlist",()->{close();h.catalog.toggle(media,true);});icon(saved?"check":"add");
+                option(liked?"Remove like":"More like this",()->{close();h.catalog.toggle(media,false);});icon("like");
+                option("Not for me",()->{close();h.catalog.hide(media);if(h.detail==media)h.backDetail();});icon("hide");
                 break;
             case PRIVACY:
                 heading="Privacy and preferences";sub="Search history and your TV watchlist are saved locally for the active profile.";
@@ -323,7 +410,7 @@ final class Panels {
                 option("Done",this::previous);break;
             case ABOUT:
                 heading="Simply TV";
-                sub="Version 1.0.0  ·  Fire TV\n\nIndependent launcher. Google verifies your profile. Optional read-only YouTube access and recently opened videos are encrypted on this TV.\n\nProgramme data from TVmaze.com, CC BY-SA. Videos from YouTube. Artwork from your services.\n\nWallpapers by Romain Guy  ·  CC0\nGoogle Sans  ·  SIL OFL\nZXing  ·  Apache 2.0";
+                sub="Version "+h.updates.current+"  ·  Fire TV\n\nIndependent launcher. Google verifies your profile. Optional read-only YouTube access and recently opened videos are encrypted on this TV.\n\nProgramme data from TVmaze.com, CC BY-SA. Videos from YouTube. Artwork from your services.\n\nWallpapers by Romain Guy  ·  CC0\nGoogle Sans  ·  SIL OFL\nZXing and Material Symbols  ·  Apache 2.0";
                 option("Done",this::previous);break;
         }
         index=clamp(index,rows.size());

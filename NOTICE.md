@@ -7,6 +7,7 @@ Simply TV is an independent Android TV launcher and an optional companion for th
 | Component | Version or source | Terms |
 |---|---|---|
 | [Google Sans](https://github.com/googlefonts/googlesans) | Copyright 2025 The Google Sans Project Authors | [SIL Open Font License 1.1](assets/GoogleSans-OFL.txt) |
+| [Material Symbols Rounded](https://github.com/google/material-design-icons/tree/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/variablefont) | Google, modified by subsetting and instancing the icon font for Simply TV | [Apache 2.0](assets/MaterialSymbols-Apache-2.0.txt) |
 | [OkHttp](https://github.com/square/okhttp) | 4.12.0, Square | [Apache 2.0](assets/ZXing-Apache-2.0.txt) |
 | [Okio](https://github.com/square/okio) | 3.6.0, Square | [Apache 2.0](assets/ZXing-Apache-2.0.txt) |
 | [Kotlin standard library](https://github.com/JetBrains/kotlin) | 2.2.10, JetBrains and contributors | [Apache 2.0](assets/ZXing-Apache-2.0.txt) |
@@ -18,7 +19,9 @@ The launcher APK includes the Apache licence, the font licence and the public su
 ## Photographs and listings
 
 - The eight offline landscapes are by Romain Guy, dedicated to the public domain under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). See [individual sources, dimensions and credits](docs/WALLPAPERS.md). The images are resized and cropped for display.
-- The optional UK guide uses [TVmaze](https://www.tvmaze.com/api) schedule data under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). Simply TV filters and formats listings for TV viewing. Rights in programme artwork remain with the respective owners.
+- The small provider badges use the Android icons for [BBC iPlayer](https://play.google.com/store/apps/details?id=bbc.iplayer.android), [Prime Video](https://play.google.com/store/apps/details?id=com.amazon.avod.thirdpartyclient), [Netflix](https://play.google.com/store/apps/details?id=com.netflix.mediaclient) and [Spotify](https://play.google.com/store/apps/details?id=com.spotify.music) to identify their services. These marks remain the property of their respective owners.
+- Spotify links point to the installed app and public playlists, including [Top 50 UK](https://open.spotify.com/playlist/37i9dQZEVXbLnolsZ8PSNw), [New Music Friday](https://open.spotify.com/playlist/37i9dQZF1DX4W3aJJYCDfV), [Hot Hits](https://open.spotify.com/playlist/37i9dQZF1DWY4lFlS4Pnso) and [Chill Hits](https://open.spotify.com/playlist/37i9dQZF1DX4WYpdgoIcn6).
+- The UK guide and optional streaming release lists use [TVmaze](https://www.tvmaze.com/api) schedule data under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). Simply TV filters and formats listings for TV viewing. Rights in programme artwork remain with the respective owners.
 - The app can display artwork, metadata, search results and links from your selected providers. Google and YouTube features are subject to their respective terms. See [Google terms](https://policies.google.com/terms), [YouTube terms](https://www.youtube.com/t/terms) and [privacy](PRIVACY.md).
 - Screen captures and the video tour use a fictional profile and sample library with original illustrative artwork and the credited photographs. The separate preview fixture is excluded from the installable launcher.
 

@@ -119,4 +119,4 @@ if [ "$mode" = install ]; then
     done
     printf '%s\n' 'Home opened Simply TV.'
 fi
-printf '%s\n' 'Ready. Open the profile circle to customise your TV. You can turn ADB debugging off now.'
+printf '%s\n' 'Ready. Press Menu on the top bar and open the cog to customise your TV. You can turn ADB debugging off now.'

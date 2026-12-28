@@ -43,9 +43,9 @@ Check [Google's API key restrictions](https://cloud.google.com/docs/authenticati
 
 ## 4. Scan to sign in
 
-On the TV, open the **profile circle → Switch account → Add account**. Use your phone camera to scan the QR code, check you’re on Google’s site, enter the code on the screen, and approve your account. The QR opens Google’s verification page. Never post the code or a screenshot of it.
+On the TV, open the **Menu on the top bar → profile picture → Add account**. Use your phone camera to scan the QR code, check you’re on Google’s site, enter the code on the screen, and approve your account. The QR opens Google’s verification page. Never post the code or a screenshot of it.
 
-To connect subscriptions, open **Profile → Your services → YouTube → Connect YouTube**. Scan again and choose the same Google account. The extra request is read-only. The launcher signs in its own profiles. Streaming apps keep separate sign-ins.
+To connect subscriptions, open **Settings → Accounts & sign-in → YouTube → Connect YouTube**. Scan again and choose the same Google account. The extra request is read-only. The launcher signs in its own profiles. Streaming apps keep separate sign-ins.
 
 ## If it stops working
 

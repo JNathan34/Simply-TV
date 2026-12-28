@@ -11,7 +11,7 @@ final class Title {
     String id="",title="",sub="",summary="",art="",thumb="",logo="",kind="",provider="",
         genre="",year="",server="",season="",tagline="",cast="",feed="",rating="";
     long air;
-    String channelId="";
+    String channelId="",section="",streamId="";
     float progress,score;
     int runtime;
     boolean episode;
@@ -31,6 +31,17 @@ final class Title {
     String key(){
         if(keyCache==null||serverCache!=server){serverCache=server;keyCache=origin+":"+server+":"+id;}
         return keyCache;
+    }
+    // Artwork requests run on every animation frame. Share keys until the source changes.
+    private String imageServer;
+    private String[] images;
+    String imageKey(int mode,String path){
+        if(images==null||imageServer!=server){images=new String[6];imageServer=server;}
+        if(images[mode]!=path){
+            images[mode]=path;
+            images[mode+3]=mode+"|"+server+"|"+path;
+        }
+        return images[mode+3];
     }
     String family(){if(familyCache==null)familyCache=title.trim().toLowerCase(Locale.ROOT);return familyCache;}
     String[] genres(){if(tagsCache==null)tagsCache=genre.isEmpty()?new String[0]:genre.split(", ");return tagsCache;}
@@ -55,6 +66,7 @@ final class Title {
     }
     static Title plex(JSONObject m){
         Title a=new Title(PLEX,m.optString("ratingKey"),m.optString("title"));
+        a.section=m.optString("librarySectionID","");
         a.kind=m.optString("type");a.episode=a.kind.equals("episode");
         a.year=m.optString("year");a.rating=m.optString("contentRating").toUpperCase(Locale.ROOT);
         a.provider="Plex";
@@ -119,7 +131,7 @@ final class Title {
             .put("a",art).put("th",thumb).put("l",logo).put("k",kind).put("p",provider).put("ep",episode)
             .put("g",genre).put("y",year).put("sv",server).put("se",season).put("tg",tagline)
             .put("cast",cast).put("f",feed).put("air",air).put("rt",runtime).put("r",rating)
-            .put("sc",score).put("pr",progress).put("cid",channelId);
+            .put("sc",score).put("pr",progress).put("cid",channelId).put("section",section).put("streamId",streamId);
     }
     static Title load(JSONObject m)throws JSONException{
         Title t=new Title(m.getInt("o"),m.getString("id"),m.getString("t"));
@@ -129,7 +141,7 @@ final class Title {
         t.genre=m.optString("g");t.year=m.optString("y");t.server=m.optString("sv");t.season=m.optString("se");
         t.tagline=m.optString("tg");t.cast=m.optString("cast");t.feed=m.optString("f");t.air=m.optLong("air");
         t.runtime=m.optInt("rt");t.rating=m.optString("r");t.score=(float)m.optDouble("sc",0);
-        t.progress=(float)m.optDouble("pr",0);t.channelId=m.optString("cid","");
+        t.progress=(float)m.optDouble("pr",0);t.channelId=m.optString("cid","");t.section=m.optString("section","");t.streamId=m.optString("streamId","");
         return t;
     }
     static JSONArray pack(Iterable<Title> titles)throws JSONException{

@@ -180,14 +180,14 @@ internal sealed partial class Bridge
             await ChangeHome(true);
         }
         await Shell("am start -W -n "+Launcher);
-        if(!shortcut)return "Simply TV is installed. Home settings are unchanged. Open the profile circle to set up your services.";
+        if(!shortcut)return "Simply TV is installed. Home settings are unchanged. Press Menu, then choose Settings → Accounts & sign-in → Your services.";
         report.Report("Testing the Home button on the TV…");
         await Task.Delay(1100);
         await Shell("input keyevent 3");
         await Task.Delay(1050);
         for(int i=0;i<9;i++){
             var window=await Run(12,true,"-s",serial,"shell","dumpsys window windows | grep -m 1 mCurrentFocus");
-            if(window.Contains(App+"/"))return "Home opened Simply TV. Visit the profile circle to set up your services. You can turn ADB debugging off now.";
+            if(window.Contains(App+"/"))return "Home opened Simply TV. Press Menu for Settings. Turn off ADB debugging when ready.";
             await Task.Delay(700);
         }
         await Shell("am start -n "+Launcher);

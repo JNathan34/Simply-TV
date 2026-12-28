@@ -1,6 +1,6 @@
 # Wallpapers
 
-Open the profile circle, choose **Customise home → Appearance → Wallpapers**, then use the arrow keys and Select. The clock tile in the profile panel starts ambient mode instantly.
+Tap **Menu** on the top bar, open the cog and choose **Home screen → Wallpapers**. Use the arrow keys and Select. The **Screensaver** tile in quick settings opens ambient mode instantly.
 
 - **Start ambient mode** shows the current photo with a clock and credit. Press Left or Right for another photo. Press Back to return.
 - **Change photo** cycles through Off, 1, 5, 10 and 30 minutes. Choosing a specific photo turns rotation off until you turn it back on.
@@ -9,7 +9,7 @@ Open the profile circle, choose **Customise home → Appearance → Wallpapers**
 
 | Pick a landscape | Show it behind your apps |
 |---|---|
-| [![Wallpaper selector](images/wallpapers.png)](images/wallpapers.png) | [![Sierra Heavens as the home wallpaper](images/wallpaper-home.png)](images/wallpaper-home.png) |
+| [![Wallpaper selector](images/wallpapers.png)](images/wallpapers.png) | [![A landscape selected for the home screen](images/wallpaper-home.png)](images/wallpaper-home.png) |
 
 [![Sierra Heavens in ambient mode](images/ambient.png)](images/ambient.png)
 
@@ -32,4 +32,4 @@ These eight photographs by **Romain Guy** are available under [CC0](https://crea
 
 All eight files are stored locally in the APK. Simply TV decodes a centred 3840 × 2160 region on compatible UHD outputs. Smaller previews and lower-resolution displays use sampled versions to conserve memory. No internet connection is needed for this gallery.
 
-[Fire TV usually provides a 720p or 1080p interface](https://developer.amazon.com/docs/fire-tv/display-and-layout). When Android reports an active 4K mode with a lower-resolution interface, full-screen ambient mode requests a [separate 4K drawing surface](https://developer.android.com/reference/android/view/Display.Mode). Home and menus use the system's UI resolution. The device, TV, HDMI mode and memory limits determine the final output. Simply TV never switches your TV's resolution.
+[Fire TV usually provides a 720p or 1080p interface](https://developer.amazon.com/docs/fire-tv/display-and-layout). When Android reports an active 4K mode with a lower-resolution interface, full-screen ambient mode requests a [separate 4K drawing surface](https://developer.android.com/reference/android/view/Display.Mode). Home and menus use the system's UI resolution. The device, TV, HDMI mode and memory limits determine the final output. The gallery uses the current output mode. You can separately test a supported mode under **Settings → Display & sound → Display**.

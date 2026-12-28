@@ -30,8 +30,50 @@ final class Navigation {
         for(int i=SEARCH;i<page;i++)if(visible(i))x+=WIDTH[i]+8;
         return x+WIDTH[page]/2;
     }
+    /** Two-column tiles, full-width notification cards, then two footer buttons. */
+    static int quick(int index,int count,int dx,int dy,int lastColumn){
+        if(index<0||count<10)return 0;
+        int footer=count-2;
+        int col=lastColumn==0?0:1;
+        if(dx!=0){
+            if(index<8)return (index/2)*2+(dx>0?1:0);
+            return index>=footer?footer+(dx>0?1:0):index;
+        }
+        if(dy>0){
+            if(index<6)return index+2;
+            if(index>=footer)return index;
+            if(index<8)return footer==8?footer+index%2:8;
+            return index+1==footer?footer+col:index+1;
+        }
+        if(dy<0){
+            if(index<2)return index;
+            if(index<8)return index-2;
+            if(index>=footer)return footer>8?footer-1:6+index-footer;
+            return index==8?6+col:index-1;
+        }
+        return index;
+    }
+    static int moveTo(int index,int n,int cols,int dx,int dy){
+        if(n<1||cols<1)return 0;
+        int row=index/cols,col=index%cols;
+        if(dx!=0)return col+dx<0||col+dx>=cols||index+dx>=n?index:index+dx;
+        if(dy<0)return row==0?index:index-cols;
+        if(dy>0&&(row+1)*cols<n)return Math.min(index+cols,n-1);
+        return index;
+    }
+    static ArrayList<String> order(List<String> preferred,Collection<String> installed,Set<String> hidden){
+        LinkedHashSet<String> visible=new LinkedHashSet<>(preferred);
+        visible.retainAll(installed);visible.addAll(installed);visible.removeAll(hidden);
+        return new ArrayList<>(visible);
+    }
+    // At rest on the tabs, leave a safe lower margin under the second row.
+    static float revealLift(int size){return size==0?46:size==2?25:36;}
     static int columns(int size){return size==0?7:size==2?5:6;}
     static float tileWidth(int size){return across(columns(size));}
+    static float serviceWidth(int count){
+        int columns=Math.max(5,count);
+        return (1116-13f*(columns-1))/columns;
+    }
     static int gridColumns(int size){return columns(size)-2;}
     static float across(int count){
         return (1116-20f*(count-1))/count;

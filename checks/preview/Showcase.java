@@ -18,7 +18,7 @@ final class Showcase {
             h.accounts.active="sample";
             h.accounts.name="Alex";
             h.catalog.profile();
-            h.rotate=false;h.spotlight=2;
+            h.rotate=true;h.spotlight=2;
             Bitmap collage=read(h,"programmes");
             Bitmap hero=read(h,"featured");
             String[][] films={
@@ -69,9 +69,27 @@ final class Showcase {
                 h.lib.movies.add(documentary);h.lib.recent.add(documentary);
             }
             Title progress=Title.load(h.lib.recent.get(3).json());progress.progress=.38f;
-            h.lib.resume.add(progress);
+            progress.section="1";h.lib.sections.put("1","Movies");h.lib.sections.put("2","Shows");
+            h.lib.watching.add(progress);
+            for(int i:new int[]{1,5,6,7}){
+                Title next=Title.load(h.lib.recent.get(i).json());next.section=i==1?"2":"1";
+                next.progress=.14f+(i%3)*.33f;h.lib.watching.add(next);
+            }
+            h.lib.applyFilter();
             for(int i:new int[]{4,2,1}){
                 Title watch=h.lib.recent.get(i);h.catalog.saved.put(watch.key(),watch);
+            }
+            // Exercise badges, channel navigation and the Library with the same local illustrations.
+            for(int i=0;i<5;i++){
+                Title base=h.lib.recent.get(i);
+                Title video=Title.load(base.json());video.origin=Title.VIDEO;video.kind="video";video.logo="";
+                video.id="sampleFilm"+i;video.provider="YouTube";video.feed="Field Notes";video.sub=video.feed;
+                video.air=1000+i;video.title+=" · Behind the scenes";
+                h.tube.uploads.add(video);
+                Title guide=Title.load(base.json());guide.origin=Title.GUIDE;guide.kind="show";guide.logo="";
+                guide.provider=i%2==0?"BBC One":"BBC Two";guide.season=(18+i)+":00";
+                guide.sub=Title.words(guide.season,guide.provider);guide.air=1000+i;
+                h.discover.guide.add(guide);
             }
             h.catalog.invalidate();h.loaded();h.resetHome();
         }catch(Exception e){throw new IllegalStateException("Missing offline sample",e);}

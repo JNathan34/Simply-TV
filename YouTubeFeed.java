@@ -16,6 +16,7 @@ final class YouTubeFeed {
     final Map<String,Long> openedAt=new HashMap<>();
     String state="off",cacheState="idle";
     boolean busy,limited;
+    int scanTotal,scanned;
     long next,updated;
     private final ExecutorService control=Executors.newFixedThreadPool(2),pages=Executors.newFixedThreadPool(3);
     private final ExecutorService disk=Executors.newSingleThreadExecutor();
@@ -45,6 +46,7 @@ final class YouTubeFeed {
     boolean recording(){return h.accounts.linked()&&h.pref.getBoolean(key("remember"),true);}
     String diagnostic(){return state+"/"+subscriptions.size()+"/"+uploads.size()+"/"+recent.size();}
     String status(){
+        if(busy&&scanTotal>0)return "Checking "+scanned+" of "+scanTotal+" channels…";
         if(busy)return subscriptions.isEmpty()?"Syncing subscriptions…":"Syncing videos…";
         switch(state){
             case "expired":return "Reconnect to refresh";
@@ -259,8 +261,12 @@ final class YouTubeFeed {
     private void resolve(Session s,Collection<Title> wanted)throws Exception{
         ArrayList<String> missing=new ArrayList<>();
         for(Title t:wanted)if(YouTubeData.channelId(t.id)&&!s.lists.containsKey(t.id))missing.add(t.id);
-        if(!missing.isEmpty())s.lists.putAll(YouTubeData.uploads(api(s,"channels","part","contentDetails",
-            "id",String.join(",",missing),"maxResults","50","fields","items(id,contentDetails/relatedPlaylists/uploads)")));
+        for(int i=0;i<missing.size();i+=50){
+            check(s);
+            s.lists.putAll(YouTubeData.uploads(api(s,"channels","part","contentDetails",
+                "id",String.join(",",missing.subList(i,Math.min(i+50,missing.size()))),
+                "maxResults","50","fields","items(id,contentDetails/relatedPlaylists/uploads)")));
+        }
     }
     private ArrayList<Title> videos(Session s,Title channel,int count)throws Exception{
         String list=s.lists.get(channel.id);
@@ -304,7 +310,8 @@ final class YouTubeFeed {
         }else if(h.active)h.toast("YouTube · "+status());
         changed();
     }
-    void sync(boolean force){
+    void sync(boolean force){sync(force,false);}
+    void sync(boolean force,boolean full){
         prune();
         Session s=session;
         if(s==null||busy)return;
@@ -313,7 +320,7 @@ final class YouTubeFeed {
             subscriptions=new ArrayList<>();uploads=new ArrayList<>();updated=0;changed();
         }
         if(!force&&now<next)return;
-        busy=true;state="sync";
+        busy=true;state="sync";scanTotal=full?subscriptions.size():0;scanned=0;
         ArrayList<Title> opened=new ArrayList<>(recent);
         control.execute(()->{
             try{
@@ -337,16 +344,25 @@ final class YouTubeFeed {
                     uploads=YouTubeData.latest(uploads,channels.keySet());
                     changed();
                 });
-                ArrayList<Title> wanted=YouTubeData.sample(all,opened,System.currentTimeMillis()/3600000);
+                // Only a deliberate full check may visit every channel's uploads playlist.
+                // Routine refreshes stay capped, including those on a low-memory Fire Stick.
+                ArrayList<Title> wanted=full?all:YouTubeData.sample(all,opened,System.currentTimeMillis()/3600000);
                 resolve(s,wanted);
                 ArrayList<Title> items=new ArrayList<>();
                 int failures=0;
                 // Start a few at a time. A quota or account error stops further requests.
                 for(int base=0;base<wanted.size();base+=3){
                     check(s);
+                    if(full&&base%24==0){
+                        int done=base;
+                        post(s,()->{
+                            scanTotal=wanted.size();scanned=done;
+                            if(h.panels.mode==Panels.YOUTUBE){h.panels.build();h.refresh();}
+                        });
+                    }
                     List<Future<ArrayList<Title>>> batch=new ArrayList<>();
                     for(int at=base;at<Math.min(wanted.size(),base+3);at++){
-                        Title channel=wanted.get(at);batch.add(pages.submit(()->videos(s,channel,5)));
+                        Title channel=wanted.get(at);batch.add(pages.submit(()->videos(s,channel,full?4:5)));
                     }
                     for(Future<ArrayList<Title>> f:batch)try{items.addAll(f.get());}catch(ExecutionException bad){
                         String reason=reason(bad);

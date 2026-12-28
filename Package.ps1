@@ -17,7 +17,7 @@ $out = Join-Path $PSScriptRoot 'build/release'
 $exe = Join-Path $PSScriptRoot 'build/installer/Simply-TV-Setup.exe'
 $main = Join-Path $PSScriptRoot 'build/Simply-TV.apk'
 $helper = Join-Path $PSScriptRoot 'build/key/Simply-TV-Home-Button.apk'
-$expected = @('Simply-TV.apk','Simply-TV-Home-Button.apk','Simply-TV-Setup.exe','Simply-TV-Portable.zip')
+$expected = @('Simply-TV.apk','Simply-TV-Home-Button.apk','Simply-TV-Setup.exe','Simply-TV-Portable.zip','Simply-TV-update.json')
 if ($Tour) {
     $video = Get-Item -LiteralPath $Tour
     if ($video.Extension -ne '.mp4' -or !$video.Length) {throw 'Specify a reviewed MP4 of the offline preview.'}
@@ -57,6 +57,21 @@ foreach ($path in @($main,$helper)) {
     Copy-Item -LiteralPath $path -Destination $stage.FullName
     Copy-Item -LiteralPath $path -Destination $out -Force
 }
+# Match the signed APK itself, even if -UseBuild is run from a different checkout.
+$packageLine = & "$bt/aapt2.exe" dump badging $main | Where-Object {$_ -clike "package: name=*" }
+$match = [regex]::Match([string]$packageLine, "^package: name='uk\.plexpoint\.tvhome' versionCode='([0-9]+)' versionName='([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})'")
+$payload = Get-Item -LiteralPath "$out/Simply-TV.apk"
+if (!$match.Success -or [long]$match.Groups[1].Value -lt 1 -or [long]$match.Groups[1].Value -gt 2100000000 -or
+    $payload.Length -lt 1 -or $payload.Length -gt 96MB) {throw 'Unexpected launcher package, version or size.'}
+$update = [ordered]@{
+    package = 'uk.plexpoint.tvhome'
+    version = $match.Groups[2].Value
+    versionCode = [int]$match.Groups[1].Value
+    apk = $payload.Name
+    bytes = $payload.Length
+    sha256 = (Get-FileHash -LiteralPath $payload.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+Write-SimplyText "$out/Simply-TV-update.json" ($update | ConvertTo-Json)
 Copy-Item -LiteralPath $exe -Destination $out -Force
 if($Tour){Copy-Item -LiteralPath $video.FullName -Destination "$out/Simply-TV-tour.mp4" -Force}
 
@@ -65,7 +80,8 @@ $docs=$repo+'docs/'
 $guide=Get-Content -LiteralPath docs/INSTALL.md -Raw
 $guide=$guide -replace '\]\((?=[A-Z]+\.md)',"]($docs"
 $guide=$guide.Replace('](../PRIVACY.md)','](PRIVACY.md)')
-$guide=$guide -replace 'src="images/', 'src="https://raw.githubusercontent.com/JNathan34/Simply-TV/main/docs/images/'
+$images='https://raw.githubusercontent.com/JNathan34/Simply-TV/main/docs/images/'
+$guide=$guide.Replace('src="images/',('src="'+$images)).Replace('](images/',(']('+$images))
 Write-SimplyText "$($stage.FullName)/INSTALL.md" $guide
 Write-SimplyText "$($stage.FullName)/setup.sh" (Get-Content -LiteralPath installer/setup.sh -Raw)
 Write-SimplyText "$($stage.FullName)/START-HERE.txt" @'
@@ -86,7 +102,8 @@ To disable the shortcut later, run
     sh setup.sh restore
 
 After setup
-Turn ADB Debugging off. Tap Menu on the top bar to choose services and edit Home.
+Turn ADB Debugging off. Tap Menu on the top bar, select the gear and open Home screen.
+To check for updates, select Simply TV at the bottom of the quick panel.
 See INSTALL.md for help, manual steps and how the accessibility helper works.
 Google profile setup is optional and currently uses the Windows installer.
 '@
@@ -95,6 +112,16 @@ foreach ($file in @('NOTICE.md','PRIVACY.md')) {
     $document=$document -replace '\]\((?=(assets|checks|docs)/)',"]($repo"
     $document=$document.Replace('/blob/main/checks/preview)', '/tree/main/checks/preview)')
     Write-SimplyText (Join-Path $stage.FullName $file) $document
+}
+# The portable kit has no copy of the repository's image or source folders.
+foreach ($file in 'INSTALL.md','NOTICE.md','PRIVACY.md') {
+    $markdown=Get-Content -LiteralPath (Join-Path $stage.FullName $file) -Raw
+    foreach ($link in [regex]::Matches($markdown,'(?:\]\(|(?:href|src)=")([^)"]+)')) {
+        $target=$link.Groups[1].Value
+        if ($target -notmatch '^(https://|#|(?:INSTALL|NOTICE|PRIVACY)\.md(?:#|$))') {
+            throw "Unresolved portable link in $file ($target)"
+        }
+    }
 }
 $inner=@('Simply-TV.apk','Simply-TV-Home-Button.apk','setup.sh','INSTALL.md','START-HERE.txt','NOTICE.md','PRIVACY.md')
 Write-SimplyChecksums $stage.FullName $inner

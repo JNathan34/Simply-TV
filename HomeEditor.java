@@ -8,7 +8,7 @@ import static uk.plexpoint.tvhome.Catalog.*;
 /** Home rows, optional feeds, tabs and visual preferences each have a short view. */
 final class HomeEditor {
     static final String[] GROUPS={"Home rows","Add rows","Top tabs","Appearance"};
-    static final String[] STYLE={"Wallpapers","Accent colour","App size","Spotlight","Rotate spotlight",
+    static final String[] STYLE={"Wallpapers","Accent colour","App size","Spotlight","Slideshow",
         "Show clock","Reduce motion","Reset layout"};
     static final String[] SIZES={"Small","Medium","Large"};
     static final String[] SPOT={"For you","Continue watching","Recently added","YouTube"};
@@ -195,7 +195,7 @@ final class HomeEditor {
             else s.tab("For you",x+101,292,120,true,true,false);
             String[] descriptions={"Choose a photo for ambient mode or your home screen.",
                 "Choose the colour used by focused buttons and cards.","Set the tile size for Home and Apps.",
-                "Choose which titles appear at the top of For you.","Change the featured title after 12 seconds of inactivity.",
+                "Choose which titles appear at the top of For you.","Change the background every 12 seconds while the tabs are selected.",
                 "Show the time beside your profile.","Skip transitions and focus animations.",
                 "Restore the original layout and favourite apps."};
             description=descriptions[index];

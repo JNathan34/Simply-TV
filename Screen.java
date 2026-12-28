@@ -13,19 +13,34 @@ import static uk.plexpoint.tvhome.Catalog.Rail;
 /** 1280 x 720 logical stage. Rendered at the device's native resolution.
  * Motion uses frame timestamps, not timers or key-repeat-dependent steps. */
 final class Screen extends View {
-    static final int WHITE=0xfff8fbff,MUTED=0xffc1c8d1,INK=0xff171a1f,BG=0xff050609;
+    static final int WHITE=0xfffafafa,MUTED=0xffcecece,INK=0xff181818,BG=0xff070707;
     static final String[] TABS=Navigation.NAMES;
     static final float[] WIDTH=Navigation.WIDTH;
     final Home h;
     final Artwork images;
     final SettingsView settingsView;
+    final Symbols symbols;
+    final QuickView quick;
     final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG|Paint.DITHER_FLAG);
     final Paint letters=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     final RectF rect=new RectF();
     final Path path=new Path();
     final Typeface regular,medium,bold,light;
     final int[] colors={0xff123758,0xff283152,0xff312b42,0xff113b3c,0xff2b3440,0xff433632};
-    final Map<String,Shader> gradients=new HashMap<>();
+    final Map<String,Bitmap> badges=new HashMap<>();
+    final ColorMatrixColorFilter frosted;
+    float position;
+    // These fades repeat across almost every tile. Keep keys allocation-free while scrolling.
+    private static final class Ramp {
+        final int start,end;
+        final float span;
+        final Shader shader;
+        Ramp(int start,int end,float span){
+            this.start=start;this.end=end;this.span=span;
+            shader=new LinearGradient(0,0,Math.max(0,span),Math.max(0,-span),start,end,Shader.TileMode.CLAMP);
+        }
+    }
+    final android.util.SparseArray<Ramp> gradients=new android.util.SparseArray<>();
     final android.util.LruCache<Bitmap,BitmapShader> tiles=new android.util.LruCache<Bitmap,BitmapShader>(6*1024*1024){
         protected int sizeOf(Bitmap b,BitmapShader s){return b.getAllocationByteCount();}
     };
@@ -34,7 +49,7 @@ final class Screen extends View {
     };
     Canvas c;
     int accent,global=255;
-    float scroll,targetScroll,compact,tabX=268,tabW=WIDTH[FOR_YOU],zoom,prevZoom;
+    float reveal=1,scroll,targetScroll,compact,tabX=268,tabW=WIDTH[FOR_YOU],zoom,prevZoom;
     float detailScroll,drawerPos,drawerScroll,drawerCursor,searchCursor;
     long now,lastFrame,featureStart,pageStart,detailStart,artStart,drawerStart,focusAt,searchAt;
     float dt;
@@ -47,9 +62,11 @@ final class Screen extends View {
     String selectedKey="";
     Screen(Home owner){
         super(owner);h=owner;images=h.art;checkArtwork=h::refresh;
+        ColorMatrix tint=new ColorMatrix();tint.setSaturation(.18f);
+        frosted=new ColorMatrixColorFilter(tint);
         setFocusable(true);setFocusableInTouchMode(true);
         regular=font(400,20);medium=font(525,19);bold=font(690,22);light=font(380,46);
-        settingsView=new SettingsView(this);
+        symbols=new Symbols(this);settingsView=new SettingsView(this);quick=new QuickView(this);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
     @Override public boolean isOpaque(){return true;}
@@ -77,31 +94,36 @@ final class Screen extends View {
     }
     void enterDetail(){detailStart=SystemClock.uptimeMillis();detailScroll=0;focusTitle=null;reconcile();}
     void changeFeature(){featureStart=SystemClock.uptimeMillis();focusTitle=null;}
-    void drawerChanged(){h.wallpapers.sync();drawerStart=SystemClock.uptimeMillis();drawerScroll=drawerCursor=0;h.refresh();}
+    void drawerChanged(){if(h.panels.mode!=0)quick.cancel();h.wallpapers.sync();drawerStart=SystemClock.uptimeMillis();drawerScroll=drawerCursor=0;h.refresh();}
     boolean simplePage(){return h.page==APPS||h.page==LIBRARY;}
-    float top(){return h.page==APPS?170:h.page==LIBRARY?251:380;}
+    float restTop(){return h.page==APPS?170:h.page==LIBRARY||!h.showSpotlight?156:344;}
+    float top(){return restTop()+(simplePage()||!h.showSpotlight?0:Navigation.revealLift(h.size)*reveal);}
     float appW(){return Navigation.tileWidth(h.size);}
     float width(Rail r){
         if(r.style==Rail.GRID&&h.page==APPS)return Navigation.across(Navigation.gridColumns(h.size));
         if(r.apps())return appW();
         if(r.style==Rail.CHANNELS)return 205;
+        if(r.style==Rail.SERVICES)return Navigation.serviceWidth(r.list.size());
+        if(r.style==Rail.MUSIC)return Navigation.across(5);
         if(r.style==Rail.SMALL)return 224;
+        if(r.style==Rail.CATEGORIES)return h.page==SEARCH?Navigation.across(5):Navigation.across(4);
         if(r.style==Rail.COMMANDS)return 264;
         return 260;
     }
-    float height(Rail r){return r.style==Rail.COMMANDS?66:width(r)*.5625f;}
-    float step(Rail r){return width(r)+(r.apps()||r.style==Rail.COMMANDS?20:24);}
+    float height(Rail r){return r.style==Rail.SERVICES?55:r.style==Rail.COMMANDS?66:r.style==Rail.CATEGORIES?h.page==SEARCH?100:56:width(r)*.5625f;}
+    float step(Rail r){return width(r)+(r.style==Rail.SERVICES?13:r.apps()||r.style==Rail.COMMANDS||r.style==Rail.CATEGORIES||r.style==Rail.MUSIC?20:24);}
     float extent(Rail r){
         if(r.style==Rail.GRID){
             int idx=h.catalog.rails.indexOf(r);
             boolean end=idx<0||idx+1>=h.catalog.rails.size()||!h.catalog.rails.get(idx+1).apps();
-            return height(r)+(end?85:32);
+            return height(r)+(end?71:30);
         }
         if(r.style==Rail.APPS)return height(r)+(h.rail()==r?96:60);
         return height(r)+(r.style==Rail.WIDE&&h.page==FOR_YOU&&h.size==2?50:60);
     }
     float line(int idx){
-        float y=top();
+        // D-pad input may arrive during the previous lift. Target the resting row.
+        float y=restTop();
         for(int i=0;i<idx&&i<h.catalog.rails.size();i++)y+=extent(h.catalog.rails.get(i));
         return y;
     }
@@ -110,7 +132,7 @@ final class Screen extends View {
         targetScroll=0;
         if(r!=null){
             float y=line(h.row-1),bottom=y+height(r)+(r.apps()?57:26);
-            if(simplePage()){
+            if(simplePage()||!h.showSpotlight){
                 int first=0;
                 while(bottom-targetScroll>674&&first<h.row-1)targetScroll+=extent(h.catalog.rails.get(first++));
             }
@@ -143,13 +165,16 @@ final class Screen extends View {
         gradient(x,y,w,height,start,end,across,0);
     }
     void gradient(float x,float y,float w,float height,int start,int end,boolean across,float radius){
-        String key=start+"/"+end+"/"+(across?Math.round(w):Math.round(height))+"/"+across;
-        Shader shader=gradients.get(key);
-        if(shader==null){
-            shader=new LinearGradient(0,0,across?w:0,across?0:height,start,end,Shader.TileMode.CLAMP);
-            if(gradients.size()>110)gradients.clear();gradients.put(key,shader);
+        float span=across?w:-height;
+        if(span==0)return;
+        int key=31*(31*start+end)+Float.floatToIntBits(span);
+        Ramp ramp=gradients.get(key);
+        if(ramp==null||start!=ramp.start||end!=ramp.end||span!=ramp.span){
+            ramp=new Ramp(start,end,span);
+            if(gradients.size()>110)gradients.clear();
+            gradients.put(key,ramp);
         }
-        c.save();c.translate(x,y);p.setStyle(Paint.Style.FILL);p.setShader(shader);p.setAlpha(global);
+        c.save();c.translate(x,y);p.setStyle(Paint.Style.FILL);p.setShader(ramp.shader);p.setAlpha(global);
         if(radius>0)c.drawRoundRect(0,0,w,height,radius,radius,p);else c.drawRect(0,0,w,height,p);
         p.setShader(null);c.restore();
     }
@@ -222,19 +247,35 @@ final class Screen extends View {
     }
     boolean scenic;
     void toggle(float x,float y,boolean value,boolean focused){
-        box(x,y-12,44,24,12,value?(focused?0xff2d5177:accent):(focused?0x4a07131f:0x48d2e1f6));
+        box(x,y-12,44,24,12,value?(focused?INK:accent):(focused?0x4a101010:0x48ffffff));
         disc(x+(value?32:12),y,8.5f,value?(focused?WHITE:INK):(focused?INK:WHITE));
     }
     void chevron(float x,float y,int col){
         stroke(x-3,y-6,x+3,y,2.2f,col);stroke(x+3,y,x-3,y+6,2.2f,col);
     }
-    void glass(float x,float y,float w,float ht,float r,boolean strong){
+    // Sample the same area of a tiny, pre-blurred scene. No screen capture or live blur pass.
+    void frost(float x,float y,float w,float ht,float r,int opacity){
         c.save();clip(x,y,w,ht,r);
         Bitmap blur=scenic?h.wallpapers.frost:mist;
-        if(blur!=null)cover(blur,0,0,1280,720,scenic?210:157,.5f,.5f);
-        box(x,y,w,ht,r,strong?0xbf0b1420:0x720c1624);
-        gradient(x,y,w,ht,strong?0x19f2f9ff:0x31fbfdff,0x08dfeeff,false);c.restore();
-        outline(x+.65f,y+.65f,w-1.3f,ht-1.3f,r,1.2f,strong?0x32ffffff:0x47ffffff);
+        if(blur!=null){
+            p.setColorFilter(frosted);
+            cover(blur,0,0,1280,720,opacity,.5f,.5f);
+            p.setColorFilter(null);
+        }
+        c.restore();
+    }
+    void sheet(float x,float y,float w,float ht,float r){
+        box(x,y,w,ht,r,0xff282828);
+        frost(x,y,w,ht,r,247);
+        gradient(x,y,w,ht,0x99191919,0xc0090909,false,r);
+        gradient(x,y,w,ht,0x19ffffff,0x08ffffff,true,r);
+        outline(x+.5f,y+.5f,w-1,ht-1,r,1,0x29ffffff);
+    }
+    void glass(float x,float y,float w,float ht,float r,boolean strong){
+        if(strong){sheet(x,y,w,ht,r);return;}
+        frost(x,y,w,ht,r,64);
+        gradient(x,y,w,ht,0x38ffffff,0x21ffffff,false,r);
+        outline(x+.55f,y+.55f,w-1.1f,ht-1.1f,r,1,0x3bffffff);
     }
     float ease(float current,float target,float speed){return ease(current,target,speed,.3f);}
     float ease(float current,float target,float speed,float threshold){
@@ -260,12 +301,12 @@ final class Screen extends View {
         Wallpapers g=h.wallpapers;g.request();
         Bitmap b=g.shown==g.index?g.image:g.small(g.index);
         if(b!=null)cover(b,0,0,1280,720,255,.5f,.5f);
-        else gradient(0,0,1280,720,0xff1c3653,0xff071121,false);
-        gradient(0,0,1280,720,0xb0060d1d,0x300a1427,true);
-        gradient(0,0,1280,720,0x49070d19,0xc9060a12,false);
+        else gradient(0,0,1280,720,0xff363636,0xff121212,false);
+        gradient(0,0,1280,720,0x98050505,0x2b050505,true);
+        gradient(0,0,1280,720,0x50090909,0xa3090909,false);
     }
     void scene(Title t,boolean detailed){
-        if((simplePage()||h.page==SEARCH)&&!detailed&&h.web==null){
+        if((simplePage()||h.page==SEARCH||!h.showSpotlight)&&!detailed&&h.web==null){
             softBackground();return;
         }
         if(!detailed&&h.page==FOR_YOU&&h.wallpapers.onHome){
@@ -301,15 +342,124 @@ final class Screen extends View {
             gradient(0,0,940,550,0xd5060911,0x00060910,true);
         }else if(backdrop==null)shaded();
     }
+    Bitmap plexWord;
+    Drawable plexSource;
+    // Read the wordmark from the Plex app on this device. Its dark TV banner
+    // contains the white letters and the yellow chevron at the correct weight.
+    Bitmap plexMark(){
+        Home.App app=h.all.get(PLEX);
+        if(app!=null)app.prepare();
+        if(app==null||app.banner==null)return null;
+        if(plexSource==app.banner)return plexWord;
+        plexSource=app.banner;plexWord=null;
+        if(plexSource.getIntrinsicWidth()<plexSource.getIntrinsicHeight()*1.4f)return null;
+        final int w=352,ht=198;
+        Bitmap tile=Bitmap.createBitmap(w,ht,Bitmap.Config.ARGB_8888);
+        Rect old=plexSource.copyBounds();int a=plexSource.getAlpha();
+        plexSource.setBounds(0,0,w,ht);plexSource.setAlpha(255);plexSource.draw(new Canvas(tile));
+        plexSource.setBounds(old);plexSource.setAlpha(a);
+        int[] data=new int[w*ht];tile.getPixels(data,0,w,0,0,w,ht);
+        int x0=w,x1=-1,y0=ht,y1=-1,yellow=0;
+        for(int i=0;i<data.length;i++){
+            int v=data[i],r=Color.red(v),g=Color.green(v),b=Color.blue(v);
+            int alpha=Math.min(255,Math.max(0,(r-35)*255/213))*Color.alpha(v)/255;
+            boolean gold=r>g+16&&g>b+24;
+            data[i]=alpha<<24|(gold?0x00e5a00d:0x00ffffff);
+            if(alpha<94)continue;
+            if(gold)yellow++;
+            x0=Math.min(x0,i%w);x1=Math.max(x1,i%w);y0=Math.min(y0,i/w);y1=Math.max(y1,i/w);
+        }
+        if(yellow>15&&x1-x0>65&&x1-x0>(y1-y0)*2&&x1-x0<(y1-y0)*5){
+            tile.setPixels(data,0,w,0,0,w,ht);
+            plexWord=Bitmap.createBitmap(tile,x0,y0,x1-x0+1,y1-y0+1);
+        }
+        return plexWord;
+    }
+    void youtubeMark(float x,float y,float scale){
+        c.save();c.translate(x,y);c.scale(scale,scale);
+        box(-13,-9,26,18,5.3f,0xffff0033);triangle(-2.9f,0,4.7f,WHITE);
+        c.restore();
+    }
+    Bitmap badgeAsset(String name){
+        if(!badges.containsKey(name)){
+            Bitmap original=null;
+            try(java.io.InputStream input=h.getAssets().open("badges/"+name+".webp")){
+                original=BitmapFactory.decodeStream(input);
+            }catch(java.io.IOException ignored){}
+            badges.put(name,original);
+        }
+        return badges.get(name);
+    }
+    void appBadge(String pkg,float cx,float cy){
+        String file=BBC.equals(pkg)?"iplayer":PRIME.equals(pkg)?"prime":NETFLIX.equals(pkg)?"netflix":SPOTIFY.equals(pkg)?"spotify":"";
+        Bitmap badge=file.isEmpty()?null:badgeAsset(file);
+        if(badge!=null){banner(badge,cx-11.5f,cy-11.5f,23,23,5.5f);return;}
+        if(YOUTUBE.equals(pkg)){youtubeMark(cx,cy,.92f);return;}
+        Home.App app=h.all.get(pkg);
+        if(!LIVE.equals(pkg)&&app!=null&&app.icon!=null&&app.icon.getIntrinsicWidth()<=app.icon.getIntrinsicHeight()*1.14f){
+            c.save();clip(cx-11.5f,cy-11.5f,23,23,5.5f);
+            app.icon.setBounds(Math.round(cx-11.5f),Math.round(cy-11.5f),Math.round(cx+11.5f),Math.round(cy+11.5f));
+            app.icon.setAlpha(global);app.icon.draw(c);c.restore();
+        }else guideBadge(cx,cy);
+    }
+    private Bitmap videoMark,plexBadge;
+    // Render each provider mark once at 3x. Reuse the same texture for the entire row.
+    private Bitmap stamp(boolean video){
+        Bitmap bitmap=Bitmap.createBitmap(78,78,Bitmap.Config.ARGB_8888);
+        Canvas original=c;
+        int opacity=global;
+        try{
+            c=new Canvas(bitmap);c.translate(39,39);c.scale(3,3);global=255;
+            if(video)youtubeMark(0,0,.92f);
+            else{
+                box(-11.5f,-11.5f,23,23,6,0xe40b0d11);
+                path.rewind();path.moveTo(-4.8f,-7.5f);path.lineTo(.9f,-7.5f);path.lineTo(5.7f,0);
+                path.lineTo(.9f,7.5f);path.lineTo(-4.8f,7.5f);path.lineTo(0,0);path.close();
+                paint(0xffe5a00d);c.drawPath(path,p);
+            }
+        }finally{global=opacity;c=original;}
+        return bitmap;
+    }
+    void serviceBadge(Title t,float cx,float cy){
+        if(t.origin==Title.VIDEO){
+            if(videoMark==null)videoMark=stamp(true);
+            contain(videoMark,cx-1,cy,26,26);
+        }else if(t.origin==Title.PLEX){
+            if(plexBadge==null)plexBadge=stamp(false);
+            contain(plexBadge,cx,cy,26,26);
+        }else if(t.origin==Title.GUIDE)appBadge(h.guideApp(t.provider),cx,cy);
+    }
+    void guideBadge(float cx,float cy){
+            box(cx-12,cy-11,24,22,6,0xe2161616);
+            c.save();c.translate(cx,cy);c.scale(.54f,.54f);glyph("guide",0,0,WHITE);c.restore();
+    }
+    void resultInfo(Title t,float y){
+        if(t.origin==Title.APP)return;
+        if(t.origin==Title.PLEX||t.origin==Title.VIDEO||t.origin==Title.GUIDE){
+            if(h.showBadges)serviceBadge(t,95,y-7);
+            text(fit(t.sub,1050,19,regular),h.showBadges?119:82,y,19,MUTED,regular);
+        }else text(fit(Title.words(t.provider,t.sub),1104,19,regular),82,y,19,MUTED,regular);
+    }
     void brand(int origin,String provider,float x,float y,float scale){
         c.save();c.translate(x,y);c.scale(scale,scale);
         if(origin==Title.VIDEO){
-            box(0,-18,35,24,6,WHITE);
-            path.rewind();path.moveTo(14,-12);path.lineTo(24,-6);path.lineTo(14,0);path.close();paint(INK);c.drawPath(path,p);
-            text("YouTube",41,3,24,WHITE,bold);
+            youtubeMark(17,-8,1.30f);
+            text("YouTube",42,1,24,WHITE,bold);
         }else if(origin==Title.PLEX){
-            // A single font run keeps the x at the same weight as the other letters.
-            text("Plex",0,0,26,WHITE,medium);
+            Bitmap mark=plexMark();
+            if(mark!=null){float w=25f*mark.getWidth()/mark.getHeight();contain(mark,w*.5f,-9,w,25);}
+            else{
+                text("ple",0,0,29,WHITE,bold);
+                float at=measure("ple",29,bold);
+                text("x",at-.6f,0,29,WHITE,bold);
+                path.rewind();path.moveTo(at,-15);path.lineTo(at+5,-15);path.lineTo(at+10,-7.5f);
+                path.lineTo(at+5,0);path.lineTo(at,0);path.lineTo(at+5,-7.5f);path.close();
+                paint(0xffe5a00d);c.drawPath(path,p);
+            }
+        }else if(origin==Title.GUIDE){
+            String id=h.guideApp(provider);
+            appBadge(id,12,-8);
+            text(fit(provider,327,21,medium),35,0,21,WHITE,medium);
         }else text(provider,0,0,22,WHITE,bold);
         c.restore();
     }
@@ -317,9 +467,9 @@ final class Screen extends View {
         if(focused){disc(x,y,r+5,accent);disc(x,y,r+2,0xff131922);}
         disc(x,y,r,0xff172338);
         if(h.accounts.photo!=null){
-            c.save();clip(x-r,y-r,2*r,2*r,r);cover(h.accounts.photo,x-r,y-r,2*r,2*r,255,.5f,.5f);c.restore();
+            banner(h.accounts.photo,x-r,y-r,2*r,2*r,r);
         }else if(h.accounts.linked()){
-            String name=h.accounts.name.trim();
+            String name=h.accounts.name.trim();if(name.isEmpty())name="G";
             center(name.substring(0,name.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT),x,y+r*.34f,r*.94f,WHITE,medium);
         }else{
             disc(x,y-r*.26f,r*.29f,WHITE);
@@ -333,13 +483,9 @@ final class Screen extends View {
         tabText(title,x,cy,focus,current,search);
     }
     void tabText(String title,float x,float cy,boolean focused,boolean current,boolean search){
-        int color=focused?INK:current?WHITE:0xffe0e7f0;
+        int color=focused?INK:current?WHITE:0xffe5e5e5;
         shadow(!focused);
-        if(search){
-            float gx=x-40;
-            outline(gx-10,cy-11,17,17,9,2.3f,color);
-            stroke(gx+4.6f,cy+3.4f,gx+11,cy+10,2.4f,color);
-        }
+        if(search)assistantDots(x-40,cy,.63f);
         center(title,x+(search?16:0),cy+7.4f,21.5f,color,medium);
         shadow(false);
     }
@@ -359,6 +505,7 @@ final class Screen extends View {
             boolean focus=active&&h.nav!=PROFILE&&Math.abs(x-tabX)<tabW*.49f;
             tabText(TABS[i],x,cy,focus,i==h.page,i==SEARCH);
         }
+        if(h.panels.mode==Panels.ACCOUNT&&quick.lastProgress>.97f)return;
         if(h.showClock){shadow(true);right(clockTime(),1115,cy+7.4f,21,WHITE,medium);shadow(false);}
         portrait(h.tabs.middle(PROFILE),cy,28,active&&h.nav==PROFILE);
     }
@@ -370,34 +517,25 @@ final class Screen extends View {
         if(end>26)s=s.substring(0,end+1);
         return s;
     }
-    void lead(Title t,boolean focused){
-        float v=phase(featureStart,265);
-        float d=compact;
-        float dy=-d*61;
-        c.save();c.translate(0,dy+(1-v)*10);
-        int old=global;
-        global=(int)(old*(.62f+.38f*v));
+    void lead(Title t){
+        float v=phase(featureStart,245);
+        c.save();c.translate(0,-42*compact+(Navigation.revealLift(h.size)-5)*reveal+(1-v)*7);
+        int old=global;global=(int)(old*(.66f+.34f*v));
         shadow(true);
         String title=t==null?"For you":t.title;
-        if(t!=null)brand(t.origin,t.provider,83,212,.92f);
-        int font=49;
-        while(font>35&&measure(title,font,light)>831)font-=2;
-        text(fit(title,855,font,light),80,276,font,WHITE,light);
+        if(t!=null)brand(t.origin,t.provider,83,199,.81f);
+        int font=43;
+        while(font>32&&measure(title,font,regular)>700)font-=2;
+        text(fit(title,735,font,regular),80,249,font,WHITE,regular);
         String description=t==null?(h.lib.busy||h.discover.busy?"Finding something to watch…":
             h.lib.linked()?"Browse your apps or refresh your services":"Choose an app or connect your library"):blurb(t);
-        if(focused){
-            shadow(false);
-            box(82,295,176,52,26,accent);
-            center("More details",170,328,19.5f,INK,medium);
-            shadow(true);
-            if(t!=null)text(fit(t.sub,639,19,regular),278,328,19,WHITE,regular);
-        }else text(fit(description,936,21,regular),82,320,21,0xffedf1f8,regular);
+        text(fit(description,750,19,regular),82,286,19,0xffedf1f8,regular);
         global=old;shadow(false);
         int n=h.catalog.features.size();
-        if(n>1&&h.row<=0){
+        if(n>1&&h.row==0&&h.rotate){
             for(int i=0;i<n;i++){
-                float x=1180-21*(n-1-i);
-                disc(x,313,i==h.hero?5.3f:4.8f,i==h.hero?WHITE:0x72ffffff);
+                float x=1183-15*(n-1-i);
+                disc(x,280,i==h.hero?4:3.3f,i==h.hero?WHITE:0x85ffffff);
             }
         }
         c.restore();
@@ -405,33 +543,28 @@ final class Screen extends View {
     void triangle(float x,float y,float size,int color){
         path.rewind();path.moveTo(x,y-size);path.lineTo(x+size*1.6f,y);path.lineTo(x,y+size);path.close();paint(color);c.drawPath(path,p);
     }
-    Bitmap iPlayerTile;
-    void iplayer(float x,float y,float w,float ht,float r){
-        if(iPlayerTile==null){
-            iPlayerTile=Bitmap.createBitmap(320,180,Bitmap.Config.ARGB_8888);
-            Canvas real=c;int before=global;
-            c=new Canvas(iPlayerTile);global=255;
-            drawBBC(0,0,320,180,0);
-            c=real;global=before;iPlayerTile.setHasAlpha(false);
-        }
-        banner(iPlayerTile,x,y,w,ht,r);
+    void assistantDots(float x,float y,float scale){
+        c.save();c.translate(x,y);c.scale(scale,scale);
+        disc(-7,-2,9,0xff4285f4);disc(10,-5,4.7f,0xffea4335);
+        disc(6,7,6.3f,0xfffbbc04);disc(17,-14,3.1f,0xff34a853);
+        c.restore();
     }
-    void drawBBC(float x,float y,float w,float ht,float r){
-        c.save();clip(x,y,w,ht,r);
-        gradient(x,y,w,ht,0xff21212c,0xff08080a,false);
-        c.translate(x,y);c.scale(w/160,ht/90);
-        for(int i=0;i<3;i++){
-            box(52+i*19,17,17,17,.25f,0xfffafafa);
-            center(i==2?"C":"B",60.5f+i*19,30.7f,14.6f,0xff101016,bold);
-        }
-        int pink=0xffff517d;
-        path.rewind();path.moveTo(28,40);path.lineTo(48,52);path.lineTo(28,64);
-        path.lineTo(28,57);path.lineTo(37,52);path.lineTo(28,47);path.close();paint(pink);c.drawPath(path,p);
-        text("iPlayer",52,61,26,pink,bold);c.restore();
+    void liveTile(float x,float y,float w,float ht,float radius){
+        gradient(x,y,w,ht,0xff0757c2,0xff30a6d6,true,radius);
+        c.save();c.translate(x+w/2,y+ht/2);c.scale(w/190,w/190);
+        c.save();c.translate(-47,-1);c.scale(1.28f,1.28f);glyph("guide",0,0,WHITE);c.restore();
+        text("Live TV",-18,8,24,WHITE,bold);
+        c.restore();
     }
-    void appImage(Title item,float x,float y,float w,float ht,float radius){
-        Home.App a=h.all.get(item.id);if(a==null)return;
-        if(item.id.equals(BBC)){iplayer(x,y,w,ht,radius);return;}
+    void appImage(String pkg,float x,float y,float w,float ht,float radius){
+        Home.App a=h.all.get(pkg);if(a==null)return;
+        a.prepare();
+        if(pkg.equals(LIVE)){liveTile(x,y,w,ht,radius);return;}
+        // iPlayer supplies a square brand tile and a sparse splash banner.
+        if(pkg.equals(BBC)&&a.icon instanceof BitmapDrawable){
+            Bitmap tile=((BitmapDrawable)a.icon).getBitmap();
+            if(tile!=null){banner(tile,x,y,w,ht,radius);return;}
+        }
         Drawable img=a.banner!=null?a.banner:a.icon;
         if(img instanceof BitmapDrawable&&img.getIntrinsicWidth()>img.getIntrinsicHeight()*1.33f){
             Bitmap b=((BitmapDrawable)img).getBitmap();
@@ -458,10 +591,11 @@ final class Screen extends View {
     }
     void label(Title t,float x,float y,float w,float ht,float radius){
         String name=t.title;
+        float room=h.showBadges?32:0;
         Bitmap logo=images.get(t,Artwork.LOGO);
         if(logo!=null&&logo.getWidth()>logo.getHeight()*.92f&&!t.episode){
             gradient(x,y+ht*.32f,w,ht*.68f,0x00000000,0x95000000,false,radius);
-            contain(logo,x+w*.5f,y+ht*.724f,w*.78f,ht*.42f);
+            contain(logo,x+w*.5f,y+ht*.70f,Math.min(w*.78f,w-2*room-12),ht*.405f);
             return;
         }
         gradient(x,y+ht*.32f,w,ht*.68f,0x00000000,0xe0080b13,false,radius);
@@ -469,20 +603,19 @@ final class Screen extends View {
         if(t.kind.equals("clip")){
             disc(x+27,y+27,16,0xb809101a);triangle(x+23,y+27,7,WHITE);
             text(fit(t.title,w-30,18,medium),x+15,y+ht-37,18,WHITE,medium);
-            text(fit(t.sub,w-30,15,medium),x+15,y+ht-15,15,0xffcedeeb,regular);
+            text(fit(t.sub,w-30-room,15,medium),x+15,y+ht-15,15,0xffcedeeb,regular);
         }else if(t.origin==Title.VIDEO){
-            float icon=x+w-(h.catalog.saved.containsKey(t.key())?72:39);
-            box(icon,y+10,28,19,5,0xfff51621);triangle(icon+11,y+19.5f,5,0xffffffff);
-            paragraph(name,x+13,y+ht-35,w-26,16.5f,WHITE,medium,2,20);
+            paragraph(name,x+13,y+ht-35,w-26-room,16.5f,WHITE,medium,2,20);
         }else if(t.origin==Title.GUIDE){
             String info=Title.words(t.season,t.provider);
-            text(fit(info,w-22,13,medium),x+12,y+ht-34,13,0xffd3e0f4,medium);
-            text(fit(name,w-24,17,medium),x+12,y+ht-12,17,WHITE,medium);
+            text(fit(info,w-22-room,13,medium),x+12,y+ht-34,13,0xffd3e0f4,medium);
+            text(fit(name,w-24-room,17,medium),x+12,y+ht-12,17,WHITE,medium);
         }else if(t.episode){
-            text(fit(name,w-24,19,medium),x+12,y+ht-35,19,WHITE,medium);
-            text(fit(t.season,w-24,14,medium),x+12,y+ht-15,14,MUTED,medium);
+            text(fit(name,w-24-room,19,medium),x+12,y+ht-35,19,WHITE,medium);
+            text(fit(t.season,w-24-room,14,medium),x+12,y+ht-15,14,MUTED,medium);
         }else{
             float type=Math.min(27,w*.103f);
+            w-=room;
             while(type>17&&measure(name,type,bold)>w-26)type-=1;
             if(measure(name,type,bold)<=w-22)center(name,x+w/2,y+ht-21,type,WHITE,bold);
             else{
@@ -515,73 +648,64 @@ final class Screen extends View {
         }
         center(fit(t.title,w-20,16.5f,medium),cx,y+ht-13,16.5f,WHITE,medium);
     }
-    void gear(float x,float y,float r,int col){
-        c.save();c.translate(x,y);c.scale(r/14,r/14);
-        outline(-10,-10,20,20,10,2.6f,col);
-        for(int i=0;i<8;i++){box(-2.4f,-13.4f,4.8f,4.5f,1,col);c.rotate(45);}
-        outline(-3.6f,-3.6f,7.2f,7.2f,4,1.8f,col);c.restore();
+    void gear(float x,float y,float r,int col){symbols.draw("settings",x,y,r*2.16f,col);}
+    void glyph(String id,float x,float y,int col){symbols.draw(id,x,y,28,col);}
+    private final Title plexSymbol=new Title(Title.PLEX,"","Plex");
+    void serviceChip(Title t,float x,float y,float w,float ht,boolean on){
+        String id=t.id.substring(ServiceRows.BROWSE.length());
+        if(on)box(x,y,w,ht,ht/2,accent);else glass(x,y,w,ht,ht/2,false);
+        String title=t.title;
+        float type=16.75f;
+        while(type>14.5f&&measure(title,type,medium)>w-51)type-=.25f;
+        float start=x+(w-31-measure(title,type,medium))*.5f,cy=y+ht/2;
+        if(PLEX.equals(id))serviceBadge(plexSymbol,start+11,cy);
+        else appBadge(id,start+11,cy);
+        text(title,start+31,cy+type*.35f,type,on?INK:WHITE,medium);
     }
-    void glyph(String id,float x,float y,int col){
-        c.save();c.translate(x,y);
-        switch(id){
-            case "add":stroke(-8,0,8,0,2.3f,col);stroke(0,-8,0,8,2.3f,col);break;
-            case "hide":outline(-10,-10,20,20,10,2,col);stroke(-5,0,5,0,2,col);break;
-            case "move":
-                stroke(0,-11,0,11,2,col);
-                for(int dir:new int[]{-1,1}){stroke(-5,6*dir,0,11*dir,2,col);stroke(5,6*dir,0,11*dir,2,col);}break;
-            case "visible":
-                path.rewind();path.moveTo(-14,0);path.quadTo(0,-19,14,0);path.quadTo(0,19,-14,0);
-                path.close();paint(col);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawPath(path,p);disc(0,0,4,col);break;
-            case "search-apps": searchIcon(0,-1,col);break;
-            case "entertainment":
-                outline(-14,-10,28,20,4,2.3f,col);triangle(-3,0,5,col);break;
-            case "audio":
-                disc(-6.5f,7,5.4f,col);disc(8.5f,4,5.4f,col);
-                box(-4.3f,-9,3,16,1,col);box(10.7f,-12,3,16,1,col);
-                stroke(-3,-7.5f,12,-10.5f,4,col);break;
-            case "guide":
-                outline(-14,-8,28,18,3.5f,2.3f,col);
-                stroke(-6,-14,0,-8,2,col);stroke(6,-14,0,-8,2,col);
-                box(-9,12,18,2,1,col);disc(0,1,3.6f,col);break;
-            case "services":
-                for(int i=0;i<4;i++)box(-11+i%2*13,-11+i/2*13,9,9,2.5f,col);break;
-            case "appearance":
-                for(int i=0;i<3;i++){
-                    float cy=-9+i*9,cx=i==1?5:-5;
-                    stroke(-12,cy,cx-3,cy,2,col);stroke(cx+3,cy,12,cy,2,col);
-                    outline(cx-3,cy-3,6,6,3,2,col);
-                }
-                break;
-            case "manage":case "settings":gear(0,0,13.3f,col);break;
-            case "edit":case "like":
-                path.rewind();
-                for(int i=0;i<10;i++){
-                    double a=i*Math.PI/5-Math.PI/2;float r=(i%2==0?13:6.4f);
-                    float xx=(float)Math.cos(a)*r,yy=(float)Math.sin(a)*r;
-                    if(i==0)path.moveTo(xx,yy);else path.lineTo(xx,yy);
-                }
-                path.close();paint(col);c.drawPath(path,p);break;
-            case "privacy":
-                outline(-7,-13,14,17,7,2.6f,col);box(-11,-4,22,17,3,col);break;
-            case "info":
-                outline(-12,-12,24,24,12,2.4f,col);disc(0,-5,1.7f,col);box(-1.4f,-1,2.8f,8,1,col);break;
-        }
-        c.restore();
+    void musicCard(Title t,float x,float y,float w,float ht,float radius){
+        int i=t.id.charAt(t.id.length()-1)-'0';
+        Bitmap bg=h.wallpapers.small((i*3+2)%Wallpapers.FILES.length);
+        if(bg!=null)banner(bg,x,y,w,ht,radius);
+        else box(x,y,w,ht,radius,0xff454545);
+        gradient(x,y,w,ht,0x37000000,0xc8000000,false,radius);
+        symbols.draw(i==0?"library":i==1?"like":"music",x+28,y+28,26,WHITE);
+        float font=19,room=w-(h.showBadges?57:30);
+        while(font>15&&measure(t.title,font,medium)>room)font-=.5f;
+        text(fit(t.title,room,font,medium),x+14,y+ht-16,font,WHITE,medium);
+        if(h.showBadges)appBadge(SPOTIFY,x+w-22,y+ht-22);
     }
     void card(Title t,float x,float y,float w,float ht,boolean focus,float z,int style){
-        float radius=t.origin==Title.SHORTCUT&&style==Rail.COMMANDS?ht/2:t.origin==Title.APP?15:14;
+        boolean tool=style==Rail.SERVICES||style==Rail.CATEGORIES&&h.page!=SEARCH;
+        float radius=tool?ht/2:style==Rail.CATEGORIES?19:t.origin==Title.SHORTCUT&&style==Rail.COMMANDS?ht/2:t.origin==Title.APP?15:14;
         c.save();
         if(focus){
             float scale=1+Math.min(.05f,8f/w)*z;
             c.scale(scale,scale,x+w*.5f,y+ht*.5f);
             box(x-8,y-6,w+16,ht+16,radius+7,0x3a000000);
-            outline(x-6,y-6,w+12,ht+12,radius+6,3,0x33d8eaff);
-            outline(x-3.5f,y-3.5f,w+7,ht+7,radius+3.4f,3.5f,accent);
+            if(!tool)outline(x-3.5f,y-3.5f,w+7,ht+7,radius+3.4f,3.5f,accent);
         }
         if(t.origin==Title.APP){
-            appImage(t,x,y,w,ht,radius);
-            gradient(x,y,w,ht,0x14ffffff,0x00ffffff,false,radius);
-            outline(x+.7f,y+.7f,w-1.4f,ht-1.4f,radius,1.4f,0x38ffffff);
+            appImage(t.id,x,y,w,ht,radius);
+        }else if(style==Rail.SERVICES)serviceChip(t,x,y,w,ht,focus);
+        else if(style==Rail.MUSIC)musicCard(t,x,y,w,ht,radius);
+        else if(style==Rail.CATEGORIES){
+            if(h.page==SEARCH){
+                Title art=h.finder.cover(t);
+                Bitmap b=art==null?null:images.get(art,Artwork.CARD);
+                if(b!=null)banner(b,x,y,w,ht,radius);
+                else gradient(x,y,w,ht,0xff464646,0xff2a2a2a,true,radius);
+                gradient(x,y,w,ht,0x63050505,0xc5070707,false,radius);
+                shadow(true);center(fit(t.title,w-24,21,medium),x+w/2,y+ht*.5f+7,21,WHITE,medium);shadow(false);
+            }else{
+                if(focus)box(x,y,w,ht,radius,accent);
+                else glass(x,y,w,ht,radius,false);
+                int fg=focus?INK:WHITE;
+                float middle=x+w/2;
+                String label=fit(t.title,w-71,20,medium);
+                float start=middle-(measure(label,20,medium)+41)*.5f;
+                symbols.draw(t.id,start+14,y+ht/2,25,fg);
+                text(label,start+41,y+ht/2+6.9f,20,fg,medium);
+            }
         }
         else if(t.origin==Title.CHANNEL||t.origin==Title.SHORTCUT&&t.id.startsWith("youtube-"))channel(t,x,y,w,ht,radius);
         else if(t.origin==Title.SHORTCUT){
@@ -606,6 +730,7 @@ final class Screen extends View {
                 gradient(x,y,w,ht,base,0xff121a28,true,radius);
             }
             label(t,x,y,w,ht,radius);
+            if(h.showBadges)serviceBadge(t,x+w-21,y+ht-(t.progress>0?24:20));
             if(t.progress>0){
                 box(x+12,y+ht-7,w-24,3,1.5f,0x65ffffff);
                 box(x+12,y+ht-7,Math.max(3,(w-24)*t.progress),3,1.5f,accent);
@@ -614,7 +739,7 @@ final class Screen extends View {
                 disc(x+w-20,y+19,12,0xc5131720);check(x+w-20,y+19,6,WHITE);
             }
         }
-        outline(x+.5f,y+.5f,w-1,ht-1,radius,.8f,0x17ffffff);
+        if(t.origin!=Title.APP&&style!=Rail.CATEGORIES&&style!=Rail.SERVICES)outline(x+.5f,y+.5f,w-1,ht-1,radius,.8f,0x17ffffff);
         c.restore();
     }
     void check(float x,float y,float d,int col){
@@ -633,13 +758,6 @@ final class Screen extends View {
             float font=20.5f;
             shadow(true);
             text(fit(r.name,845,font,medium),82,y,font,focused?WHITE:0xffedf0f5,medium);
-            if(focused&&r.item()!=null){
-                String info="";
-                if(r.style==Rail.GRID)info=r.item().title;
-                else if(r.style==Rail.CHANNELS&&r.item().origin==Title.CHANNEL)info=(r.pos-1)+" / "+h.tube.subscriptions.size();
-                else if(r.style!=Rail.COMMANDS&&r.list.size()>5)info=(r.pos+1)+" / "+r.list.size();
-                right(fit(info,230,17.5f,medium),1196,y,17.5f,MUTED,medium);
-            }
             shadow(false);
         }
         float top=y+20;
@@ -661,20 +779,10 @@ final class Screen extends View {
     void shelves(){
         boolean grid=h.page==APPS&&!h.catalog.rails.isEmpty()&&h.catalog.rails.get(0).apps();
         boolean library=h.page==LIBRARY&&!h.catalog.rails.isEmpty();
-        if(library){
-            Rail r=h.rail();
-            String sub="Your watchlist, likes and unfinished titles in one place.";
-            if(r!=null&&r.item()!=null)sub=Title.words(r.item().title,r.item().sub);
-            shadow(true);text("Your library",82,164,30,WHITE,medium);
-            text(fit(sub,1110,19,regular),82,199,19,0xffe3ecf8,regular);shadow(false);
-            c.save();c.clipRect(0,212,1280,720);
-        }
+        if(library){c.save();c.clipRect(0,119,1280,720);}
         if(grid){
             shadow(true);
             text("Your apps",82,166,30,WHITE,medium);
-            Rail active=h.rail();
-            if(active!=null&&active.apps()&&active.item()!=null)
-                right(fit(active.item().title,630,20,medium),1198,165,20,WHITE,medium);
             shadow(false);
             c.save();c.clipRect(0,175,1280,720);
         }
@@ -686,12 +794,19 @@ final class Screen extends View {
             float ht=extent(r);
             if(y>697&&h.row!=i+1)break;
             boolean active=h.row==i+1;
-            float at=active||simplePage()?1f:Math.max(0,Math.min(1,(y-290)/47));
-            if(simplePage()&&y<top()-8&&!active)at=Math.min(at,Math.max(0,(y-top()+50)/42));
+            float at=active||simplePage()||!h.showSpotlight?1f:Math.max(0,Math.min(1,(y-290)/47));
+            if((simplePage()||!h.showSpotlight)&&y<top()-8&&!active)at=Math.min(at,Math.max(0,(y-top()+50)/42));
             if(y+ht>=0&&at>.02f)rail(r,y,active,at*(.69f+.31f*entrance));
             y+=ht;
         }
         if(grid||library)c.restore();
+        int n=h.catalog.rails.size();
+        if((h.page==FOR_YOU||library)&&n>1&&h.row>0){
+            position=ease(position,(h.row-1f)/(n-1),62,.002f);
+            float track=276,thumb=Math.max(27,track/n),start=246;
+            box(34,start,3,track,1.5f,0x35ffffff);
+            box(33.5f,start+position*(track-thumb),4,thumb,2,0xdeffffff);
+        }else position=0;
     }
     // A 24-unit icon box and the measured label are centred as a single group.
     // Selection affects the material only. The button and its neighbours never move.
@@ -738,7 +853,7 @@ final class Screen extends View {
             text(fit(t.title,906,size,light),79,154,size,WHITE,light);
             String sub=t.sub;
             if(t.origin==Title.GUIDE)sub=Title.words(t.sub,"TVmaze");
-            if(t.origin==Title.VIDEO)sub=Title.words("YouTube",t.feed);
+            if(t.origin==Title.VIDEO)sub=t.feed;
             text(fit(sub,900,18,medium),82,197,18,0xffd9e1ec,medium);
             String summary=t.summary.isEmpty()?t.tagline:t.summary;
             boolean cast=!d.info.cast.isEmpty();
@@ -777,111 +892,172 @@ final class Screen extends View {
         }
         c.restore();
     }
-    void searchIcon(float x,float y,int col){
-        outline(x-10,y-10,18,18,10,2.5f,col);
-        stroke(x+6,y+6,x+14,y+14,2.6f,col);
-    }
+    void searchIcon(float x,float y,int col){symbols.draw("search-apps",x,y,30,col);}
     void keySymbol(String key,float x,float y,int col,boolean shift){
-        if(key.equals("search")){
-            c.save();c.translate(x,y);c.scale(.8f,.8f);searchIcon(-1,-1,col);c.restore();
-        }else if(key.equals("left")||key.equals("right")){
-            c.save();c.translate(x,y);if(key.equals("left"))c.scale(-1,1);
-            triangle(-4,0,7,col);c.restore();
-        }else if(key.equals("space")){
-            stroke(x-10,y+4,x+10,y+4,1.8f,col);stroke(x-10,y+4,x-10,y,1.8f,col);stroke(x+10,y+4,x+10,y,1.8f,col);
-        }else if(key.equals("delete")){
-            path.rewind();path.moveTo(x-12,y);path.lineTo(x-5,y-8);path.lineTo(x+10,y-8);
-            path.lineTo(x+10,y+8);path.lineTo(x-5,y+8);path.close();
-            paint(col);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.9f);c.drawPath(path,p);
-            stroke(x-2,y-3,x+4,y+3,1.7f,col);stroke(x-2,y+3,x+4,y-3,1.7f,col);
-        }else if(key.equals("shift")){
-            path.rewind();path.moveTo(x,y-10);path.lineTo(x+10,y);path.lineTo(x+5,y);path.lineTo(x+5,y+8);
-            path.lineTo(x-5,y+8);path.lineTo(x-5,y);path.lineTo(x-10,y);path.close();
-            paint(col);if(!shift){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.9f);}c.drawPath(path,p);
+        String id=key.equals("search")?"search-apps":key.equals("delete")?"backspace":key;
+        if(key.length()>1&&symbols.draw(id,x,y,26,col)){
+            if(key.equals("shift")&&shift)box(x-7,y+13,14,2,1,col);
         }else{
-            float size=key.length()==1?25:14;
+            float size=key.length()==1?27:16;
             center(key,x,y+size*.31f,size,col,regular);
         }
     }
     void keyboard(Finder f){
         TvKeys keys=f.keys;
-        c.save();c.translate(0,16*(1-phase(pageStart,255)));
-        glass(352,395,576,351,25,true);
-        box(364,403,552,59,19,0x1ca3bbd9);
+        c.save();c.translate(0,26*(1-phase(f.typingAt,225)));
+        sheet(104,250,1072,429,31);
         if(f.appOnly){
-            searchIcon(398,431,WHITE);text("Search apps",428,439,19,WHITE,medium);
-            right(f.list.size()==1?"1 match":f.list.size()+" matches",889,438,16,MUTED,regular);
+            searchIcon(151,294,WHITE);text("Search apps",184,301,22,WHITE,medium);
+            right(f.list.size()==1?"1 match":f.list.size()+" matches",1135,301,19,MUTED,regular);
         }else for(int i=0;i<3;i++){
-            boolean focused=f.area==Finder.TOOLS&&f.tool==i;
-            float sx=379+i*175;
-            if(focused)box(sx,410,169,44,23,accent);
-            else if(f.service==i)box(sx,410,169,44,23,0x24d3e3fc);
-            center(Finder.SERVICES[i],sx+84.5f,439,18.5f,focused?INK:f.service==i?WHITE:MUTED,medium);
+            boolean on=f.area==Finder.TOOLS&&f.tool==i;
+            float sx=132+i*341;
+            if(on)box(sx,268,333,53,26.5f,accent);
+            else if(f.service==i)box(sx,268,333,53,26.5f,0x32ffffff);
+            center(Finder.SERVICES[i],sx+166.5f,302,22,on?INK:f.service==i?WHITE:0xffd1d1d1,medium);
         }
+        keyGrid(keys,f.area==Finder.KEYS,false);
+        c.restore();
+    }
+    void keyGrid(TvKeys keys,boolean active,boolean password){
         for(int row=0;row<4;row++)for(int col=0;col<TvKeys.count(row);col++){
-            float x=380+TvKeys.start(row,col)*52.7f,y=479+row*57.2f,w=TvKeys.span(row,col)*52.7f-7.3f;
+            float x=132+TvKeys.start(row,col)*102.6f,y=338+row*80,w=TvKeys.span(row,col)*102.6f-10;
             String label=keys.label(row,col);
-            boolean selected=f.area==Finder.KEYS&&keys.row==row&&keys.col==col;
-            int color=selected?INK:0xffd2dae5;
-            if(selected)box(x-2,y+2,w+4,51,7,0x69000000);
-            box(x,y,w,49,5.5f,selected?WHITE:label.equals("search")?0xff3a5069:
-                label.length()>1?0xff343d48:0xff292f38);
-            keySymbol(label,x+w/2,y+24,color,keys.shift);
-            if(row==0&&!keys.symbols)right(TvKeys.NUM[0].substring(col,col+1),x+w-4,y+14,13,selected?0xff4e627b:0xff93a1b1,regular);
+            boolean selected=active&&keys.row==row&&keys.col==col;
+            int color=selected?INK:WHITE;
+            if(selected)box(x-2,y+2,w+4,73,16,0x55000000);
+            box(x,y,w,70,15,selected?accent:label.equals("search")?0x65ffffff:
+                label.length()>1?0x38ffffff:0x19ffffff);
+            c.save();c.translate(x+w/2,y+35);c.scale(1.18f,1.18f);
+            if(password&&"search".equals(label))center("Join",0,6.5f,20,color,medium);
+            else keySymbol(label,0,0,color,keys.shift);c.restore();
+            if(row==0&&!keys.symbols)right(TvKeys.NUM[0].substring(col,col+1),x+w-9,y+19,15,selected?0xff4e4e4e:0xffc6c6c6,regular);
+        }
+    }
+    void wifiEntry(Panels menu){
+        TvKeys keys=menu.devices.input;
+        softBackground();
+        text(fit(menu.heading,1028,34,medium),108,108,34,WHITE,medium);
+        sheet(104,142,1072,77,25);
+        symbols.draw("privacy",149,180,27,accent);
+        String value=new String(new char[keys.query.length()]).replace('\0','•');
+        if(value.isEmpty())text("Wi-Fi password",183,189,24,MUTED,regular);
+        else{
+            float pos=measure(value.substring(0,keys.cursor),23,regular),start=183-Math.max(0,pos-934);
+            c.save();c.clipRect(178,150,1140,210);
+            text(value,start,188,23,WHITE,regular);box(start+pos,165,2,28,1,accent);c.restore();
+        }
+        sheet(104,250,1072,429,31);
+        text("Select Join to connect",135,303,21,MUTED,medium);
+        keyGrid(keys,true,true);
+    }
+    void miniApp(String pkg,float x,float y,float w,float ht){
+        Home.App a=h.all.get(pkg);
+        if(a==null)return;
+        a.prepare();
+        if(pkg.equals(LIVE)||pkg.equals(BBC)||a.banner!=null&&a.banner.getIntrinsicWidth()>a.banner.getIntrinsicHeight()*1.33f)
+            appImage(pkg,x,y,w,ht,6);
+        else if(a.icon!=null){
+            Drawable icon=a.icon;
+            Rect old=icon.copyBounds();
+            int l=Math.round(x+(w-ht)/2),top=Math.round(y);
+            icon.setBounds(l,top,l+Math.round(ht),top+Math.round(ht));
+            icon.draw(c);icon.setBounds(old);
+        }
+    }
+    void updatePrompt(Panels m,float speed){
+        c.save();c.translate(0,(1-speed)*21);
+        sheet(321,184,638,352,34);
+        disc(640,250,34,0x2cffffff);symbols.draw("download",640,250,37,accent);
+        center("Update available",640,332,33,WHITE,medium);
+        String version=h.updates.version();
+        center(version.isEmpty()?"A new version of Simply TV is ready.":"Simply TV "+version+" is ready.",640,374,21,0xffe7e7e7,regular);
+        center("Would you like to install it now?",640,405,21,0xffe7e7e7,regular);
+        for(int i=0;i<2;i++){
+            float x=410+i*238;
+            boolean on=m.index==i;box(x,443,222,59,30,on?accent:0x22ffffff);
+            center(i==0?"Install now":"Later",x+111,480,21,on?INK:WHITE,medium);
         }
         c.restore();
     }
     void search(){
         Finder f=h.finder;
         boolean typing=f.keyboard(),field=f.area==Finder.FIELD;
-        float x=82,y=132,w=1116,height=70,base=176;
-        if(field)box(x,y,w,height,35,accent);
-        else glass(x,y,w,height,35,true);
-        if(typing)outline(x+1,y+1,w-2,height-2,34,2.3f,accent);
-        int col=field?INK:WHITE,secondary=field?0xff334255:0xffd2dcea;
-        searchIcon(121,165,col);
-        float start=161;
-        if(f.query.isEmpty())text(f.appOnly?"Search your apps":"Search movies, shows, apps and videos",start,base,24,secondary,regular);
+        float x=82,y=133,w=1116,ht=56,base=169;
+        if(field)box(x,y,w,ht,28,accent);
+        else glass(x,y,w,ht,28,false);
+        if(typing)outline(x+1.4f,y+1.4f,w-2.8f,ht-2.8f,27,2.8f,accent);
+        int col=field?INK:WHITE,secondary=field?0xff383838:0xfff0f0f0;
+        symbols.draw("search-apps",118,161,26,col);
+        float start=148;
         String before=f.query.substring(0,Math.min(f.query.length(),f.keys.cursor));
-        float cursor=measure(before,24,regular),shift=Math.max(0,cursor-820);
-        c.save();c.clipRect(start-6,y+6,1015,y+height-6);
-        if(!f.query.isEmpty())text(f.query,start-shift,base,24,col,regular);
-        if(f.area==Finder.KEYS)box(start+cursor-shift-2,base-24,2.3f,30,1,accent);
+        float cursor=measure(before,22,regular),shift=Math.max(0,cursor-838);
+        c.save();c.clipRect(start-7,y+5,1020,y+ht-5);
+        if(f.query.isEmpty())text(f.appOnly?"Search your apps":"Search movies, shows, apps and videos",start,base,21,secondary,regular);
+        else text(f.query,start-shift,base,22,col,regular);
+        if(typing)box(start+cursor-shift-4,base-25,2.5f,32,1,accent);
         c.restore();
-        if(!f.appOnly)right(Finder.SERVICES[f.service],1159,base-2,19,secondary,medium);
-        boolean recent=!typing&&f.recentCount()>0;
+        if(!f.appOnly&&!f.query.isEmpty())right(Finder.SERVICES[f.service],1157,base-2,19,secondary,medium);
+        if(typing){
+            if(!f.query.isEmpty()){
+                String match=f.waiting?"Searching…":f.list.isEmpty()?"No matches on this TV":
+                    f.list.size()==1?"1 match on this TV":f.list.size()+" matches on this TV";
+                text(match,106,233,17,WHITE,medium);
+                if(!f.list.isEmpty())right("Press Back to browse matches",1172,233,17,MUTED,regular);
+            }
+            keyboard(f);return;
+        }
+        boolean recent=f.recentCount()>0;
         if(recent){
             float tx=x;
             for(int i=0;i<f.recentCount();i++){
-                String term=fit(h.catalog.queries.get(i),153,17,regular);
+                String term=fit(h.catalog.queries.get(i),151,17,regular);
                 float chip=measure(term,17,regular)+52;
                 boolean highlight=i==f.recent&&f.area==Finder.RECENT;
                 int color=highlight?INK:WHITE;
-                if(highlight)box(tx,230,chip,46,23,accent);else glass(tx,230,chip,46,23,false);
-                outline(tx+13,245,16,16,8,1.6f,color);
-                stroke(tx+21,249,tx+21,253,1.4f,color);stroke(tx+21,253,tx+25,255,1.4f,color);
-                text(term,tx+38,259,17,color,regular);tx+=chip+12;
+                box(tx,223,chip,44,22,highlight?accent:0x29ffffff);
+                outline(tx+13,237,16,16,8,1.6f,color);
+                stroke(tx+21,241,tx+21,245,1.4f,color);stroke(tx+21,245,tx+25,247,1.4f,color);
+                text(term,tx+38,251,17,color,regular);tx+=chip+12;
             }
         }
-        if(f.list.isEmpty()){
-            String msg=f.waiting?"Searching your library…":f.query.isEmpty()?"Find something to watch":"No matches on this TV";
-            float at=typing?287:recent?412:349;
-            center(msg,640,at,24,WHITE,medium);
-            String tip=typing?(f.appOnly?"Try another app name":"Choose Google, YouTube or Spotify above the keyboard"):
-                "Select the search field to type";
-            center(tip,640,at+39,18,0xffe4eaf5,regular);
+        float startY=recent?309:240;
+        if(f.exploring()&&!f.browse.isEmpty()){
+            float target=0,dy=startY;
+            int chosen=f.area==Finder.RESULTS?f.shelf:0;
+            for(int i=0;i<=chosen;i++){
+                Rail r=f.browse.get(i);
+                if(i==chosen&&dy+height(r)+55>698)target=dy-startY;
+                dy+=extent(r);
+            }
+            f.lift=ease(f.lift,target,61);
+            c.save();c.clipRect(0,startY-29,1280,720);
+            dy=startY-f.lift;
+            for(int i=0;i<f.browse.size()&&dy<748;i++){
+                Rail r=f.browse.get(i);
+                if(dy+extent(r)>startY-29)rail(r,dy,f.area==Finder.RESULTS&&f.shelf==i,1);
+                dy+=extent(r);
+            }
+            if(!f.category.isEmpty()&&f.current()!=null){
+                Title t=f.current();
+                text(fit(t.title,1100,29,medium),82,startY+235,29,WHITE,medium);
+                resultInfo(t,startY+272);
+                paragraph(blurb(t),82,startY+318,920,20,WHITE,regular,2,28);
+            }
+            c.restore();
+        }else if(f.list.isEmpty()){
+            center(f.waiting?"Searching your library…":f.query.isEmpty()?"Find something to watch":"No matches on this TV",640,352,25,WHITE,medium);
+            center("Select the search field to type",640,393,19,MUTED,regular);
         }else{
-            Rail r=new Rail(f.appOnly?"Your apps":f.query.isEmpty()?"Suggestions":"On this TV",f.list,
-                f.appOnly?Rail.GRID:typing?Rail.SMALL:Rail.WIDE);
+            Rail r=new Rail(f.appOnly?"Your apps":"On this TV",f.list,f.appOnly?Rail.GRID:Rail.WIDE);
             r.pos=f.pos;r.track=f.scroll;
-            rail(r,typing?233:recent?347:283,f.area==Finder.RESULTS,1);f.scroll=r.track;
-            if(f.area==Finder.RESULTS&&f.current()!=null&&!f.appOnly){
-                Title t=f.current();float line=recent?573:522;
-                shadow(true);text(fit(t.title,1080,30,medium),82,line,30,WHITE,medium);
-                text(fit(Title.words(t.provider,t.sub),1080,19,regular),82,line+36,19,0xffe7edf6,regular);shadow(false);
+            rail(r,startY,f.area==Finder.RESULTS,1);f.scroll=r.track;
+            if(f.current()!=null){
+                Title t=f.current();
+                text(fit(t.title,1090,29,medium),82,startY+222,29,WHITE,medium);
+                resultInfo(t,startY+260);
             }
         }
-        if(typing)keyboard(f);
     }
     void googleMark(float x,float y,float size){
         // Text mark for the results provider.
@@ -1130,17 +1306,19 @@ final class Screen extends View {
         c.restore();global=keep;
     }
     void page(){
+        reveal=ease(reveal,h.row==0?1:0,78,.002f);
         scroll=ease(scroll,targetScroll,54);compact=ease(compact,h.row>1&&!simplePage()?1:0,52,.003f);
         Title t=h.selected();
         boolean showChannel=h.rail()!=null&&h.rail().style==Rail.CHANNELS&&h.detail==null;
         if(showChannel)softBackground();else scene(t,h.detail!=null);
+        if(h.highContrast)box(0,0,1280,720,0,0x67000817);
         if(h.detail!=null){detail(t);return;}
         c.save();c.clipRect(0,118,1280,720);
         if(h.page==SEARCH)search();
         else{
-            if(!simplePage()){
+            if(!simplePage()&&h.showSpotlight){
                 if(showChannel)channelLead(h.rail().item());
-                else lead(t,h.row==-1);
+                else lead(t);
             }else if(h.page==LIBRARY&&h.catalog.rails.isEmpty()){
                 glass(82,205,616,257,30,true);
                 text("Your library",121,279,36,WHITE,regular);
@@ -1150,14 +1328,13 @@ final class Screen extends View {
         }
         c.restore();
         tabHeader();
-        if(h.row==0&&t!=null&&backdrop!=null&&h.catalog.features.size()>1&&h.rotate){
+        if(h.showSpotlight&&h.row==0&&t!=null&&backdrop!=null&&h.catalog.features.size()>1&&h.rotate){
             images.get(h.catalog.features.get((h.hero+1)%h.catalog.features.size()),Artwork.HERO,4);
         }
     }
-    static final String[] QUICK={"appearance","services","like","guide","privacy","settings"};
     String clockTime(){
         long bucket=System.currentTimeMillis()/60000;
-        if(bucket!=minute){minute=bucket;time=android.text.format.DateFormat.format("H:mm",new Date()).toString();}
+        if(bucket!=minute){minute=bucket;time=android.text.format.DateFormat.format(h.clock12?"h:mm a":"HH:mm",new Date()).toString();}
         return time;
     }
     void scenery(float x,float y,float w,float ht,float radius){
@@ -1251,7 +1428,7 @@ final class Screen extends View {
             }else{
                 boolean enabled=i==2?g.onHome:g.idle;
                 float tx=x+327;
-                box(tx,y+16,44,24,13,enabled?(on?0xff294f78:0xffaed6ff):(on?0x48000000:0x45ffffff));
+                box(tx,y+16,44,24,13,enabled?(on?INK:accent):(on?0x48000000:0x45ffffff));
                 disc(tx+(enabled?32:12),y+28,8.5f,enabled?(on?WHITE:INK):(on?INK:WHITE));
             }
         }
@@ -1277,45 +1454,23 @@ final class Screen extends View {
             }
         }
     }
-    void accountPanel(Panels m,float speed){
-        float x=936+(1-speed)*170,w=320,left=x+12,inner=w-24;
-        glass(x,24,w,672,26,true);
-        boolean focused=m.index==0;
-        box(left,36,inner,80,17,focused?accent:0x24e4f1ff);
-        text(fit(m.heading,210,19,medium),left+20,72,19,focused?INK:WHITE,medium);
-        text(m.rows.get(0).name,left+20,94,15,focused?0xff374659:MUTED,regular);
-        portrait(left+inner-39,76,21,false);
-        focused=m.index==1;
-        box(left,128,142,96,17,focused?accent:0x26deebff);
-        glyph("settings",left+29,156,focused?INK:WHITE);
-        text(m.rows.get(1).name,left+17,204,16.5f,focused?INK:WHITE,medium);
-        float tx=left+154;
-        photo(tx,128,142,96,17,false);
-        if(m.index==2)outline(tx-2,126,146,100,19,3.2f,accent);
-        shadow(true);text(clockTime(),tx+14,206,25,WHITE,medium);shadow(false);
-        text("Quick links",left+12,263,16,0xffd5dfed,medium);
-        for(int i=3;i<m.rows.size();i++){
-            float ty=279+(i-3)*66;
-            boolean active=m.index==i;
-            int col=active?INK:WHITE;
-            if(active)box(left,ty,inner,59,15,accent);
-            else box(left,ty,inner,59,15,0x0fe0efff);
-            c.save();c.translate(left+29,ty+29.5f);c.scale(.77f,.77f);
-            glyph(QUICK[i-3],0,0,col);c.restore();
-            text(fit(m.rows.get(i).name,inner-70,16.5f,medium),left+54,ty+35,16.5f,col,medium);
-        }
-    }
     void panel(){
         Panels menu=h.panels;
         float speed=phase(drawerStart,240);
-        box(0,0,1280,720,0,((int)(133*speed))<<24);
-        if(menu.mode==Panels.ACCOUNT){accountPanel(menu,speed);return;}
+        box(0,0,1280,720,0,((int)((menu.mode==Panels.ACCOUNT?92:121)*speed))<<24);
+        if(menu.mode==Panels.ACCOUNT){quick.draw(menu,speed);return;}
+        if(menu.mode==Panels.PASSWORD){wifiEntry(menu);return;}
+        if(menu.mode==Panels.PROMPT){updatePrompt(menu,speed);return;}
         float x=782+(1-speed)*115;
-        glass(x,25,472,670,34,true);
+        sheet(x,25,472,670,34);
         c.save();clip(x+1,26,470,668,33);
-        text(fit(menu.heading,407,28,medium),x+32,84,28,WHITE,medium);
-        float y=menu.sub.isEmpty()?115:paragraph(menu.sub,x+32,120,407,18,0xffd2dce8,regular,menu.mode==Panels.ABOUT||menu.mode==Panels.REMOTE?17:5,24)+12;
-        float rowHeight=56;
+        boolean headIcon=menu.mode==Panels.APP&&h.all.containsKey(menu.app);
+        boolean hasMedia=h.showBadges&&menu.mode==Panels.TITLE&&menu.media!=null;
+        if(hasMedia)serviceBadge(menu.media,x+53,72);
+        if(headIcon)miniApp(menu.app,x+33,50,71,40);
+        text(fit(menu.heading,headIcon?306:hasMedia?355:407,27,medium),x+(headIcon?118:hasMedia?86:32),82,27,WHITE,medium);
+        float y=menu.sub.isEmpty()?115:paragraph(menu.sub,x+32,120,407,18,0xffd2dce8,regular,menu.mode==Panels.ABOUT||menu.mode==Panels.REMOTE?17:menu.mode==Panels.UPDATE?12:5,24)+12;
+        float rowHeight=menu.mode==Panels.VISIBLE||menu.mode==Panels.PINS?62:57;
         int count=Math.max(1,(int)((671-y)/rowHeight));
         float shift=Math.max(0,Math.min(menu.index-2,menu.rows.size()-count));
         drawerScroll=ease(drawerScroll,shift*rowHeight,50);
@@ -1332,13 +1487,19 @@ final class Screen extends View {
             float cy=top+rowHeight*.5f-2;
             float right=x+428;
             String val=option.value;
-            float max=option.toggle?316:val.isEmpty()?377:367-measure(val,17,medium);
-            text(fit(option.name,max,20,medium),x+43,cy+7,20,col,medium);
+            float sx=x+43;
+            if(!option.pkg.isEmpty()&&h.all.containsKey(option.pkg)){
+                miniApp(option.pkg,sx-6,cy-18,64,36);sx+=74;
+            }else if(!option.icon.isEmpty()){
+                symbols.draw(option.icon,sx+10,cy,26,on?INK:0xffe1e1e1);sx+=40;
+            }
+            float cap=option.toggle?right-59:val.isEmpty()?right:right-14-measure(val,17,medium);
+            text(fit(option.name,Math.max(42,cap-sx),20,medium),sx,cy+7,20,col,medium);
             if(option.toggle){
-                float sx=right-42;
-                box(sx,cy-12,44,24,13,option.enabled?(on?0xff25476c:0xffa4cfff):(on?0x4f000000:0x40ffffff));
+                sx=right-42;
+                box(sx,cy-12,44,24,13,option.enabled?(on?INK:accent):(on?0x4f000000:0x40ffffff));
                 disc(sx+(option.enabled?32:12),cy,8.7f,option.enabled?(on?WHITE:INK):(on?INK:WHITE));
-            }else if(!val.isEmpty())right(val,right,cy+6,17,on?0xff40556b:0xffbfccdc,medium);
+            }else if(!val.isEmpty())right(val,right,cy+6,17,on?0xff494949:0xffd0d0d0,medium);
         }
         c.restore();
         if(menu.rows.size()>count){
@@ -1395,7 +1556,8 @@ final class Screen extends View {
         now=SystemClock.uptimeMillis();dt=lastFrame==0?16.7f:Math.min(45,Math.max(1,now-lastFrame));lastFrame=now;
         more=false;scenic=false;global=255;accent=accents[h.theme];
         c=canvas;c.save();c.scale(getWidth()/1280f,getHeight()/720f);
-        if(h.panels.mode==Panels.AMBIENT)ambient();
+        if(h.panels.mode==Panels.MOVE)h.panels.mover.draw(this);
+        else if(h.panels.mode==Panels.AMBIENT)ambient();
         else if(h.panels.mode==Panels.WALLPAPERS)wallpaperPanel();
         else if(h.web!=null)web();
         else{
@@ -1411,6 +1573,7 @@ final class Screen extends View {
             }
             if(h.pin!=null||h.google.step!=GoogleLogin.Step.OFF)pairing();
             else if(h.panels.mode!=0&&h.panels.mode!=Panels.LAYOUT&&h.panels.mode!=Panels.SETTINGS&&h.panels.mode!=Panels.PROFILES&&!showingDirectory)panel();
+            quick.finish();
             String msg=h.notice();
             if(!msg.isEmpty()){
                 float width=Math.min(990,measure(msg,19,medium)+62);

@@ -34,10 +34,18 @@ dotnet publish installer/Simply-TV-Setup.csproj -c Release -r win-x64 -o build/i
 The launcher is `build/Simply-TV.apk` and the helper is `build/key/Simply-TV-Home-Button.apk`. Build both before publishing Setup. The self-test rejects stale embedded APKs at packaging time. To include a reviewed, silent demo recording, pass `-Tour path/to/recording.mp4` when packaging. Video is optional.
 
 - [Dependencies.ps1](../Dependencies.ps1) pins the Java components and verifies SHA-256 on downloads and cache hits. Failed checks stop the build.
-- [TestHome.ps1](../checks/TestHome.ps1) covers keyboard actions, channel navigation, YouTube snapshots, metadata, optional tabs, row layouts and detail pages. [TestSearch.ps1](../checks/TestSearch.ps1) exercises text handling.
+- [TestHome.ps1](../checks/TestHome.ps1) covers keyboard actions, channel navigation, YouTube snapshots, metadata, optional tabs, row layouts, detail pages, the quick panel, app movement, library filters and release metadata. [TestSearch.ps1](../checks/TestSearch.ps1) exercises text handling.
 - Run `sh checks/TestPortable.sh` in a POSIX shell. The test uses a simulated ADB executable and has no connection to a device.
 - Run `build/installer/Simply-TV-Setup.exe --self-test` from a shell that waits for GUI applications or use the package command above. The self-test covers address validation, preserving other accessibility services, pairing inputs and payload integrity.
 - [frames.py](../checks/frames.py) reads a text dump of Android's `dumpsys gfxinfo PACKAGE framestats` and reports timing percentiles. Use the OS summary too. Buffer and input times can span multiple display frames.
+
+## Release checks
+
+`Package.ps1` reads the actual signed launcher with aapt2 and creates `Simply-TV-update.json` beside the APK. Increase the Android version code on each release. Attach both `Simply-TV-update.json` and `Simply-TV.apk` to the same draft release under a tag `vMAJOR.MINOR.PATCH` matching the manifest. Keep the exact filenames. Verify the APK size and digest against the JSON, then publish the stable release as latest. Confirm the [update URL](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-update.json) serves that version without authentication. The URL follows [GitHub’s latest release asset convention](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
+
+The launcher allows only HTTPS GitHub release destinations and checks byte count, digest, app ID, version, minimum Android version, release mode and the installed signer. [Android checks the install permission](https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls()) and displays the system confirmation. The [signing identity](https://developer.android.com/studio/publish/app-signing) must be preserved. Forks should use their own package, signing keys, matching provider authority, asset URL and release channel.
+
+On a test device, the offline sample also supports `adb -s TEST_SERIAL shell am start -S --ez show_prompt true -n tv.simply.showcase/uk.plexpoint.tvhome.Home` to preview the prompt without downloading anything. Exercise Later, Back and the signed upgrade on a separate empty test profile before shipping.
 
 ## Signing
 

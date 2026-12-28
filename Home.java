@@ -14,15 +14,16 @@ import java.util.*;
 public final class Home extends Activity {
     static final String PLEZY="com.edde746.plezy";
     static final String NETFLIX="com.netflix.ninja";
-    static final String INITIAL="com.spotify.tv.android,com.amazon.firetv.youtube,"+PLEZY+","+NETFLIX+",com.amazon.firebat,uk.co.bbc.iplayer,com.plexapp.android";
+    static final String LIVE="com.amazon.tv.livetv";
+    static final String INITIAL="com.spotify.tv.android,com.amazon.firetv.youtube,"+PLEZY+","+LIVE+","+NETFLIX+",com.amazon.firebat,uk.co.bbc.iplayer,com.plexapp.android";
     static final String YOUTUBE="com.amazon.firetv.youtube", SPOTIFY="com.spotify.tv.android",
         BBC="uk.co.bbc.iplayer", PLEX="com.plexapp.android", PRIME="com.amazon.firebat";
     static final int SEARCH=Navigation.SEARCH,FOR_YOU=Navigation.FOR_YOU,MOVIES=Navigation.MOVIES,
         SHOWS=Navigation.SHOWS,APPS=Navigation.APPS,LIBRARY=Navigation.LIBRARY,PROFILE=Navigation.PROFILE;
     final Navigation tabs=new Navigation();
     static final int OK=23,UP=19,DOWN=20,LEFT=21,RIGHT=22,BACK=4,MENU=82;
-    static final String[] themes={"Glacier","Sky","Apricot","Lilac"};
-    static final int[] accents={0xffe5f1ff,0xffb2dafb,0xffffd6b0,0xffe4cfff};
+    static final String[] themes={"White","Sky","Apricot","Lilac"};
+    static final int[] accents={0xfffafafa,0xffb2dafb,0xffffd6b0,0xffe4cfff};
     final Map<String,App> all=new LinkedHashMap<>();
     final ArrayList<String> fav=new ArrayList<>();
     static final Set<String> UTILITY=new HashSet<>(Arrays.asList("com.amazon.tv.launcher","com.amazon.gamehub",
@@ -46,10 +47,12 @@ public final class Home extends Activity {
     YouTubeFeed tube;
     android.widget.FrameLayout frame;
     WebResults web;
+    Updates updates;
+    ServiceRows services;
     boolean notifyReady,active;
     String pin;
-    int page=FOR_YOU,theme,nav=FOR_YOU,row=0,hero,size,spotlight,heroButton;
-    boolean showClock,rotate,showRecent,showResume,appsFirst,youtubePicks,reduceMotion;
+    int page=FOR_YOU,theme,nav=FOR_YOU,row=0,hero,size,spotlight;
+    boolean showBadges,highContrast,navSound,clock12,showSpotlight,showClock,rotate,showRecent,showResume,appsFirst,youtubePicks,reduceMotion;
     long lastSync,lastInput,lastScan,nextRotation,lastMinute=-1;
     long returnStart,frontMs,resetMs,firstFrameMs,buildMs;
     Title detail;
@@ -72,7 +75,7 @@ public final class Home extends Activity {
                     task.moveToFront();
                     if(home!=null&&!home.isFinishing()&&!home.isDestroyed()){
                         home.returnStart=at;home.frontMs=SystemClock.uptimeMillis()-at;
-                        home.resetHome();home.resetMs=SystemClock.uptimeMillis()-at-home.frontMs;
+                        home.resetHome();if(home.active)home.updates.foreground();home.resetMs=SystemClock.uptimeMillis()-at-home.frontMs;
                     }
                     return;
                 }
@@ -80,30 +83,53 @@ public final class Home extends Activity {
         }
     }
     class App {
-        String pkg,name;
+        String pkg,name,source;
         Drawable icon,banner;
+        private ResolveInfo pending;
         App(ResolveInfo info){
             PackageManager pm=getPackageManager();
+            source=info.activityInfo.applicationInfo.sourceDir;
             pkg=info.activityInfo.packageName;
             name=info.loadLabel(pm).toString();
-            icon=info.loadIcon(pm);
-            banner=info.activityInfo.loadBanner(pm);
-            if(banner==null)banner=info.activityInfo.applicationInfo.loadBanner(pm);
+            if(pkg.equals(LIVE))name="Live TV";else pending=info;
+        }
+        // Hidden apps can have very large banners. Resolve only the art we will show.
+        void prepare(){
+            ResolveInfo info=pending;
+            if(info==null)return;
+            pending=null;
+            art.loadIcon(()->{
+                PackageManager pm=getPackageManager();
+                Drawable tile=null,badge=null;
+                try{
+                    tile=info.activityInfo.loadBanner(pm);
+                    if(tile==null)tile=info.activityInfo.applicationInfo.loadBanner(pm);
+                }catch(RuntimeException unavailable){}
+                try{badge=info.loadIcon(pm);}catch(RuntimeException unavailable){}
+                Drawable result=tile,small=badge;
+                handler.post(()->{
+                    if(!isDestroyed()&&all.get(pkg)==this){banner=result;icon=small;refresh();}
+                });
+            });
         }
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         pref=getSharedPreferences("tv",MODE_PRIVATE);
+        updates=new Updates(this);
         tabs.flags=pref.getInt("topTabs",Navigation.DEFAULT);
         theme=clamp(pref.getInt("theme",0),4);size=clamp(pref.getInt("size",1),3);
         spotlight=clamp(pref.getInt("spotlight",0),4);
-        showClock=pref.getBoolean("clock",false);rotate=pref.getBoolean("rotate",true);
+        highContrast=pref.getBoolean("contrast",false);navSound=pref.getBoolean("navSound",false);
+        clock12=pref.getBoolean("clock12",!android.text.format.DateFormat.is24HourFormat(this));
+        showSpotlight=pref.getBoolean("showSpotlight",true);
+        showBadges=pref.getBoolean("badges",true);showClock=pref.getBoolean("clock",false);rotate=pref.getBoolean("rotate",true);
         showRecent=pref.getBoolean("recent",true);showResume=pref.getBoolean("resume",true);
         appsFirst=pref.getBoolean("appsFirst",false);youtubePicks=pref.getBoolean("youtubePicks",true);
         reduceMotion=pref.getBoolean("motion",false);
         lib=new Library(this);accounts=new Accounts(this);google=new GoogleLogin(this);
         art=new Artwork(this);wallpapers=new Wallpapers(this);tube=new YouTubeFeed(this);discover=new Discover(this);
-        panels=new Panels(this);finder=new Finder(this);resultsScreen=new GoogleResults(this);
+        services=new ServiceRows(this);panels=new Panels(this);finder=new Finder(this);resultsScreen=new GoogleResults(this);
         hiddenApps.addAll(pref.getStringSet("hiddenApps",UTILITY));
         if(!pref.getBoolean("tv5",false)){
             hiddenApps.addAll(UTILITY);
@@ -113,12 +139,17 @@ public final class Home extends Activity {
             pref.edit().putBoolean("tv5",true).putString("fav",String.join(",",wanted))
                 .putStringSet("hiddenApps",new LinkedHashSet<>(hiddenApps)).apply();
         }
+        if(!pref.getBoolean("guideTile",false)){
+            List<String> pins=new ArrayList<>(Arrays.asList(pref.getString("fav",INITIAL).split(",")));
+            if(!pins.contains(LIVE)&&!hiddenApps.contains(LIVE))pins.add(Math.min(3,pins.size()),LIVE);
+            pref.edit().putBoolean("guideTile",true).putString("fav",String.join(",",pins)).apply();
+        }
         scan();catalog=new Catalog(this);catalog.build();
         frame=new android.widget.FrameLayout(this);
         screen=new Screen(this);frame.addView(screen);
         setContentView(frame);getWindow().setBackgroundDrawable(null);
         current=new java.lang.ref.WeakReference<>(this);
-        immersive();
+        immersive();screen.post(panels.devices::restoreMode);
         checkPair(getIntent());lib.restore();tube.restore();
     }
     void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|
@@ -130,28 +161,44 @@ public final class Home extends Activity {
         if(channel!=null)accounts.pair(channel);
     }
     void accountChanged(){
-        panels.directory.clear();tube.profile();discover.profile();catalog.profile();finder.clear();resultsScreen.clear();
+        panels.directory.clear();services.clear();lib.applyFilter();tube.profile();discover.profile();catalog.profile();finder.clear();resultsScreen.clear();
         screen.clearScene();hero=0;resetHome();discover.sync(true);tube.restore();
     }
-    void scan(){
+    App reuse(Map<String,App> old,ResolveInfo info){
+        App cached=old.get(info.activityInfo.packageName);
+        return cached!=null&&Objects.equals(cached.source,info.activityInfo.applicationInfo.sourceDir)?cached:new App(info);
+    }
+    boolean scan(){
         lastScan=SystemClock.elapsedRealtime();
         Map<String,App> previous=new LinkedHashMap<>(all);all.clear();
         for(String category:new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER,Intent.CATEGORY_LAUNCHER}){
             for(ResolveInfo ri:getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(category),0)){
                 String pkg=ri.activityInfo.packageName;
                 if(pkg.equals(getPackageName())||pkg.equals("uk.plexpoint.homekey")||all.containsKey(pkg)||!ri.activityInfo.exported)continue;
-                try{all.put(pkg,previous.containsKey(pkg)?previous.get(pkg):new App(ri));}catch(RuntimeException ignored){}
+                try{all.put(pkg,reuse(previous,ri));}catch(RuntimeException ignored){}
             }
         }
+        // Fire TV's guide exposes a channel-guide intent, not a normal launcher activity.
+        ResolveInfo guide=getPackageManager().resolveActivity(guideIntent(),PackageManager.MATCH_DEFAULT_ONLY);
+        if(guide!=null&&guide.activityInfo!=null&&guide.activityInfo.exported&&guide.activityInfo.enabled&&
+           LIVE.equals(guide.activityInfo.packageName)&&
+           (guide.activityInfo.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)!=0){
+            try{all.put(LIVE,reuse(previous,guide));}catch(RuntimeException ignored){}
+        }
+        boolean changed=!all.equals(previous);
+        if(!changed&&!fav.isEmpty())return false;
         fav.clear();
         for(String pkg:pref.getString("fav",INITIAL).split(","))if(all.containsKey(pkg)&&!fav.contains(pkg)&&!hiddenApps.contains(pkg))fav.add(pkg);
         if(fav.isEmpty())for(String pkg:all.keySet())if(!hiddenApps.contains(pkg)){
             fav.add(pkg);if(fav.size()>=7)break;
         }
+        for(App app:all.values())if(!hiddenApps.contains(app.pkg))app.prepare();
+        return true;
     }
     void save(){
         pref.edit().putInt("topTabs",tabs.flags).putString("fav",android.text.TextUtils.join(",",fav)).putInt("theme",theme).putInt("size",size)
-            .putBoolean("clock",showClock).putBoolean("rotate",rotate).putBoolean("recent",showRecent)
+            .putBoolean("contrast",highContrast).putBoolean("navSound",navSound).putBoolean("clock12",clock12)
+            .putBoolean("badges",showBadges).putBoolean("showSpotlight",showSpotlight).putBoolean("clock",showClock).putBoolean("rotate",rotate).putBoolean("recent",showRecent)
             .putBoolean("resume",showResume).putBoolean("appsFirst",appsFirst).putInt("spotlight",spotlight)
             .putStringSet("hiddenApps",new LinkedHashSet<>(hiddenApps))
             .putBoolean("youtubePicks",youtubePicks).putBoolean("motion",reduceMotion).apply();
@@ -161,8 +208,9 @@ public final class Home extends Activity {
     final Runnable tick=new Runnable(){public void run(){
         long now=SystemClock.elapsedRealtime();
         if(!active)return;
+        updates.maybeShow();
         wallpapers.tick(now);
-        if(rotate&&page!=SEARCH&&hasWindowFocus()&&!overlay()&&row==0&&page==nav&&now>=nextRotation&&catalog.features.size()>1){
+        if(showSpotlight&&rotate&&page!=SEARCH&&hasWindowFocus()&&!overlay()&&row==0&&page==nav&&now>=nextRotation&&catalog.features.size()>1){
             cycle(1);nextRotation=now+12000;
         }
         long minute=System.currentTimeMillis()/60000;
@@ -170,9 +218,11 @@ public final class Home extends Activity {
             lastMinute=minute;
             if(lib.linked()&&now-lastSync>600000){lib.sync();lastSync=now;}
             discover.sync(false);tube.sync(false);
+            if(page==LIBRARY)services.refresh();
             if(showClock||!discover.guide.isEmpty())refresh();
         }
         if(google.step==GoogleLogin.Step.SCAN)refresh();
+        if(panels.mode==Panels.ACCOUNT&&now-panels.lastStatus>=5000){panels.build();refresh();}
         if((panels.mode==Panels.AMBIENT||panels.mode==Panels.ACCOUNT)&&panels.drawMinute!=minute){
             panels.drawMinute=minute;refresh();
         }
@@ -184,22 +234,24 @@ public final class Home extends Activity {
     }
     @Override protected void onResume(){
         super.onResume();active=true;notifyReady=true;interacted();refresh();
+        updates.foreground();scheduleRows();if(page==LIBRARY)services.refresh();
         wallpapers.sync();
-        if(panels.mode==Panels.SETTINGS)panels.tv.build();
+        if(panels.devices.current()||panels.mode==Panels.ACCOUNT||panels.mode==Panels.UPDATE||panels.mode==Panels.SETTINGS)panels.build();
         if(web!=null)web.resume();
         if(lib.linked()&&(lastSync==0||lastInput-lastSync>75000)){lastSync=lastInput;lib.sync();}
-        if(lastInput-lastScan>30000)handler.postDelayed(()->{if(active){scan();loaded();}},420);
+        if(lastInput-lastScan>30000)handler.postDelayed(()->{if(active&&scan())loaded();},420);
         handler.removeCallbacks(tick);handler.post(tick);
     }
     @Override protected void onPause(){
-        cancelMenu();cancelSelect();active=false;notifyReady=false;handler.removeCallbacks(tick);
+        handler.removeCallbacks(warmRows);
+        panels.devices.paused();cancelMenu();cancelSelect();active=false;notifyReady=false;handler.removeCallbacks(tick);
         wallpapers.sync();
         if(web!=null)web.pause();
         super.onPause();
     }
     @Override protected void onDestroy(){
         if(current.get()==this)current.clear();
-        closeWeb();accounts.close();google.destroy();resultsScreen.destroy();tube.close();lib.cancel();lib.io.shutdownNow();discover.close();art.close();wallpapers.close();
+        services.clear();panels.devices.close();closeWeb();updates.close();accounts.close();google.destroy();resultsScreen.destroy();tube.close();lib.cancel();lib.io.shutdownNow();discover.close();art.close();wallpapers.close();
         handler.removeCallbacksAndMessages(null);super.onDestroy();
     }
     @Override public void onTrimMemory(int level){
@@ -209,7 +261,7 @@ public final class Home extends Activity {
             art.lowMemory();wallpapers.trim();
         }
     }
-    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);checkPair(i);resetHome();}
+    @Override protected void onNewIntent(Intent i){super.onNewIntent(i);checkPair(i);resetHome();if(active)updates.foreground();}
     @Override public void onBackPressed(){navigate(BACK);}
     void resetHome(){
         cancelMenu();
@@ -217,15 +269,22 @@ public final class Home extends Activity {
         if(pin!=null)lib.cancel();
         details.clear();cancelSelect();
         if(page==SEARCH)finder.leave();
-        row=0;nav=page=FOR_YOU;heroButton=0;
+        row=0;nav=page=FOR_YOU;
         notifyReady=true;interacted();catalog.build();
         for(Catalog.Rail r:catalog.rails){r.pos=0;r.track=0;}
-        screen.reset();refresh();
+        screen.reset();scheduleRows();refresh();
     }
     void ready(){
         if(!notifyReady)return;notifyReady=false;
         if(returnStart!=0){firstFrameMs=SystemClock.uptimeMillis()-returnStart;returnStart=0;}
         screen.postOnAnimation(()->{if(active&&!isDestroyed())sendBroadcast(new Intent("uk.plexpoint.homekey.READY").setPackage("uk.plexpoint.homekey"));});
+    }
+    private final Runnable warmRows=()->{
+        if(SystemClock.elapsedRealtime()-lastInput>=1450)art.prepareRows();
+    };
+    void scheduleRows(){
+        handler.removeCallbacks(warmRows);
+        if(active&&page==FOR_YOU&&row==0)handler.postDelayed(warmRows,1900);
     }
     void loaded(){
         if(catalog==null)return;
@@ -233,7 +292,7 @@ public final class Home extends Activity {
         buildMs=SystemClock.uptimeMillis()-start;
         if(screen!=null)screen.reconcile();
         if(detail!=null)details.request();
-        refresh();
+        scheduleRows();refresh();
     }
     void refresh(){if(screen!=null&&active)screen.postInvalidateOnAnimation();}
     void results(String q,int request,ArrayList<Title> rows){finder.results(q,request,rows);}
@@ -241,7 +300,7 @@ public final class Home extends Activity {
         super.dump(prefix,fd,out,args);
         int logos=0;for(Title t:catalog.all.values())if(t.plex()&&!t.logo.isEmpty())logos++;
         out.println(prefix+"Home status: google="+accounts.linked()+" photo="+(accounts.photo!=null)+" deviceAuth="+pref.contains("deviceAuth")+" qr="+google.status+" linked="+lib.linked()+" pairing="+(pin!=null)
-            +" busy="+lib.busy+" recent="+lib.recent.size()+" resume="+lib.resume.size()+" films="+lib.movies.size()+" shows="+lib.shows.size()
+            +" watch="+lib.enabledSections().size()+"/"+lib.sections.size()+"/"+lib.watching.size()+" busy="+lib.busy+" recent="+lib.recent.size()+" resume="+lib.resume.size()+" films="+lib.movies.size()+" shows="+lib.shows.size()
             +" native="+pref.contains("nativeSearch")+" guide="+discover.guide.size()+" videos="+discover.videos().size()+" channels="+discover.personal.size()+" rails="+catalog.rails.size()+" apps="+all.size()+" pins="+fav.size()
             +" visible="+(all.size()-(int)all.keySet().stream().filter(hiddenApps::contains).count())+" yt="+tube.diagnostic()+" ytQR="+google.withYouTube+" ytCache="+tube.cacheState
             +" saved="+catalog.saved.size()+" metaLogos="+logos+" loads="+art.heroLoads+"/"+art.cardLoads+"/"+art.logoLoads
@@ -249,7 +308,7 @@ public final class Home extends Activity {
             +" tabs="+tabs.flags+" editor="+panels.editor.diagnostic()
             +" search="+finder.area+"/"+finder.list.size()+" key="+finder.keys.row+"/"+finder.keys.col+"/"+finder.service+" results="+resultsScreen.mode+"/"+resultsScreen.status+"/"+resultsScreen.list.size()+"/"+resultsScreen.thumbs.size()
             +" images="+resultsScreen.availableImages+"/"+resultsScreen.availableSources+"/"+resultsScreen.imageStatus+"/"+resultsScreen.sources
-            +" paper="+wallpapers.diagnostic()+" homeMs="+frontMs+"/"+resetMs+"/"+firstFrameMs+" buildMs="+buildMs
+            +" services="+services.diagnostic()+" badges="+showBadges+" slides="+showSpotlight+"/"+rotate+" update="+updates.state+" checks="+updates.checks+" searchRows="+finder.browse.size()+" shelf="+finder.shelf+" live="+all.containsKey(LIVE)+" paper="+wallpapers.diagnostic()+" homeMs="+frontMs+"/"+resetMs+"/"+firstFrameMs+" buildMs="+buildMs
             +" web="+(web==null?"off":web.state)+" stage="+lib.stage+" err="+lib.failure);
     }
     static int clamp(int i,int count){return Math.max(0,Math.min(i,count-1));}
@@ -263,7 +322,7 @@ public final class Home extends Activity {
         if(page==SEARCH)return finder.current();
         Catalog.Rail r=rail();
         if(r!=null&&r.title())return r.item();
-        return feature();
+        return showSpotlight?feature():null;
     }
     private final Runnable clearNotice=()->{noticeUntil=0;notice="";refresh();};
     void toast(String msg){
@@ -275,6 +334,7 @@ public final class Home extends Activity {
         noticeUntil=0;return "";
     }
     void launch(String pkg){
+        if(LIVE.equals(pkg)){live();return;}
         try{
             Intent intent=getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
             if(intent==null)intent=getPackageManager().getLaunchIntentForPackage(pkg);
@@ -286,33 +346,19 @@ public final class Home extends Activity {
         try{startActivity(intent);return true;}catch(Exception err){return false;}
     }
     boolean openApp(String pkg,Uri uri){return open(new Intent(Intent.ACTION_VIEW,uri).setPackage(pkg));}
-    private Intent availableSettings(Intent intent){
-        ResolveInfo resolved=getPackageManager().resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY);
-        ActivityInfo a=resolved==null?null:resolved.activityInfo;
-        if(a==null||!a.exported||!a.enabled||a.name.contains("DummyIntent")||
-            (a.applicationInfo.flags&ApplicationInfo.FLAG_SYSTEM)==0)return null;
-        if(a.permission!=null&&checkSelfPermission(a.permission)!=PackageManager.PERMISSION_GRANTED)return null;
-        return intent.setClassName(a.packageName,a.name);
-    }
-    Intent deviceIntent(String amazonAction){
-        return availableSettings(new Intent("com.amazon.device.settings.action."+amazonAction).setPackage("com.amazon.tv.settings.v2"));
-    }
-    void devicePanel(String amazonAction,String fallback){
-        Intent target=deviceIntent(amazonAction);
-        if(target==null||!open(target))settingsPage(fallback);
-    }
-    void settingsPage(String action){
-        Intent page=availableSettings(new Intent("android.settings."+action));
-        if(page==null||!open(page))settings();
+    @Override public void onRequestPermissionsResult(int request,String[] names,int[] results){
+        super.onRequestPermissionsResult(request,names,results);
+        if(panels!=null)panels.devices.permissionResult(request);
     }
     void settings(){
         panels.close();
         if(!open(new Intent().setClassName("com.amazon.tv.launcher","com.amazon.tv.launcher.ui.MainSettingsActivity"))&&!open(new Intent(android.provider.Settings.ACTION_SETTINGS)))
             toast("Fire TV settings aren’t available");
     }
+    Intent guideIntent(){return new Intent(Intent.ACTION_VIEW,Uri.parse("livetv://showEpg")).setPackage(LIVE);}
     void live(){
         panels.close();
-        if(!openApp("com.amazon.tv.livetv",Uri.parse("livetv://showEpg")))toast("Live TV guide unavailable");
+        if(!open(guideIntent()))toast("Live TV guide unavailable");
     }
     void youtube(String q){
         if(pref.contains("nativeSearch")){resultsScreen.open(q,GoogleResults.YOUTUBE_RESULTS);return;}
@@ -338,6 +384,7 @@ public final class Home extends Activity {
         WebResults old=web;web=null;old.close();screen.requestFocus();immersive();refresh();
     }
     void shortcut(String what){
+        if(what.startsWith(ServiceRows.BROWSE)||what.startsWith(ServiceRows.MUSIC)){services.browse(what);return;}
         switch(what){
             case "edit":panels.open(Panels.PINS);break;
             case "search-apps":finder.clear();selectPage(SEARCH);finder.appOnly=true;finder.enter();break;
@@ -348,7 +395,6 @@ public final class Home extends Activity {
             case "privacy":panels.open(Panels.PRIVACY);break;
             case "visible":panels.open(Panels.VISIBLE);break;
             case "manage":panels.open(Panels.SETTINGS);panels.tv.openApps();break;
-            case "settings":settings();break;
             case "guide":live();break;
             case "youtube-home":
                 if(!openApp(YOUTUBE,Uri.parse("https://www.youtube.com/")))launch(YOUTUBE);
@@ -364,9 +410,21 @@ public final class Home extends Activity {
                 break;
         }
     }
+    String guideApp(String station){
+        String name=station==null?"":station.trim().toLowerCase(Locale.ROOT);
+        String id=name.startsWith("bbc")?BBC:name.equals("amazon")||name.contains("prime video")?PRIME:
+            name.contains("netflix")?NETFLIX:name.equals("youtube")?YOUTUBE:"";
+        if(all.containsKey(id)&&!hiddenApps.contains(id))return id;
+        for(App app:all.values())if(!hiddenApps.contains(app.pkg)&&!UTILITY.contains(app.pkg)&&
+            app.name.trim().toLowerCase(Locale.ROOT).equals(name))return app.pkg;
+        return LIVE;
+    }
     String watchText(Title t){
         if(t.origin==Title.VIDEO)return "Watch on YouTube";
-        if(t.origin==Title.GUIDE)return t.provider.startsWith("BBC")&&all.containsKey(BBC)?"Open BBC iPlayer":"TV guide";
+        if(t.origin==Title.GUIDE){
+            String id=guideApp(t.provider);
+            return id.equals(LIVE)?"TV guide":"Open "+all.get(id).name;
+        }
         if(!all.containsKey(PLEZY)&&all.containsKey(PLEX))return "Open in Plex";
         return t.progress>0&&t.progress<.98f?"Resume":t.kind.equals("show")?"Open in Plezy":"Watch now";
     }
@@ -391,8 +449,10 @@ public final class Home extends Activity {
                 break;
             case Title.CHANNEL:resultsScreen.openChannel(t);break;
             case Title.GUIDE:
-                if(t.provider.startsWith("BBC")&&all.containsKey(BBC))launch(BBC);
-                else live();
+                String provider=guideApp(t.provider);
+                if(NETFLIX.equals(provider)&&t.streamId.matches("[0-9]{5,12}")&&
+                    openApp(NETFLIX,Uri.parse("https://www.netflix.com/title/"+t.streamId)))break;
+                launch(provider);
                 break;
             case Title.APP:launch(t.id);break;
             case Title.SHORTCUT:shortcut(t.id);break;
@@ -404,10 +464,11 @@ public final class Home extends Activity {
         if(!tabs.visible(target))target=FOR_YOU;
         if(page==target&&nav==target){row=0;return;}
         if(page==SEARCH)finder.leave();
-        nav=target;row=0;heroButton=0;
+        nav=target;row=0;
         if(target!=PROFILE&&target!=page){
             page=target;hero=0;art.generation++;catalog.build();
             if(page==SEARCH)finder.rebuild();
+            if(page==LIBRARY)services.refresh();
             screen.enterPage();
         }
         refresh();
@@ -415,7 +476,8 @@ public final class Home extends Activity {
     void context(){
         if(detail!=null){panels.title(details.target());return;}
         Catalog.Rail r=rail();
-        if(r!=null&&r.style==Catalog.Rail.CHANNELS)panels.open(Panels.YOUTUBE);
+        if(r!=null&&(r.style==Catalog.Rail.SERVICES||r.style==Catalog.Rail.MUSIC))services.menu(r.item());
+        else if(r!=null&&r.style==Catalog.Rail.CHANNELS)panels.open(Panels.YOUTUBE);
         else if(r!=null&&r.apps())panels.app(r.item().id);
         else if(r!=null&&r.title())panels.title(r.item());
         else if(page==SEARCH&&finder.current()!=null&&finder.area==Finder.RESULTS){
@@ -425,6 +487,7 @@ public final class Home extends Activity {
     }
     void navigate(int key){
         interacted();refresh();
+        if(navSound&&(key==OK||key>=UP&&key<=RIGHT))screen.playSoundEffect(android.view.SoundEffectConstants.CLICK);
         if(google.step!=GoogleLogin.Step.OFF){
             if(key==BACK)google.stop();
             else if(key==OK){if(google.step==GoogleLogin.Step.FAILED)google.retry();else google.stop();}
@@ -437,7 +500,10 @@ public final class Home extends Activity {
         if(detail!=null){details.key(key);return;}
         if(page==SEARCH&&finder.area!=Finder.NAV){finder.key(key);return;}
         if(key==BACK){
-            if(row!=0){row=0;heroButton=0;screen.reconcile();}
+            if(row!=0){
+                row=page==LIBRARY&&row>1&&catalog.rails.get(0).style==Catalog.Rail.SERVICES?1:0;
+                screen.reconcile();
+            }
             else if(nav!=FOR_YOU)selectPage(FOR_YOU);
             else resetHome();
             return;
@@ -446,27 +512,19 @@ public final class Home extends Activity {
             if(key==LEFT||key==RIGHT){
                 selectPage(tabs.next(nav,key==LEFT?-1:1));
             }else if(key==DOWN||key==OK){
-                if(nav==PROFILE){panels.open(Panels.ACCOUNT);return;}
+                if(nav==PROFILE){panels.open(Panels.ACCOUNT);panels.index=1;return;}
                 if(page==SEARCH){finder.enter();return;}
-                if(feature()!=null&&page!=APPS&&page!=LIBRARY){
-                    row=-1;heroButton=0;
-                }else if(!catalog.rails.isEmpty())row=1;
+                if(!catalog.rails.isEmpty())row=1;
             }
-        }else if(row<0){
-            if(key==UP)row=0;
-            if(key==DOWN&&!catalog.rails.isEmpty())row=1;
-            if(key==LEFT||key==RIGHT)cycle(key==LEFT?-1:1);
-            if(key==OK)showDetail(feature());
         }else{
             Catalog.Rail r=rail();if(r==null){row=0;return;}
             switch(key){
                 case UP:
-                    if(row==1&&feature()!=null)row=-1;
-                    else{row--;if(row>=1&&page==APPS&&r.apps()&&rail().apps())rail().pos=clamp(r.pos,rail().list.size());}
+                    row--;if(row>=1&&page==APPS)rail().pos=clamp(r.pos,rail().list.size());
                     break;
                 case DOWN:
                     if(row<catalog.rails.size()){
-                        row++;if(page==APPS&&r.apps()&&rail().apps())rail().pos=clamp(r.pos,rail().list.size());
+                        row++;if(page==APPS)rail().pos=clamp(r.pos,rail().list.size());
                     }
                     break;
                 case LEFT:case RIGHT:r.pos=clamp(r.pos+(key==LEFT?-1:1),r.list.size());break;
@@ -479,7 +537,7 @@ public final class Home extends Activity {
     // Menu key received by this activity, including remotes without key repeats.
     private boolean menuDown,menuHeld;
     private final Runnable holdMenu=()->{
-        if(menuDown&&!menuHeld&&active&&hasWindowFocus()&&pin==null&&google.step==GoogleLogin.Step.OFF){
+        if(menuDown&&!menuHeld&&panels.mode!=Panels.PASSWORD&&panels.mode!=Panels.PROMPT&&active&&hasWindowFocus()&&pin==null&&google.step==GoogleLogin.Step.OFF){
             menuHeld=true;
             openGoogleKeyboard();
         }
@@ -502,7 +560,8 @@ public final class Home extends Activity {
     private final Runnable holdSelect=()->{
         if(!okDown||okHeld||!active||!hasWindowFocus())return;
         okHeld=true;
-        if(!overlay()&&page==SEARCH&&finder.area==Finder.KEYS){interacted();finder.commitKey(true);}
+        if(panels.mode==Panels.PASSWORD){panels.devices.passwordPress(true);refresh();}
+        else if(!overlay()&&page==SEARCH&&finder.area==Finder.KEYS){interacted();finder.commitKey(true);}
         else if(panels.mode==0&&pin==null&&google.step==GoogleLogin.Step.OFF)navigate(MENU);
     };
     private void cancelSelect(){
@@ -525,6 +584,12 @@ public final class Home extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int key=e.getKeyCode();
         boolean down=e.getAction()==KeyEvent.ACTION_DOWN;
+        if(panels.mode==Panels.PASSWORD&&key!=KeyEvent.KEYCODE_VOLUME_UP&&key!=KeyEvent.KEYCODE_VOLUME_DOWN&&key!=KeyEvent.KEYCODE_VOLUME_MUTE){
+            if(key==KeyEvent.KEYCODE_DEL||e.isPrintingKey()){
+                if(down){panels.devices.input.type(key==KeyEvent.KEYCODE_DEL?-1:e.getUnicodeChar());refresh();}
+                return true;
+            }
+        }
         if(key==MENU)return menuButton(e);
         if(panels.mode==Panels.AMBIENT&&key!=KeyEvent.KEYCODE_VOLUME_UP&&key!=KeyEvent.KEYCODE_VOLUME_DOWN&&key!=KeyEvent.KEYCODE_VOLUME_MUTE){
             if(down&&e.getRepeatCount()==0){
@@ -590,8 +655,10 @@ public final class Home extends Activity {
                 if(hit!=null&&hit.video!=null&&down&&e.getRepeatCount()==0&&panels.mode==0)play(hit.video);
                 return true;
             }
-            if(down&&e.getRepeatCount()==0&&panels.mode==0&&pin==null&&google.step==GoogleLogin.Step.OFF)
-                play(detail!=null?details.target():rail()!=null?rail().item():selected());
+            if(down&&e.getRepeatCount()==0&&panels.mode==0&&pin==null&&google.step==GoogleLogin.Step.OFF&&web==null){
+                Title target=detail!=null?details.target():page==SEARCH?finder.current():rail()!=null?rail().item():null;
+                if(target!=null)play(target);
+            }
             return true;
         }
         if(key==KeyEvent.KEYCODE_SEARCH){

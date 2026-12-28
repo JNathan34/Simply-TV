@@ -17,81 +17,44 @@ final class SettingsView {
         s=screen;menu=s.h.panels;tv=menu.tv;
         body=screen.regular;
     }
-    void icon(String type,float x,float y,int color){
-        s.c.save();s.c.translate(x,y);
-        switch(type){
-            case "display":
-                s.outline(-13,-10,26,18,3,2.1f,color);s.stroke(-6,12,6,12,2.2f,color);break;
-            case "wifi":
-                for(int radius=9;radius<=22;radius+=6){
-                    s.rect.set(-radius,10-radius,radius,10+radius);s.paint(color);
-                    s.p.setStyle(android.graphics.Paint.Style.STROKE);s.p.setStrokeWidth(2.3f);
-                    s.c.drawArc(s.rect,228,84,false,s.p);
-                }
-                s.disc(0,8,2.5f,color);break;
-            case "bluetooth":
-                s.stroke(-8,-8,8,7,2.1f,color);s.stroke(8,7,0,14,2.1f,color);
-                s.stroke(0,14,0,-14,2.1f,color);s.stroke(0,-14,8,-7,2.1f,color);
-                s.stroke(8,-7,-8,8,2.1f,color);break;
-            case "access":
-                s.disc(0,-10,3.5f,color);s.stroke(-11,-4,0,-2,2.5f,color);s.stroke(0,-2,11,-4,2.5f,color);
-                s.stroke(0,-1,0,4,3.5f,color);s.stroke(0,4,-6,13,2.5f,color);s.stroke(0,4,6,13,2.5f,color);break;
-            case "shield":
-                s.path.rewind();s.path.moveTo(0,-13);s.path.lineTo(11,-8);s.path.lineTo(10,2);
-                s.path.quadTo(8,10,0,14);s.path.quadTo(-8,10,-10,2);s.path.lineTo(-11,-8);s.path.close();
-                s.paint(color);s.c.drawPath(s.path,s.p);
-                s.c.save();s.c.clipPath(s.path);s.box(0,-14,12,14,0,0x58000000);s.box(-12,0,12,14,0,0x58000000);s.c.restore();break;
-            case "dots":
-                for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)s.disc(i*8,j*8,2.4f,color);break;
-            case "monitor":
-                s.gear(0,0,13,color);break;
-            case "person":
-                s.outline(-11,-11,22,22,11,2.3f,color);s.disc(0,-3,3.5f,color);
-                s.rect.set(-7,2,7,13);s.paint(color);s.c.drawArc(s.rect,180,180,true,s.p);break;
-        }
-        s.c.restore();
-    }
+    void icon(String type,float x,float y,int color){s.symbols.draw(type,x,y,29,color);}
     void settings(){
-        boolean inside=tv.inside;
-        if(lastMode!=Panels.SETTINGS){categoryY=176+tv.section*62;lastSection=-1;}
+        final boolean inside=tv.inside;
+        if(lastMode!=Panels.SETTINGS){categoryY=165+tv.section*65;lastSection=-1;}
         lastMode=Panels.SETTINGS;
-        categoryY=s.ease(categoryY,176+tv.section*62,38);
+        categoryY=s.ease(categoryY,165+tv.section*65,39);
         int pane=tv.section;
         s.softBackground();
-        s.text("Settings",79,91,42,WHITE,s.regular);
-        s.right(s.clockTime(),1114,79,21,WHITE,s.medium);
-        s.portrait(1170,71,28,false);
-        s.glass(76,128,424,532,32,true);
-        s.glass(520,128,683,532,32,true);
-        s.box(92,categoryY-28,392,56,18,inside?0x30deefff:s.accent);
+        s.gradient(0,0,1280,720,0xa8090909,0x21090909,true);
+        s.text("Settings",81,90,39,WHITE,s.medium);
+        s.right(s.clockTime(),1114,78,21,WHITE,s.medium);
+        s.portrait(1170,70,28,false);
+        // The category rail has no enclosing card. Focus never moves the label or the icon.
+        s.box(68,categoryY-29,415,58,29,inside?0x29ffffff:s.accent);
         for(int i=0;i<TvSettings.TITLES.length;i++){
-            float cy=176+i*62;
-            boolean focus=!inside&&Math.abs(cy-categoryY)<31;
-            // Content never changes position or size with focus. Only the highlight moves.
-            icon(TvSettings.GLYPHS[i],127,cy,focus?INK:0xffd3e3f4);
-            s.text(TvSettings.TITLES[i],159,cy+7,20,focus?INK:WHITE,s.medium);
-            if(i==pane)s.chevron(452,cy,focus?INK:WHITE);
+            float cy=165+i*65;
+            boolean focus=!inside&&Math.abs(cy-categoryY)<32.5f;
+            icon(TvSettings.GLYPHS[i],106,cy,focus?INK:0xffdedede);
+            s.text(TvSettings.TITLES[i],143,cy+7.6f,22,focus?INK:WHITE,s.medium);
+            if(i==pane)s.symbols.draw("right",447,cy,27,focus?INK:WHITE);
         }
-        String heading=TvSettings.TITLES[pane];
-        s.text(heading,560,191,30,WHITE,s.medium);
-        float first=251,dy=70;
-        if(!tv.status.isEmpty()){
-            s.text(s.fit(tv.status,580,18,body),561,226,18,0xffcfdef0,body);
-            first+=44;
-        }
-        actionY=lastSection!=tv.section?first+tv.action*dy:s.ease(actionY,first+tv.action*dy,38);
+        s.sheet(511,121,692,552,33);
+        s.text(TvSettings.TITLES[pane],550,182,30,WHITE,s.medium);
+        float first=243,dy=73;
+        actionY=lastSection!=tv.section?first+tv.action*dy:s.ease(actionY,first+tv.action*dy,39);
         lastSection=tv.section;
-        if(inside)s.box(538,actionY-32,647,64,18,s.accent);
+        if(inside)s.box(530,actionY-33,654,66,24,s.accent);
         for(int i=0;i<tv.actions.size();i++){
             TvSettings.Item item=tv.actions.get(i);
             float y=first+i*dy;
-            boolean selected=inside&&Math.abs(actionY-y)<35;
-            int fg=selected?INK:WHITE,sub=selected?0xff37465b:0xffc2cddd;
-            if(!selected&&i>0&&(!inside||tv.action!=i-1))s.box(561,y-35,595,1,0,0x17e6f1ff);
-            s.text(s.fit(item.name,534,20,s.medium),561,y-3,20,fg,s.medium);
-            s.text(s.fit(item.note,534,16.25f,body),561,y+19,16.25f,sub,body);
-            if(item.toggle)s.toggle(1111,y,item.checked,selected);
-            else s.chevron(1149,y,sub);
+            boolean on=inside&&Math.abs(actionY-y)<dy*.5f;
+            int fg=on?INK:WHITE,sub=on?0xff454545:0xffcbcbcb;
+            boolean showNote=!item.toggle&&(item.icon.equals("wifi")||item.icon.equals("speaker")||item.icon.equals("display")||
+                item.icon.equals("storage")||item.icon.equals("library")||item.icon.equals("download")||item.icon.equals("info")||item.icon.equals("clock"));
+            s.text(s.fit(item.name,532,21,s.medium),554,showNote?y-1:y+7.4f,21,fg,s.medium);
+            if(showNote)s.text(s.fit(item.note,532,16.5f,body),554,y+20,16.5f,sub,body);
+            if(item.toggle)s.toggle(1113,y,item.checked,on);
+            else s.chevron(1143,y,sub);
         }
     }
     void person(float cx,float cy,float factor,int color,boolean add){
@@ -125,13 +88,13 @@ final class SettingsView {
                 s.disc(x,347,r+15,0x05ffffff);s.disc(x,347,r+9,0x09ffffff);
                 s.disc(x,347,r+3,0xfff6f8ff);
             }
-            s.disc(x,347,r,add?0xffd4e3fc:0xff233853);
-            if(add)person(x,347,1.02f,0xff4285f4,true);
+            s.disc(x,347,r,add?0xffe8e8e8:0xff363636);
+            if(add)person(x,347,1.02f,INK,true);
             else{
                 String id=menu.members.get(i);
                 Bitmap image=menu.picture(id);
                 if(image!=null)s.banner(image,x-r,347-r,r*2,r*2,r);
-                else{s.c.save();s.c.translate(x,347);s.c.scale(2.5f,2.5f);icon("person",0,0,0xffc9dbf6);s.c.restore();}
+                else{s.c.save();s.c.translate(x,347);s.c.scale(2.5f,2.5f);icon("person",0,0,0xffe1e1e1);s.c.restore();}
             }
             String name=menu.rows.get(i).name;
             s.center(s.fit(name,216,19,body),x,450,19,foreground,body);

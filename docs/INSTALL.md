@@ -37,7 +37,7 @@ The Home button is handled by Fire OS. The optional **Simply TV Home Button** ac
 
 - **First press is slower** — Fire OS may have closed Simply TV. Open it once from Apps. A warm return is usually quicker. Fire OS can still briefly show Amazon or delay a cold launch.
 - **Home keeps opening Amazon** — Turn ADB Debugging back on and rerun Install with the Home option ticked. Some Fire OS releases restrict accessibility settings or background launches. If Setup cannot enable it, use Simply TV from Apps. Leave the Amazon launcher and system Settings installed.
-- **Need Fire TV settings?** — Press Menu on the top bar, then choose **Fire TV settings**. You can also hold Home for the system menu on devices that support it.
+- **Need Fire TV settings?** — Press Menu on the top bar, open the cog, then choose **System → Fire TV settings**. You can also hold Home for the system menu on devices that support it.
 - **Prefer Amazon again?** — Enter the same TV address in Setup and choose **Restore Home → Restore Amazon Home**. This removes the helper from the accessibility list and keeps the apps and your preferences. If you previously changed the default launcher by another method, reverse that change separately.
 
 ## Mac and Linux
@@ -81,7 +81,18 @@ End the connection with `adb disconnect TV_IP:5555`. Turn off ADB Debugging afte
 
 ## Updates and removal
 
-- **Update** by running the new release’s Setup against the same TV with the same Home choice. Matching signatures let Android retain app data. A privately built APK may use a different key. Check the signing certificate before deciding to remove an old installation.
+**Already on 1.0?** Run the [new Windows installer](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe) or the portable setup once. Keep the same Home choice. Installing the signed app over an existing release keeps your local data. A private build may have a different signing key.
+
+**From the 1.1 series onwards**, Simply TV checks GitHub when it comes to the foreground. A slow connection won’t block the home screen.
+
+1. Choose **Install now** when a newer version appears. **Later** or Back skips the offer for this visit. To check again, press Menu on the top bar and select **Simply TV** at the bottom left of the panel. You can also use **Menu → cog → System → Software update**.
+2. If Fire TV blocks the install, open **System → Fire TV settings → My Fire TV → Developer Options → Install unknown apps**. If your device offers a per-app switch, allow only **Simply TV** and retry the update. You can turn that switch off afterwards. If the option is missing, use the PC installer.
+3. Confirm the system installation. The launcher checks the APK size, SHA-256, app identity, newer version and signing certificate before opening the installer. Nothing installs silently. If an update fails, the installed app remains available.
+
+The on-TV updater handles the launcher. The optional Home helper is unchanged in 1.1. For helper updates, use the matching Setup release.
+
+[![Update prompt with Install now and Later](images/update.png)](images/update.png)
+
 - **Remove** by restoring Home first, then uninstalling **Simply TV Home Button** and **Simply TV** under **Settings → Applications → Manage Installed Applications**. Removing the launcher deletes local profiles, links and settings. To revoke provider access, see [Privacy](../PRIVACY.md).
 - **Remove PC tools** by closing Setup and deleting only the `%LOCALAPPDATA%\Simply TV\platform-tools` folder if Setup downloaded it. The Android SDK and other apps may share your computer’s ADB connection keys.
 
@@ -92,8 +103,8 @@ End the connection with `adb disconnect TV_IP:5555`. Turn off ADB Debugging afte
 | No ADB option | Check the device name under About. This release requires Android-based Fire OS 7 or newer with ADB available. Vega OS and Fire OS 6 or earlier cannot run this build. |
 | Can’t connect | Recheck the TV address and network. Guest Wi-Fi and VPNs may isolate devices. Use a private IPv4 address without a port. Never expose port 5555 on the internet. |
 | No prompt | Leave the TV awake, switch ADB Debugging off and on, then retry. A previously authorised PC may connect without a prompt. |
-| App missing | Install the streaming app directly on the TV, then use **Apps → Show or hide** and **Favourites**. |
-| Black or empty home | Press Home once, wait for the TV to reconnect, then check **Your services**. Apps and ambient wallpapers work without a linked account. |
+| App missing | Install the streaming app directly on the TV, then use **Settings → Apps → Show or hide apps** and **Favourites**. |
+| Black or empty home | Press Home once, wait for the TV to reconnect, then check **Settings → Accounts & sign-in → Your services**. Apps and ambient wallpapers work without a linked account. |
 | Google sign-in fails | Follow [Google setup](GOOGLE.md). A web or desktop OAuth client cannot authorise a TV device code. |
 | APK version or signature mismatch | Get the launcher and helper from the same release. Setup never automatically removes an incompatible installation. |
 

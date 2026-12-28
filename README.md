@@ -30,20 +30,28 @@ Start in **Guest**. No account is required. Once setup is finished, turn ADB Deb
 
 ## Make it yours
 
-Press **Menu** on the top bar and choose **Customise home**. Pick up a row with Select, move it with Up or Down and press Select to put it down. Add hidden rows back whenever you like. Switch **Movies**, **Shows** or **Library** on or off under **Top tabs**.
+Press **Menu** on the top bar, select the **cog** and choose **Home screen → Customise home**. Pick up a row with Select, move it with Up or Down and press Select to put it down. Add hidden rows back whenever you like. Switch **Movies**, **Shows** or **Library** on or off under **Top tabs**.
+
+**For you** starts with Continue watching, Top picks for you, Recently added and Your apps. Empty rows stay out of the way. A slim marker at the left shows your position. In **Settings → Home screen**, choose the Plex libraries for Continue watching and switch the little service badges on or off.
+
+Keep the spotlight still, let it rotate or switch it off for more space. Down takes you straight to your first row.
 
 | Browse | Discover |
 |---|---|
-| [![Your apps with the Netflix tile highlighted](docs/images/apps.png)](docs/images/apps.png) | [![Search with the field highlighted](docs/images/search.png)](docs/images/search.png) |
+| [![Installed app grid with eight rectangular tiles](docs/images/apps.png)](docs/images/apps.png) | [![Search before opening the keyboard](docs/images/search.png)](docs/images/search.png) |
 | **Your apps** · Pin, reorder or hide the apps installed on your TV. | **Search** · Hold Menu to focus the field. Press Select when you want the keyboard. |
 | [![A film, playback controls and related titles](docs/images/details.png)](docs/images/details.png) | [![Watchlist and continue watching](docs/images/library.png)](docs/images/library.png) |
-| **Title details** · Watch, save, like or explore extras, related films and more with the cast when available. | **Library** · Come back to saved titles, likes, unfinished films and videos opened from Simply TV. |
+| **Title details** · Watch, save, like or explore extras, related films and more with the cast when available. | **Library** · Jump to your services, subscription uploads and TV listings. Back brings you to the service row. |
 | [![Rearranging the home screen](docs/images/moving.png)](docs/images/moving.png) | [![Settings with display and sound controls](docs/images/settings.png)](docs/images/settings.png) |
-| **Home rows** · Keep your apps first or give your favourite service the top spot. | **Settings** · See device status and jump to supported Fire TV controls. Some screens require the system PIN. |
+| **Home rows** · Keep your apps first or give your favourite service the top spot. | **Settings** · Open Connections, display, audio and accessibility controls inside the launcher. Find Fire TV settings under System. |
 | [![Gallery of eight landscapes](docs/images/wallpapers.png)](docs/images/wallpapers.png) | [![Landscape with ambient clock](docs/images/ambient.png)](docs/images/ambient.png) |
-| **Wallpapers** · Pick one of eight offline 4K photos or rotate them. | **Ambient mode** · Open the clock tile for a full-screen gallery. |
+| **Wallpapers** · Pick one of eight offline 4K photos or rotate them. | **Ambient mode** · Open the Screensaver tile for a full-screen gallery. |
 
-The launcher screenshots were captured on a Fire TV Stick. The library and profile use [offline sample data](checks/preview) with original illustrative artwork. Your screen uses your own installed apps and services. No films, streaming subscriptions or third-party apps are bundled.
+| [![Quick settings panel](docs/images/quick-settings.png)](docs/images/quick-settings.png) | [![Rearranging an app with the remote](docs/images/app-move.png)](docs/images/app-move.png) |
+|---|---|
+| **Quick settings** · Select a tile or open the cog for all settings. | **Move** · Press Menu on a tile, choose Move, use the arrows and press Select. |
+
+The launcher screenshots were captured on a Fire TV Stick. The profile, service states and library use [offline sample data](checks/preview) with original illustrative artwork. Your screen uses your own installed apps and services. No films, streaming subscriptions or third-party apps are bundled.
 
 ## Everyday controls
 
@@ -54,14 +62,21 @@ The launcher screenshots were captured on a Fire TV Stick. The library and profi
 | Tap Menu on an app or title | Shows actions for that item. |
 | Hold Menu | Opens Search inside Simply TV. The microphone button stays with Alexa. |
 | Hold a top-row letter | Enters the small number shown on that key. Hold Delete to clear the search. |
-| Back | Returns through the previous panel or row. |
+| Play/Pause | Opens the highlighted title in its player. The spotlight itself is decorative. |
+| Back | Returns through the previous panel or row. Cancels a move before saving. |
 
 [Set up your apps, Plex and YouTube](docs/PERSONALISE.md) · [Google QR sign-in](docs/GOOGLE.md) · [Wallpaper gallery and credits](docs/WALLPAPERS.md)
+
+## Keep Simply TV up to date
+
+Opening Simply TV checks the [latest GitHub release](https://github.com/JNathan34/Simply-TV/releases/latest). The **Update available** prompt offers **Install now** and **Later**. Downloads start only when you ask. Confirm the installation on the TV. For a manual check, select **Simply TV** at the bottom of quick settings or open **Settings → System → Software update**. If you’re running 1.0, use [Setup once to get the updater](docs/INSTALL.md#updates-and-removal).
 
 ## What the Home helper does
 
 The optional offline accessibility service recognises Amazon Home and brings Simply TV forward. Amazon Home and Fire TV Settings stay installed. There may be a brief transition, especially after a restart. The helper can affect all TV profiles. It has no network permission and cannot read screen contents or filter keystrokes.
 
-Simply TV is an independent Android launcher. It does not install Google's operating system, Google Assistant or Play services. Optional Google features require your own Google Cloud configuration. Optional subscription rows use recent uploads from your channels and start hidden. YouTube's own recommendations stay in its app. Ads served by streaming apps and web pages are outside the launcher's control.
+Simply TV is an independent Android launcher. It does not install Google's operating system, Google Assistant or Play services. Optional Google features require your own Google Cloud configuration. Recent uploads from connected channels appear in Library. Add them to For you if you like. YouTube's own recommendations stay in its app. Ads served by streaming apps and web pages are outside the launcher's control.
+
+The [Library guide](docs/PERSONALISE.md#browse-by-service) explains which rows use signed-in data. Netflix and Prime Video listings are opt-in public schedules. Spotify links open its app.
 
 [Privacy](PRIVACY.md) · [Build and test](docs/BUILD.md) · [Notices](NOTICE.md) · [Release history](https://github.com/JNathan34/Simply-TV/releases)

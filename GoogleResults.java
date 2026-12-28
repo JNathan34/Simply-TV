@@ -20,7 +20,7 @@ import static uk.plexpoint.tvhome.Home.*;
 /** Public search with a project key restricted to the signed APK. No Google account
  * information, Plex URLs or tokens go with a query. The two services are opt-in. */
 final class GoogleResults {
-    static final int KNOWLEDGE=0,YOUTUBE_RESULTS=1,WEB=2;
+    static final int KNOWLEDGE=0,YOUTUBE_RESULTS=1,WEB=2,CHART=3;
     final Home h;
     final OkHttpClient api=new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .connectTimeout(5,TimeUnit.SECONDS).readTimeout(10,TimeUnit.SECONDS).callTimeout(15,TimeUnit.SECONDS).build();
@@ -160,7 +160,12 @@ final class GoogleResults {
         StringBuilder hash=new StringBuilder();
         for(byte b:MessageDigest.getInstance("SHA-1").digest(signature))hash.append(String.format(Locale.ROOT,"%02X",b&255));
         Uri.Builder url;
-        if(target==YOUTUBE_RESULTS){
+        if(target==CHART){
+            url=Uri.parse("https://www.googleapis.com/youtube/v3/videos").buildUpon().appendQueryParameter("part","snippet")
+                .appendQueryParameter("chart","mostPopular").appendQueryParameter("regionCode","GB")
+                .appendQueryParameter("fields","items(id,snippet(title,channelId,channelTitle,publishedAt,thumbnails))")
+                .appendQueryParameter("maxResults","24");
+        }else if(target==YOUTUBE_RESULTS){
             url=Uri.parse("https://www.googleapis.com/youtube/v3/search").buildUpon().appendQueryParameter("part","snippet")
                 .appendQueryParameter("type","video").appendQueryParameter("safeSearch","moderate").appendQueryParameter("regionCode","GB")
                 .appendQueryParameter("q",q).appendQueryParameter("maxResults","20");
@@ -209,12 +214,22 @@ final class GoogleResults {
         }
         return result;
     }
+    ArrayList<Title> trending()throws Exception{
+        ResponseData list=videos(request("",CHART));
+        ArrayList<Title> out=new ArrayList<>();
+        for(Result result:list.items)if(result.video!=null){
+            Title video=result.video;
+            video.art="https://i.ytimg.com/vi/"+video.id+"/mqdefault.jpg";
+            out.add(video);
+        }
+        return out;
+    }
     private ResponseData videos(JSONObject data)throws Exception{
         ResponseData result=new ResponseData();
         JSONArray raw=data.optJSONArray("items");
         for(int i=0;raw!=null&&i<raw.length();i++){
             JSONObject item=raw.getJSONObject(i),sn=item.getJSONObject("snippet");
-            String id=item.getJSONObject("id").optString("videoId");
+            String id=item.optJSONObject("id")==null?item.optString("id"):item.getJSONObject("id").optString("videoId");
             if(!id.matches("[A-Za-z0-9_-]{11}"))continue;
             Result r=new Result();
             r.name=clean(sn.optString("title"));r.meta=clean(sn.optString("channelTitle"));

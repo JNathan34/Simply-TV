@@ -61,7 +61,7 @@ final class Discover {
             else personal.remove(id);
             home.pref.edit().putString(local("mine"),new JSONObject(personal).toString()).apply();
         }
-        sync(true);home.loaded();home.toast(add?"Channel added to For you":"Channel removed from For you");
+        sync(true);home.loaded();home.toast(add?"Channel added to Library":"Channel removed from Library");
     }
     String get(String url,int limit)throws Exception{
         try(Response res=web.newCall(new Request.Builder().url(url).header("User-Agent","SimplyTV/1.0 (https://github.com/JNathan34/Simply-TV)").build()).execute()){

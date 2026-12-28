@@ -1,0 +1,198 @@
+package uk.plexpoint.tvhome;
+
+import android.Manifest.permission;
+import android.bluetooth.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.net.wifi.*;
+import android.os.Build;
+import android.view.*;
+import android.view.accessibility.*;
+import java.util.*;
+
+import static uk.plexpoint.tvhome.Home.*;
+import static uk.plexpoint.tvhome.Panels.*;
+
+/** User-initiated, public Android controls. Never open an unrelated settings activity. */
+@SuppressWarnings("deprecation")
+final class DevicePanels {
+    final Home h;
+    final Panels p;
+    final TvKeys input=new TvKeys();
+    final Nearby nearby;
+    int previousMode=-1,testMode;
+    boolean snapshotSecure;
+    DevicePanels(Panels panels){p=panels;h=p.h;nearby=new Nearby(this);}
+    boolean current(){return p.mode>=DISPLAY&&p.mode<=DEVICE_INFO;}
+    void row(String icon,String name,Runnable action){p.option(name,action);p.icon(icon);}
+    void value(String icon,String name,String note,Runnable action){p.value(name,note,action);p.icon(icon);}
+    void info(String icon,String name,String note){
+        value(icon,name,note,()->h.toast(name+"  ·  "+note));
+    }
+    void toggle(String icon,String name,boolean checked,Runnable action){p.toggle(name,checked,action);p.icon(icon);}
+    void back(){row("undo","Back",p::previous);}
+    boolean granted(String key){return h.checkSelfPermission(key)==PackageManager.PERMISSION_GRANTED;}
+    void build(){
+        try{
+            switch(p.mode){
+                case DISPLAY:display();break;
+                case MODE_TEST:
+                    p.heading="Keep this display mode?";
+                    p.sub="The previous mode returns in 15 seconds.";
+                    row("undo","Revert",p::previous);
+                    row("check","Keep",()->{
+                        h.pref.edit().putInt("displayMode",testMode).apply();previousMode=-1;p.previous();
+                    });break;
+                case SOUND:sound();break;
+                case ACCESS:access();break;
+                case TIME:
+                    p.heading="Date & time";
+                    p.sub=android.text.format.DateFormat.format("EEEE, d MMMM yyyy",new Date()).toString()+"\n"+TimeZone.getDefault().getDisplayName();
+                    toggle("clock","24-hour clock",!h.clock12,()->{h.clock12=!h.clock12;h.screen.minute=-1;h.save();});
+                    toggle("clock","Show clock on home",h.showClock,()->{h.showClock=!h.showClock;h.save();});break;
+                case STORAGE:
+                    p.heading="App storage";p.sub=p.tv.space()+" on this device";
+                    row("dots","Your apps",()->{p.close();h.selectPage(APPS);h.row=1;h.screen.reconcile();});
+                    row("visible","Show or hide apps",()->p.push(VISIBLE));
+                    row("edit","Edit favourites",()->p.push(PINS));break;
+                case DEVICE:
+                    p.heading="About this device";p.sub=Build.MANUFACTURER+"   ·   "+Build.MODEL;
+                    info("info","Android",Build.VERSION.RELEASE);
+                    info("storage","Free space",p.tv.space());
+                    info("display","Display",p.tv.resolution());
+                    info("code","ADB debugging",android.provider.Settings.Global.getInt(h.getContentResolver(),
+                        android.provider.Settings.Global.ADB_ENABLED,0)==1?"On":"Off");
+                    row("download","Software update",()->p.push(UPDATE));break;
+                case PERMISSIONS:
+                    p.heading="Device access";
+                    p.sub="Scanning is optional. Device and network names stay on this TV.";
+                    info("wifi","Network scanning",Build.VERSION.SDK_INT>28?"Unavailable":granted(permission.ACCESS_COARSE_LOCATION)||granted(permission.ACCESS_FINE_LOCATION)?"Allowed":"Not granted");
+                    info("bluetooth","Bluetooth",nearby.canConnect()?"Allowed":"Not granted");
+                    info("download","Install updates",h.getPackageManager().canRequestPackageInstalls()?"Allowed":"Not granted");
+                    back();break;
+                case REMOTES:
+                    p.heading="Remotes";
+                    p.sub="Connected controllers and keyboards";
+                    Set<String> inputs=new LinkedHashSet<>();
+                    for(int id:InputDevice.getDeviceIds()){
+                        InputDevice d=InputDevice.getDevice(id);
+                        if(d!=null&&!d.isVirtual()&&(d.supportsSource(InputDevice.SOURCE_DPAD)||
+                           d.supportsSource(InputDevice.SOURCE_GAMEPAD)||d.supportsSource(InputDevice.SOURCE_KEYBOARD)))inputs.add(d.getName());
+                    }
+                    for(String name:inputs)info("remote",name,"Connected");
+                    row("bluetooth","Bluetooth",()->p.push(BLUETOOTH));row("help","Shortcuts",()->p.push(REMOTE));break;
+                default:nearby.build();break;
+            }
+        }catch(RuntimeException unavailable){
+            p.rows.clear();p.sub="This device restricts access to this control.";back();
+        }
+    }
+    void display(){
+        p.heading="Display";
+        p.sub=p.tv.resolution()+"\nDisplay mode for Simply TV only.";
+        Display screen=h.screen.getDisplay();
+        int id=h.getWindow().getAttributes().preferredDisplayModeId;
+        value("display","Automatic",id==0?"Active":"",()->test(0));
+        if(screen!=null){
+            Display.Mode[] modes=screen.getSupportedModes();
+            Arrays.sort(modes,(a,b)->{
+                int d=Integer.compare(b.getPhysicalWidth(),a.getPhysicalWidth());
+                return d!=0?d:Float.compare(b.getRefreshRate(),a.getRefreshRate());
+            });
+            for(Display.Mode m:modes){
+                float hz=m.getRefreshRate();
+                String rate=Math.abs(hz-Math.round(hz))<.008f?String.valueOf(Math.round(hz)):String.format(Locale.ROOT,"%.2f",hz);
+                value("display",m.getPhysicalHeight()+"p   ·   "+rate+" Hz",m.getModeId()==id?"Selected":m.getModeId()==screen.getMode().getModeId()?"Current":"",()->test(m.getModeId()));
+            }
+        }
+    }
+    void applyMode(int id){
+        WindowManager.LayoutParams attrs=h.getWindow().getAttributes();
+        attrs.preferredDisplayModeId=id;h.getWindow().setAttributes(attrs);
+    }
+    void restoreMode(){
+        int id=h.pref.getInt("displayMode",0);if(id==0||h.screen.getDisplay()==null)return;
+        try{for(Display.Mode m:h.screen.getDisplay().getSupportedModes())if(m.getModeId()==id)applyMode(id);}
+        catch(RuntimeException ignored){}
+    }
+    void revert(){if(p.mode==MODE_TEST){p.previous();h.refresh();}}
+    final Runnable revert=this::revert;
+    void test(int id){
+        if(previousMode!=-1||id==h.getWindow().getAttributes().preferredDisplayModeId)return;
+        previousMode=h.getWindow().getAttributes().preferredDisplayModeId;testMode=id;
+        try{p.push(MODE_TEST);h.handler.postDelayed(revert,15000);applyMode(id);}
+        catch(RuntimeException e){revert();h.toast("Display change unavailable");}
+    }
+    boolean adjustable(){
+        AudioManager a=h.getSystemService(AudioManager.class);return a!=null&&!a.isVolumeFixed();
+    }
+    void volume(int direction){
+        try{
+            AudioManager a=h.getSystemService(AudioManager.class);
+            if(a.isVolumeFixed()){h.toast("Use the TV volume buttons");return;}
+            a.adjustStreamVolume(AudioManager.STREAM_MUSIC,direction,0);
+            p.build();h.refresh();
+        }catch(RuntimeException e){h.toast("Use the TV volume buttons");}
+    }
+    boolean soundKey(int key){
+        if((key==LEFT||key==RIGHT)&&p.index<p.rows.size()&&p.rows.get(p.index).icon.equals("speaker")){
+            volume(key==LEFT?-1:1);return true;
+        }
+        return false;
+    }
+    void sound(){
+        p.heading="Audio output";
+        p.sub=p.tv.audioOutput()+"\n"+(adjustable()?"Left and Right adjust volume.":"Use your TV remote for volume.");
+        if(adjustable()){
+            AudioManager audio=h.getSystemService(AudioManager.class);
+            value("speaker","Media volume",audio.getStreamVolume(AudioManager.STREAM_MUSIC)+" / "+audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),()->h.toast("Use Left and Right"));
+        }
+        row("bluetooth","Bluetooth audio",()->p.push(BLUETOOTH));
+        toggle("music","Navigation sounds",h.navSound,()->{h.navSound=!h.navSound;h.save();});
+        row("info","Audio format",()->h.toast("Surround sound is managed by the device"));
+    }
+    void access(){
+        p.heading="Accessibility";
+        CaptioningManager captions=h.getSystemService(CaptioningManager.class);
+        AccessibilityManager services=h.getSystemService(AccessibilityManager.class);
+        p.sub="Device-wide captions and services are managed in Fire TV settings.";
+        info("access","Captions",captions!=null&&captions.isEnabled()?"On":"Off");
+        info("access","Accessibility services",services!=null&&services.isEnabled()?"On":"Off");
+        toggle("motion","Reduce motion",h.reduceMotion,()->{h.reduceMotion=!h.reduceMotion;h.save();});
+        toggle("contrast","High contrast",h.highContrast,()->{h.highContrast=!h.highContrast;h.save();});
+    }
+    void permissionResult(int code){nearby.permissionResult(code);}
+    void password(){
+        input.reset();snapshotSecure=(h.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0;
+        h.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);p.push(PASSWORD);
+    }
+    void passwordKey(int key){
+        if(key==BACK||key==MENU){p.previous();return;}
+        if(key==UP||key==DOWN)input.vertical(key==UP?-1:1);
+        else if(key==LEFT||key==RIGHT)input.horizontal(key==LEFT?-1:1);
+        else if(key==OK)passwordPress(false);
+    }
+    void passwordPress(boolean hold){
+        if(input.press(hold))nearby.join(input.query);
+    }
+    void clearInput(){
+        input.reset();
+        if(!snapshotSecure)h.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    }
+    void leaving(int mode){
+        if(mode==MODE_TEST){
+            h.handler.removeCallbacks(revert);
+            if(previousMode>=0)try{applyMode(previousMode);}catch(RuntimeException ignored){}
+            previousMode=-1;
+        }
+        if(mode==PASSWORD)clearInput();
+        if(mode==SCANNER||mode==NETWORKS)nearby.stopScan();
+    }
+    void paused(){
+        if(p.mode==PASSWORD||p.mode==MODE_TEST)p.previous();
+        nearby.stopScan();
+    }
+    void leaveAll(){leaving(p.mode);nearby.stopScan();}
+    void close(){leaveAll();nearby.close();}
+}

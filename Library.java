@@ -26,10 +26,30 @@ final class Library {
     ArrayList<Title> resume=new ArrayList<>(),recent=new ArrayList<>();
     ArrayList<Title> movies=new ArrayList<>(),shows=new ArrayList<>();
     boolean browsing;
+    ArrayList<Title> watching=new ArrayList<>();
+    LinkedHashMap<String,String> sections=new LinkedHashMap<>();
+    String filterKey(){return home.accounts.prefix()+"watchSections."+server;}
+    Set<String> enabledSections(){
+        Set<String> selected=new LinkedHashSet<>(prefs.getStringSet(filterKey(),WatchSources.defaults(sections)));
+        selected.retainAll(sections.keySet());return selected;
+    }
+    String libraryCount(){return sections.isEmpty()?linked()?"Refreshing libraries…":"Connect Plex":enabledSections().size()+" of "+sections.size()+" libraries";}
+    void applyFilter(){
+        resume=WatchSources.select(watching,enabledSections());
+        if(home.panels.mode==Panels.WATCH)home.panels.build();
+        if(home.panels.mode==Panels.SETTINGS)home.panels.tv.build();
+    }
+    void chooseLibrary(String id){
+        if(!sections.containsKey(id))return;
+        Set<String> selection=enabledSections();
+        if(!selection.remove(id))selection.add(id);
+        prefs.edit().putStringSet(filterKey(),selection).apply();
+        applyFilter();home.loaded();
+    }
 
     volatile String server="";
     ArrayList<Title> rated=new ArrayList<>();
-    private File snapshot(){return new File(home.getCacheDir(),"library-v4.json");}
+    private File snapshot(){return new File(home.getCacheDir(),"library-v5.json");}
     void restore(){
         if(!linked())return;
         final int startEpoch=epoch;
@@ -37,25 +57,38 @@ final class Library {
             try{
                 File file=snapshot();if(!file.exists()||file.length()>3000000)return;
                 JSONObject data=new JSONObject(new String(java.nio.file.Files.readAllBytes(file.toPath()),"UTF-8"));
+                // Parse and index the snapshot on the library worker. The main thread
+                // only swaps the lists if the matching server is still active.
+                String cachedServer=data.optString("server");
+                LinkedHashMap<String,String> sources=WatchSources.restore(data.optJSONArray("sections"));
+                ArrayList<Title> added=Title.unpack(data.optJSONArray("recent")),next=Title.unpack(data.optJSONArray("resume"));
+                ArrayList<Title> films=Title.unpack(data.optJSONArray("movies")),tv=Title.unpack(data.optJSONArray("shows"));
+                ArrayList<Title> best=Title.unpack(data.optJSONArray("rated"));
+                for(List<Title> items:Arrays.asList(added,next,films,tv,best))for(Title item:items){
+                    item.key();item.family();item.genres();
+                }
                 home.runOnUiThread(()->{
                     if(home.isDestroyed()||!linked()||!recent.isEmpty()||!movies.isEmpty()||epoch>startEpoch+1)return;
-                    if(!server.isEmpty()&&!server.equals(data.optString("server")))return;
-                    server=data.optString("server");
-                    if(recent.isEmpty())recent=Title.unpack(data.optJSONArray("recent"));
-                    if(resume.isEmpty())resume=Title.unpack(data.optJSONArray("resume"));
-                    movies=Title.unpack(data.optJSONArray("movies"));shows=Title.unpack(data.optJSONArray("shows"));
-                    rated=Title.unpack(data.optJSONArray("rated"));home.loaded();
+                    if(!server.isEmpty()&&!server.equals(cachedServer))return;
+                    server=cachedServer;recent=added;sections=sources;watching=next;
+                    movies=films;shows=tv;rated=best;applyFilter();home.loaded();
                 });
             }catch(Exception ignored){}
         });
     }
-    synchronized void storeSnapshot(int e,String id,List<Title> added,List<Title> watching,List<Title> films,List<Title> tv,List<Title> best){
+    synchronized void storeSnapshot(int e,String id,List<Title> added,List<Title> watching,List<Title> films,List<Title> tv,List<Title> best,Map<String,String> sources){
         try{
             if(epoch!=e||!linked())return;
-            byte[] raw=new JSONObject().put("server",id).put("recent",Title.pack(added)).put("resume",Title.pack(watching))
+            byte[] raw=new JSONObject().put("server",id).put("sections",WatchSources.snapshot(sources)).put("recent",Title.pack(added)).put("resume",Title.pack(watching))
                 .put("movies",Title.pack(films)).put("shows",Title.pack(tv)).put("rated",Title.pack(best)).toString().getBytes("UTF-8");
             android.util.AtomicFile file=new android.util.AtomicFile(snapshot());FileOutputStream out=file.startWrite();
-            try{out.write(raw);if(epoch==e&&linked())file.finishWrite(out);else file.failWrite(out);}
+            try{
+                out.write(raw);
+                if(epoch==e&&linked()){
+                    file.finishWrite(out);
+                    new android.util.AtomicFile(new File(home.getCacheDir(),"library-v4.json")).delete();
+                }else file.failWrite(out);
+            }
             catch(Exception failure){file.failWrite(out);}
         }catch(Exception ignored){}
     }
@@ -64,9 +97,16 @@ final class Library {
         String selected=server;
         io.execute(()->{
             ArrayList<Title> films=new ArrayList<>(),series=new ArrayList<>(),best=new ArrayList<>();
+            LinkedHashMap<String,String> found=new LinkedHashMap<>();
             try{
                 JSONArray sections=new JSONObject(json(url+"/library/sections",key,false))
                     .getJSONObject("MediaContainer").getJSONArray("Directory");
+                found.putAll(WatchSources.parse(sections));
+                ui(e,()->{
+                    if(!this.sections.equals(found)){
+                        this.sections=found;applyFilter();home.loaded();
+                    }
+                });
                 int used=0;
                 for(int i=0;i<sections.length()&&epoch==e&&used<8;i++){
                     JSONObject section=sections.getJSONObject(i);
@@ -91,10 +131,11 @@ final class Library {
             ui(e,()->{
                 if(!films.isEmpty()||!series.isEmpty()){
                     movies=films;shows=series;rated=best;
-                    ArrayList<Title> a=recent,b=resume;
-                    io.execute(()->storeSnapshot(e,selected,a,b,films,series,best));
+                    ArrayList<Title> a=recent,b=watching;
+                    io.execute(()->storeSnapshot(e,selected,a,b,films,series,best,found));
+                    home.loaded();
                 }
-                browsing=false;home.loaded();
+                browsing=false;
             });
         });
     }
@@ -202,7 +243,7 @@ final class Library {
             .header("Accept",image?"image/*":"application/json")
             .header("X-Plex-Client-Identifier",client).header("X-Plex-Product","Simply TV")
             .header("X-Plex-Device-Name","Fire TV").header("X-Plex-Platform","Android")
-            .header("X-Plex-Version","1.0");
+            .header("X-Plex-Version",home.updates.current);
         if(token!=null)r.header("X-Plex-Token",token);
         if(post)r.post(okhttp3.RequestBody.create(new byte[0],null));
         okhttp3.Response response=http.newCall(r.build()).execute();
@@ -221,8 +262,11 @@ final class Library {
     void cancel(){epoch++;busy=false;home.pin=null;status="";}
     void disconnect(){
         cancel();prefs.edit().remove("account").remove("server").apply();
-        recent.clear();resume.clear();movies.clear();shows.clear();rated.clear();browsing=false;
-        synchronized(this){new android.util.AtomicFile(snapshot()).delete();}
+        recent.clear();watching.clear();sections.clear();resume.clear();movies.clear();shows.clear();rated.clear();browsing=false;
+        synchronized(this){
+            new android.util.AtomicFile(snapshot()).delete();
+            new android.util.AtomicFile(new File(home.getCacheDir(),"library-v4.json")).delete();
+        }
         home.art.clearPrivate();
         server="";base=null;access=null;
     }
@@ -288,11 +332,11 @@ final class Library {
                         if(!url.startsWith("https://"))continue;
                         try{
                             stage="recent "+serverNumber+"/"+servers.size()+" pass "+pass+" connection "+i;
-                            String limit="?X-Plex-Container-Start=0&X-Plex-Container-Size=32";
+                            String limit="?X-Plex-Container-Start=0&X-Plex-Container-Size=72";
                             ArrayList<Title> added=getItems(url+"/library/recentlyAdded"+limit,key);
                             stage="continue";
                             ArrayList<Title> watching;
-                            try{watching=getItems(url+"/hubs/continueWatching/items"+limit,key);}
+                            try{watching=getItems(url+"/hubs/continueWatching/items?X-Plex-Container-Start=0&X-Plex-Container-Size=72",key);}
                             catch(Exception ex){
                                 try{watching=getItems(url+"/library/onDeck"+limit,key);}
                                 catch(Exception unavailable){watching=new ArrayList<>();}
@@ -303,13 +347,13 @@ final class Library {
                             ui(e,()->{
                                 String previous=server;
                                 base=url;access=key;
-                                recent=added;resume=next;server=s.optString("clientIdentifier");
+                                recent=added;this.watching=next;server=s.optString("clientIdentifier");
                                 for(Title t:recent)t.server=server;
-                                for(Title t:resume)t.server=server;
+                                for(Title t:next)t.server=server;
                                 if(!previous.isEmpty()&&!previous.equals(server)){
-                                    movies.clear();shows.clear();rated.clear();home.art.clearPrivate();
+                                    sections.clear();movies.clear();shows.clear();rated.clear();home.art.clearPrivate();
                                 }
-                                failure="";busy=false;status="";home.loaded();
+                                failure="";busy=false;status="";applyFilter();home.loaded();
                                 browse(e,url,key);
                             });
                             return;

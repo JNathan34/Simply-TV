@@ -20,9 +20,7 @@ final class Artwork {
     final File root;
     private final OkHttpClient web=new OkHttpClient.Builder().connectTimeout(4,TimeUnit.SECONDS)
         .readTimeout(6,TimeUnit.SECONDS).callTimeout(10,TimeUnit.SECONDS).followRedirects(false).build();
-    final LruCache<String,Bitmap> memory=new LruCache<String,Bitmap>(40*1024*1024){
-        protected int sizeOf(String id,Bitmap b){return b.getAllocationByteCount();}
-    };
+    final LruCache<String,Bitmap> memory;
     private final Map<String,Long> retry=new HashMap<>();
     private final HashSet<String> pending=new HashSet<>();
     private final AtomicLong sequence=new AtomicLong();
@@ -33,6 +31,13 @@ final class Artwork {
     int heroLoads,cardLoads,logoLoads;
     Artwork(Home host){
         home=host;lib=host.lib;
+        android.app.ActivityManager am=host.getSystemService(android.app.ActivityManager.class);
+        boolean small=am!=null&&(am.isLowRamDevice()||am.getMemoryClass()<=128);
+        int budget=small?24:36;
+        if(small){pool.setCorePoolSize(2);pool.setMaximumPoolSize(2);}
+        memory=new LruCache<String,Bitmap>(budget*1024*1024){
+            protected int sizeOf(String id,Bitmap b){return b.getAllocationByteCount();}
+        };
         root=new File(home.getCacheDir(),"frames");
         pool.allowCoreThreadTimeOut(true);
         pool.execute(new Task(5,()->prune(false)));
@@ -42,6 +47,9 @@ final class Artwork {
         Task(int p,Runnable a){priority=p;action=a;}
         public void run(){android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);action.run();}
         public int compareTo(Task t){int d=Integer.compare(priority,t.priority);return d==0?Long.compare(id,t.id):d;}
+    }
+    void loadIcon(Runnable read){
+        if(!pool.isShutdown())pool.execute(new Task(0,read));
     }
     static byte[] read(Response res,int limit)throws IOException{
         if(!res.isSuccessful()||res.body()==null||res.body().contentLength()>limit)throw new IOException();
@@ -112,14 +120,14 @@ final class Artwork {
             if(item.origin==Title.VIDEO&&ratio<1.55f)y=(h-dh)*.38f;
             canvas.drawBitmap(input,null,new RectF(x,y,x+dw,y+dh),brush);
         }
-        brush.setShader(new LinearGradient(0,0,0,208,0x9b040811,0x00040811,Shader.TileMode.CLAMP));
+        brush.setShader(new LinearGradient(0,0,0,208,0x87040811,0x00040811,Shader.TileMode.CLAMP));
         canvas.drawRect(0,0,w,208,brush);
-        brush.setShader(new LinearGradient(0,0,920,0,new int[]{0xe2070910,0x97060910,0x00060910},
+        brush.setShader(new LinearGradient(0,0,920,0,new int[]{0xd8070910,0x86060910,0x00060910},
             new float[]{0,.36f,1},Shader.TileMode.CLAMP));
         canvas.drawRect(0,0,920,h,brush);
-        brush.setShader(new LinearGradient(0,202,0,h,new int[]{0x00050609,0x63050609,0xff050609},
+        brush.setShader(new LinearGradient(0,253,0,h,new int[]{0x00050609,0x3b050609,0xff050609},
             new float[]{0,.43f,1},Shader.TileMode.CLAMP));
-        canvas.drawRect(0,202,w,h,brush);
+        canvas.drawRect(0,253,w,h,brush);
         out.setHasAlpha(false);
         return out;
     }
@@ -140,16 +148,17 @@ final class Artwork {
     }
     Bitmap channelImage(Title t,boolean fetch){
         if(t.thumb.isEmpty())return null;
-        if(!fetch)return memory.get(CARD+"|"+t.server+"|"+t.thumb);
+        if(!fetch)return memory.get(t.imageKey(CARD,t.thumb));
         return get(t,CARD,2);
     }
     Bitmap get(Title t,int mode){return get(t,mode,mode==HERO?0:mode==LOGO?2:1);}
     Bitmap get(Title t,int mode,int priority){
         String src=source(t,mode);
         if(src.isEmpty()||(t.plex()&&(!lib.linked()||!t.server.equals(lib.server))))return null;
-        String key=mode+"|"+t.server+"|"+src;
+        String key=t.imageKey(mode,src);
         Bitmap hit=memory.get(key);if(hit!=null)return hit;
         if(pending.contains(key))return null;
+        boolean diskOnly=priority==5;
         Long until=retry.get(key);
         if((until!=null&&until>SystemClock.elapsedRealtime())||pending.size()>60||pool.isShutdown())return null;
         pending.add(key);
@@ -167,7 +176,7 @@ final class Artwork {
                     image=decode(Files.readAllBytes(f.toPath()),w,h);
                     if(image!=null&&t.plex()&&System.currentTimeMillis()-f.lastModified()>86400000)f.setLastModified(System.currentTimeMillis());
                 }
-                if(image==null&&epoch==e&&generation==gen){
+                if(image==null&&!diskOnly&&epoch==e&&generation==gen){
                     byte[] data=null;
                     if(t.plex()){
                         if(address==null)stale=true;
@@ -199,18 +208,37 @@ final class Artwork {
                 if(loaded!=null){
                     retry.remove(key);memory.put(key,loaded);
                     if(mode==HERO)heroLoads++;else if(mode==LOGO)logoLoads++;else cardLoads++;
-                }else{
+                }else if(!diskOnly){
                     int delay=missed?550:60000;
                     retry.put(key,SystemClock.elapsedRealtime()+delay);
                     home.handler.postDelayed(()->{
                         if(epoch==e&&retry.containsKey(key))home.refresh();
                     },delay+50);
                 }
+                if(diskOnly&&home.page==Home.FOR_YOU&&home.row==0&&!home.overlay())return;
                 if(home.panels.mode==Panels.SUBS&&home.screen!=null)home.screen.onAvatarReady();
                 else home.refresh();
             });
         }));
         return null;
+    }
+    // On a quiet home screen, decode a few cached files for the first D-pad moves.
+    // No additional requests or persistent jobs. A tap always gets top priority.
+    void prepareRows(){
+        if(!pending.isEmpty()||home.overlay()||!home.active||home.row!=0||home.page!=Home.FOR_YOU)return;
+        int row=0;
+        for(Catalog.Rail rail:home.catalog.rails){
+            if(!rail.title()||rail.list.isEmpty())continue;
+            if(++row>2)break;
+            if(row==1&&home.showSpotlight&&!home.wallpapers.onHome){
+                int count=memory.maxSize()<30*1024*1024?1:3;
+                for(int i=0;i<Math.min(count,rail.list.size());i++)get(rail.list.get(i),HERO,5);
+            }
+            if(row==2||home.catalog.rails.get(0).apps())for(int i=0;i<Math.min(5,rail.list.size());i++){
+                get(rail.list.get(i),CARD,5);
+                get(rail.list.get(i),LOGO,5);
+            }
+        }
     }
     void clearChannelArt(){
         epoch++;pending.clear();retry.clear();memory.evictAll();
