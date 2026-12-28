@@ -1,0 +1,35 @@
+# Wallpapers
+
+Open the profile circle, choose **Customise home → Appearance → Wallpapers**, then use the arrow keys and Select. The clock tile in the profile panel starts ambient mode instantly.
+
+- **Start ambient mode** shows the current photo with a clock and credit. Press Left or Right for another photo. Press Back to return.
+- **Change photo** cycles through Off, 1, 5, 10 and 30 minutes. Choosing a specific photo turns rotation off until you turn it back on.
+- **Use on home** replaces the spotlight background with a landscape. Open a title to see its own artwork.
+- **Start when idle** opens ambient mode after three minutes on the For you tab. The TV's power and screensaver settings still apply. This option starts off.
+
+| Pick a landscape | Show it behind your apps |
+|---|---|
+| [![Wallpaper selector](images/wallpapers.png)](images/wallpapers.png) | [![Sierra Heavens as the home wallpaper](images/wallpaper-home.png)](images/wallpaper-home.png) |
+
+[![Sierra Heavens in ambient mode](images/ambient.png)](images/ambient.png)
+
+## Photography
+
+These eight photographs by **Romain Guy** are available under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The photographer and titles match entries in the [archived Chromecast backdrop list](https://github.com/dconnolly/chromecast-backgrounds/blob/master/backgrounds.json). The gallery is a curated selection. It does not connect to Google's live photo feed. The old Google image links have expired, so each bundled JPEG comes from the corresponding Wikimedia Commons file.
+
+| Photograph and source | Original pixels | Included pixels |
+| --- | ---: | ---: |
+| [The Night is Coming](https://commons.wikimedia.org/wiki/File:The_Night_is_Coming_%286773732988%29.jpg) | 5445 × 3630 | [3840 × 2560](../assets/wallpapers/the-night-is-coming.jpg) |
+| [Lone Pine Sunset](https://commons.wikimedia.org/wiki/File:Lone_Pine_Sunset.jpg) | 5276 × 3517 | [3840 × 2560](../assets/wallpapers/lone-pine-sunset.jpg) |
+| [Tufa at Night](https://commons.wikimedia.org/wiki/File:Tufa_at_Night_%287499631506%29.jpg) | 5734 × 3672 | [3840 × 2459](../assets/wallpapers/tufa-at-night.jpg) |
+| [Golden Gate Afternoon](https://commons.wikimedia.org/wiki/File:Golden_Gate_Afternoon.jpg) | 5616 × 3351 | [3840 × 2291](../assets/wallpapers/golden-gate-afternoon.jpg) |
+| [Ripples](https://commons.wikimedia.org/wiki/File:Ripples_%288413223540%29.jpg) | 5726 × 3817 | [3840 × 2560](../assets/wallpapers/ripples.jpg) |
+| [Sierra Heavens](https://commons.wikimedia.org/wiki/File:Sierra_Heavens_%284321245491%29.jpg) | 5117 × 3216 | [3840 × 2413](../assets/wallpapers/sierra-heavens.jpg) |
+| [Bonzai Rock Sunset](https://commons.wikimedia.org/wiki/File:Bonzai_Rock_Sunset_%286899851215%29.jpg) | 5545 × 3540 | [3840 × 2452](../assets/wallpapers/bonzai-rock-sunset.jpg) |
+| [Horseshoe Bend Sunset](https://commons.wikimedia.org/wiki/File:Horseshoe_Bend_Sunset_-_Flickr_-_romainguy.jpg) | 5516 × 5516 | [3840 × 3840](../assets/wallpapers/horseshoe-bend-sunset.jpg) |
+
+## Display quality
+
+All eight files are stored locally in the APK. Simply TV decodes a centred 3840 × 2160 region on compatible UHD outputs. Smaller previews and lower-resolution displays use sampled versions to conserve memory. No internet connection is needed for this gallery.
+
+[Fire TV usually provides a 720p or 1080p interface](https://developer.amazon.com/docs/fire-tv/display-and-layout). When Android reports an active 4K mode with a lower-resolution interface, full-screen ambient mode requests a [separate 4K drawing surface](https://developer.android.com/reference/android/view/Display.Mode). Home and menus use the system's UI resolution. The device, TV, HDMI mode and memory limits determine the final output. Simply TV never switches your TV's resolution.

@@ -1,0 +1,233 @@
+package uk.plexpoint.tvhome;
+
+import android.graphics.*;
+import android.os.SystemClock;
+import android.view.*;
+import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import static uk.plexpoint.tvhome.Home.*;
+
+/** Local CC0 gallery. The full-size photos never go through the movie thumbnail cache. */
+final class Wallpapers {
+    static final String[] TITLES={"The Night is Coming","Lone Pine Sunset","Tufa at Night","Golden Gate Afternoon","Ripples","Sierra Heavens","Bonzai Rock Sunset","Horseshoe Bend Sunset"};
+    static final String[] FILES={"the-night-is-coming","lone-pine-sunset","tufa-at-night","golden-gate-afternoon","ripples","sierra-heavens","bonzai-rock-sunset","horseshoe-bend-sunset"};
+    static final int[] INTERVALS={0,1,5,10,30};
+    static final int OPTIONS=4;
+    final Home h;
+    final Bitmap[] thumbnails=new Bitmap[FILES.length];
+    final boolean[] queued=new boolean[FILES.length];
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private volatile int generation;
+    private boolean closed;
+    int index,interval,shown=-1;
+    boolean onHome,idle;
+    private int target=-1,quality;
+    long next,changedAt;
+    Bitmap image,prior,frost;
+    private boolean inAmbient,highRes,failedSurface;
+    private AmbientSurface surface;
+    Wallpapers(Home home){
+        h=home;
+        index=clamp(h.pref.getInt("paper",0),FILES.length);
+        interval=clamp(h.pref.getInt("paperTime",2),INTERVALS.length);
+        onHome=h.pref.getBoolean("paperHome",false);
+        idle=h.pref.getBoolean("paperIdle",false);
+        schedule();
+    }
+    void schedule(){next=SystemClock.elapsedRealtime()+INTERVALS[interval]*60000L;}
+    void save(){
+        h.pref.edit().putInt("paper",index).putInt("paperTime",interval)
+                .putBoolean("paperHome",onHome).putBoolean("paperIdle",idle).apply();
+        schedule();h.refresh();
+    }
+    void reset(){index=0;interval=2;idle=onHome=false;save();}
+    void advance(int step){
+        index=Math.floorMod(index+step,FILES.length);
+        schedule();request();h.refresh();
+    }
+    String period(){return interval==0?"Off":INTERVALS[interval]+" min";}
+    void choose(int item,int dir){
+        if(item==0)h.panels.push(Panels.AMBIENT);
+        else if(item==1)interval=Math.floorMod(interval+dir,INTERVALS.length);
+        else if(item==2)onHome=!onHome;
+        else if(item==3)idle=!idle;
+        else{index=item-OPTIONS;interval=0;request();}
+        save();
+    }
+    void key(int key){
+        Panels m=h.panels;
+        int i=m.index;
+        if(key==BACK||key==MENU){m.previous();return;}
+        if(key==OK){choose(i,1);return;}
+        if(i<OPTIONS){
+            if(key==UP)m.index=Math.max(0,i-1);
+            if(key==DOWN)m.index=i==OPTIONS-1?OPTIONS+index:i+1;
+            if(key==LEFT||key==RIGHT){
+                if(i==1)choose(i,key==LEFT?-1:1);
+                if(i==2&&onHome!=(key==RIGHT)||i==3&&idle!=(key==RIGHT))choose(i,1);
+            }
+        }else{
+            int pos=i-OPTIONS;
+            if(key==UP)m.index=pos<4?OPTIONS-1:i-4;
+            if(key==DOWN&&pos+4<FILES.length)m.index=i+4;
+            if(key==LEFT&&pos>0)m.index--;
+            if(key==RIGHT&&pos+1<FILES.length)m.index++;
+        }
+    }
+    private boolean uhd(){
+        Display d=h.screen.getDisplay();
+        if(d==null)return false;
+        Display.Mode mode=d.getMode();
+        return mode.getPhysicalWidth()>=3840&&mode.getPhysicalHeight()>=2160;
+    }
+    // Invoked on the main thread on transitions and once a second while visible.
+    void sync(){
+        boolean ambient=h.active&&h.panels.mode==Panels.AMBIENT;
+        if(ambient!=inAmbient){
+            inAmbient=ambient;
+            if(ambient){schedule();failedSurface=false;}
+            else {
+                removeSurface();
+                if(!onHome&&image!=null&&image.getWidth()>1920){
+                    generation++;target=shown=-1;image=prior=null;
+                }
+            }
+        }
+        if(!h.active)return;
+        boolean native4k=h.screen.getWidth()>1920||h.screen.getHeight()>1080;
+        boolean separate=ambient&&!native4k&&!failedSurface&&uhd();
+        highRes=native4k||separate;
+        if(ambient||onHome||h.panels.mode==Panels.WALLPAPERS)request();
+        if(separate&&image!=null&&image.getWidth()>=3840){
+            if(surface==null){
+                surface=new AmbientSurface();
+                h.frame.addView(surface,new android.widget.FrameLayout.LayoutParams(-1,-1));
+            }
+            surface.repaint();
+        }else if(surface!=null)removeSurface();
+        // Release the large image after the transition even if no more frames arrive.
+        if(SystemClock.uptimeMillis()-changedAt>650)prior=null;
+    }
+    void tick(long now){
+        if(idle&&h.hasWindowFocus()&&!h.overlay()&&h.row==0&&h.page==FOR_YOU&&h.nav==FOR_YOU&&now-h.lastInput>=180000)
+            h.panels.open(Panels.AMBIENT);
+        sync();
+        if(interval!=0&&(inAmbient||onHome&&h.panels.mode==0&&h.page==FOR_YOU)&&now>=next)advance(1);
+    }
+    private void removeSurface(){
+        if(surface==null)return;
+        AmbientSurface old=surface;surface=null;
+        h.frame.removeView(old);
+    }
+    private Bitmap decode(int id,int sample){
+        try(InputStream stream=h.getAssets().open("wallpapers/"+FILES[id]+".jpg")){
+            BitmapRegionDecoder decoder=BitmapRegionDecoder.newInstance(stream,false);
+            try{
+                int x=(decoder.getWidth()-3840)/2,y=(decoder.getHeight()-2160)/2;
+                if(x<0||y<0)return null;
+                BitmapFactory.Options o=new BitmapFactory.Options();
+                o.inSampleSize=sample;o.inPreferredConfig=Bitmap.Config.ARGB_8888;
+                Bitmap b=decoder.decodeRegion(new Rect(x,y,x+3840,y+2160),o);
+                if(b!=null){b.setDensity(Bitmap.DENSITY_NONE);b.setHasAlpha(false);b.prepareToDraw();}
+                return b;
+            }finally{decoder.recycle();}
+        }catch(Exception|OutOfMemoryError unavailable){return null;}
+    }
+    Bitmap small(int id){
+        if(!queued[id]&&!closed){
+            queued[id]=true;
+            worker.execute(()->{
+                Bitmap thumb=decode(id,16);
+                h.handler.post(()->{if(!closed){thumbnails[id]=thumb;h.refresh();}});
+            });
+        }
+        return thumbnails[id];
+    }
+    // Keep glass aligned with the landscape behind it. The worker filters only a
+    // small copy, never the full resolution display bitmap or the UI thread.
+    static Bitmap frost(Bitmap source){
+        try{
+            Bitmap tiny=Bitmap.createScaledBitmap(source,96,54,true);
+            int w=tiny.getWidth(),ht=tiny.getHeight();
+            int[] a=new int[w*ht],b=new int[w*ht];
+            tiny.getPixels(a,0,w,0,0,w,ht);
+            for(int pass=0;pass<4;pass++){
+                int dx=1-pass%2,dy=pass%2;
+                for(int y=0;y<ht;y++)for(int x=0;x<w;x++){
+                    int red=0,green=0,blue=0;
+                    for(int j=-3;j<=3;j++){
+                        int px=a[Home.clamp(y+j*dy,ht)*w+Home.clamp(x+j*dx,w)];
+                        red+=px>>16&255;green+=px>>8&255;blue+=px&255;
+                    }
+                    b[y*w+x]=0xff000000|(red/7<<16)|(green/7<<8)|blue/7;
+                }
+                int[] swap=a;a=b;b=swap;
+            }
+            Bitmap result=Bitmap.createBitmap(a,w,ht,Bitmap.Config.ARGB_8888);
+            result.setDensity(Bitmap.DENSITY_NONE);result.setHasAlpha(false);result.prepareToDraw();return result;
+        }catch(OutOfMemoryError unavailable){return null;}
+    }
+    void request(){
+        int sample=highRes?1:2;
+        if(closed||target==index&&quality==sample)return;
+        target=index;quality=sample;
+        final int id=index,job=++generation;
+        worker.execute(()->{
+            if(job!=generation)return;
+            Bitmap result=decode(id,sample);
+            if(result==null)result=decode(id,sample*2);
+            final Bitmap ready=result;
+            final Bitmap blurred=ready==null?null:frost(ready);
+            h.handler.post(()->{
+                if(closed||job!=generation||ready==null)return;
+                prior=h.reduceMotion||ready.getWidth()>1920?null:image;
+                image=ready;frost=blurred;shown=id;changedAt=SystemClock.uptimeMillis();
+                sync();h.refresh();
+            });
+        });
+    }
+    void trim(){
+        prior=null;
+        if(!h.active||!inAmbient&&!onHome&&h.panels.mode!=Panels.WALLPAPERS){
+            generation++;target=shown=-1;image=null;
+        }
+    }
+    void close(){closed=true;generation++;removeSurface();worker.shutdownNow();prior=image=frost=null;}
+    String diagnostic(){
+        return (shown+1)+"/"+(image==null?"idle":image.getWidth()+"x"+image.getHeight())+
+            "/"+(surface==null?"ui":surface.size)+"/"+interval+"/"+onHome+"/"+idle;
+    }
+
+    // A 4K display may expose only a 1080p UI. Present a native-sized, opaque
+    // surface for the photo and clock without changing HDMI mode or the user's DPI.
+    private final class AmbientSurface extends SurfaceView implements SurfaceHolder.Callback {
+        Bitmap last;
+        long minute=-1;
+        String size="starting";
+        AmbientSurface(){
+            super(h);
+            setFocusable(false);setClickable(false);
+            getHolder().setFixedSize(3840,2160);
+            getHolder().addCallback(this);
+        }
+        @Override public void surfaceCreated(SurfaceHolder holder){repaint();}
+        @Override public void surfaceChanged(SurfaceHolder holder,int format,int w,int ht){last=null;repaint();}
+        @Override public void surfaceDestroyed(SurfaceHolder holder){last=null;}
+        void repaint(){
+            long m=System.currentTimeMillis()/60000;
+            if(surface!=this||last==image&&minute==m||!getHolder().getSurface().isValid())return;
+            try{
+                Canvas c=getHolder().getSurface().lockHardwareCanvas();
+                try{
+                    if(c.getWidth()<3840||c.getHeight()<2160)throw new IllegalStateException("Surface too small");
+                    h.screen.drawAmbientSurface(c);
+                    size=c.getWidth()+"x"+c.getHeight();last=image;minute=m;
+                }finally{getHolder().getSurface().unlockCanvasAndPost(c);}
+            }catch(RuntimeException|OutOfMemoryError error){
+                failedSurface=true;
+                h.handler.post(()->{if(surface==this){removeSurface();h.refresh();}});
+            }
+        }
+    }
+}

@@ -1,0 +1,124 @@
+# Install Simply TV
+
+Use **[Simply TV Setup for Windows](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe)** on a 64-bit Windows 10 or 11 PC. It includes both signed Android apps and a Home button test. There’s no need to install Android Studio.
+
+| You want to… | Choose |
+|---|---|
+| Get the launcher and make Home open it | **Install**, leave the Home box checked |
+| Try the launcher on its own | **Install**, untick the box. Existing Home settings stay as they are. |
+| Return to Amazon Home | **Restore Home** |
+| Add Google QR sign-in or native search results | [Google setup](GOOGLE.md), after installation |
+| Use another computer | [Mac and Linux](#mac-and-linux) or [manual installation](#manual-installation) |
+
+## On your TV
+
+1. Put your Fire TV and computer on the same trusted home network.
+2. Open **Settings → My Fire TV → Developer Options**. If that menu is hidden, open **About**, highlight the device name and press **Select seven times**. Press Back. On some models the menu is called **Device & Software**.
+3. Turn on **ADB Debugging**.
+4. Open **My Fire TV → About → Network** and note the **IP address**. Keep the TV awake.
+
+Use the address shown on your TV. The number in the picture below is just an example.
+
+## On Windows
+
+1. Open [Simply TV Setup](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe) and enter that IP address.
+2. Keep **Open Simply TV when I press Home** checked. Click **Install Simply TV**.
+3. If you don’t have Android tools, Setup offers to download [Platform Tools](https://developer.android.com/tools/releases/platform-tools) directly from Google. Review the [Android SDK terms](https://developer.android.com/studio/terms) first.
+4. On the TV choose **Allow** for this computer. Only accept the connection you started. Setup installs both APKs, checks their hashes, enables the helper and sends a Home press.
+5. When you see **For you**, try opening an app and pressing Home. You can now [choose your services](PERSONALISE.md). Turn ADB Debugging off when you’ve finished setup, including any optional Google setup.
+
+<p align="center"><img src="images/setup.png" width="560" alt="Simply TV Setup showing where to enter the IP address and enable the Home shortcut"></p>
+
+The Windows application is unsigned, so Windows may show an unknown publisher warning. Download from [this repository’s releases](https://github.com/JNathan34/Simply-TV/releases), verify the checksum and use the manual method if your computer blocks the app. You do not need to turn off Windows security or run Setup as administrator.
+
+## Home button help
+
+The Home button is handled by Fire OS. The optional **Simply TV Home Button** accessibility service listens for Amazon Home window changes and brings Simply TV back to the front. It can affect everyone using the TV. It cannot inspect screen contents, read key presses, use the microphone or connect to the internet.
+
+- **First press is slower** — Fire OS may have closed Simply TV. Open it once from Apps. A warm return is usually quicker. Fire OS can still briefly show Amazon or delay a cold launch.
+- **Home keeps opening Amazon** — Turn ADB Debugging back on and rerun Install with the Home option ticked. Some Fire OS releases restrict accessibility settings or background launches. If Setup cannot enable it, use Simply TV from Apps. Leave the Amazon launcher and system Settings installed.
+- **Need Fire TV settings?** — Press Menu on the top bar, then choose **Fire TV settings**. You can also hold Home for the system menu on devices that support it.
+- **Prefer Amazon again?** — Enter the same TV address in Setup and choose **Restore Home → Restore Amazon Home**. This removes the helper from the accessibility list and keeps the apps and your preferences. If you previously changed the default launcher by another method, reverse that change separately.
+
+## Mac and Linux
+
+1. Get [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) for your computer. Run `adb version` in Terminal to check that it’s on your PATH.
+2. Download and extract the [portable kit](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Portable.zip). Open Terminal in the extracted folder.
+3. Run the following command, enter the TV address and answer **y** for the Home shortcut. Choose Allow on the TV.
+
+```sh
+sh setup.sh
+```
+
+For just the launcher, run `sh setup.sh app-only`. To stop redirecting Home, run `sh setup.sh restore`. The script checks the two APKs and preserves other accessibility services. Google client provisioning in this release uses the Windows installer.
+
+## Manual installation
+
+The launcher works without the helper. [Download Simply-TV.apk](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk), open Terminal in the download folder and replace `TV_IP` below with the TV’s local address. Approve the connection on the TV.
+
+```sh
+adb connect TV_IP:5555
+adb -s TV_IP:5555 install -r Simply-TV.apk
+adb -s TV_IP:5555 shell am start -n uk.plexpoint.tvhome/.Home
+```
+
+For the Home button, the safest simple option is to run the Windows or portable installer with the box checked. Both preserve any other accessibility services. To install [the helper APK](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Home-Button.apk) manually, use the matching release.
+
+```sh
+adb -s TV_IP:5555 install -r Simply-TV-Home-Button.apk
+adb -s TV_IP:5555 shell settings get secure enabled_accessibility_services
+```
+
+**Only when the last command prints `null` or an empty line**, enable the service as follows. If another service is listed, use Setup or the portable script to append Simply TV without overwriting the list.
+
+```sh
+adb -s TV_IP:5555 shell settings put secure enabled_accessibility_services uk.plexpoint.homekey/.HomeRedirect
+adb -s TV_IP:5555 shell settings put secure accessibility_enabled 1
+adb -s TV_IP:5555 shell input keyevent 3
+```
+
+End the connection with `adb disconnect TV_IP:5555`. Turn off ADB Debugging after setup. The helper works independently of the PC.
+
+## Updates and removal
+
+- **Update** by running the new release’s Setup against the same TV with the same Home choice. Matching signatures let Android retain app data. A privately built APK may use a different key. Check the signing certificate before deciding to remove an old installation.
+- **Remove** by restoring Home first, then uninstalling **Simply TV Home Button** and **Simply TV** under **Settings → Applications → Manage Installed Applications**. Removing the launcher deletes local profiles, links and settings. To revoke provider access, see [Privacy](../PRIVACY.md).
+- **Remove PC tools** by closing Setup and deleting only the `%LOCALAPPDATA%\Simply TV\platform-tools` folder if Setup downloaded it. The Android SDK and other apps may share your computer’s ADB connection keys.
+
+## Troubleshooting
+
+| Symptom | Try this |
+|---|---|
+| No ADB option | Check the device name under About. This release requires Android-based Fire OS 7 or newer with ADB available. Vega OS and Fire OS 6 or earlier cannot run this build. |
+| Can’t connect | Recheck the TV address and network. Guest Wi-Fi and VPNs may isolate devices. Use a private IPv4 address without a port. Never expose port 5555 on the internet. |
+| No prompt | Leave the TV awake, switch ADB Debugging off and on, then retry. A previously authorised PC may connect without a prompt. |
+| App missing | Install the streaming app directly on the TV, then use **Apps → Show or hide** and **Favourites**. |
+| Black or empty home | Press Home once, wait for the TV to reconnect, then check **Your services**. Apps and ambient wallpapers work without a linked account. |
+| Google sign-in fails | Follow [Google setup](GOOGLE.md). A web or desktop OAuth client cannot authorise a TV device code. |
+| APK version or signature mismatch | Get the launcher and helper from the same release. Setup never automatically removes an incompatible installation. |
+
+See [Amazon’s ADB guide](https://developer.amazon.com/docs/fire-tv/connecting-adb-to-device.html) for device-specific connection help.
+
+## Verify a download
+
+Open [SHA256SUMS.txt](https://github.com/JNathan34/Simply-TV/releases/latest/download/SHA256SUMS.txt) from the same release. Compare the entire digest for your file. If it differs, discard that copy.
+
+Windows PowerShell
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\Simply-TV-Setup.exe
+```
+
+macOS or Linux
+
+```sh
+shasum -a 256 Simply-TV-Portable.zip
+```
+
+Use `sha256sum` on Linux if `shasum` is unavailable. Both official APKs share this signing certificate SHA-256 fingerprint.
+
+```text
+FD:77:E3:6B:89:F8:B7:49:C1:BC:15:D3:CE:03:E3:16:CD:A6:BF:8E:B5:7B:B0:D4:AB:9A:4A:35:CC:50:A2:B8
+```
+
+The Android package IDs and signing certificate retain the original PlexPoint names for compatible updates. The visible app name is Simply TV.

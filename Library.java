@@ -1,0 +1,330 @@
+package uk.plexpoint.tvhome;
+
+import android.content.SharedPreferences;
+import android.graphics.*;
+import android.security.keystore.*;
+import android.util.Base64;
+import java.io.*;
+import java.net.*;
+import java.security.KeyStore;
+import java.util.*;
+import java.util.concurrent.*;
+import javax.crypto.*;
+import javax.crypto.spec.GCMParameterSpec;
+import org.json.*;
+
+final class Library {
+    static final String API="https://plex.tv/api/v2/";
+    final Home home;
+    final SharedPreferences prefs;
+    final String client;
+    final ExecutorService io=Executors.newFixedThreadPool(3);
+    volatile int epoch;
+    boolean busy;
+    String status="";
+    volatile String stage="",failure="";
+    ArrayList<Title> resume=new ArrayList<>(),recent=new ArrayList<>();
+    ArrayList<Title> movies=new ArrayList<>(),shows=new ArrayList<>();
+    boolean browsing;
+
+    volatile String server="";
+    ArrayList<Title> rated=new ArrayList<>();
+    private File snapshot(){return new File(home.getCacheDir(),"library-v4.json");}
+    void restore(){
+        if(!linked())return;
+        final int startEpoch=epoch;
+        io.execute(()->{
+            try{
+                File file=snapshot();if(!file.exists()||file.length()>3000000)return;
+                JSONObject data=new JSONObject(new String(java.nio.file.Files.readAllBytes(file.toPath()),"UTF-8"));
+                home.runOnUiThread(()->{
+                    if(home.isDestroyed()||!linked()||!recent.isEmpty()||!movies.isEmpty()||epoch>startEpoch+1)return;
+                    if(!server.isEmpty()&&!server.equals(data.optString("server")))return;
+                    server=data.optString("server");
+                    if(recent.isEmpty())recent=Title.unpack(data.optJSONArray("recent"));
+                    if(resume.isEmpty())resume=Title.unpack(data.optJSONArray("resume"));
+                    movies=Title.unpack(data.optJSONArray("movies"));shows=Title.unpack(data.optJSONArray("shows"));
+                    rated=Title.unpack(data.optJSONArray("rated"));home.loaded();
+                });
+            }catch(Exception ignored){}
+        });
+    }
+    synchronized void storeSnapshot(int e,String id,List<Title> added,List<Title> watching,List<Title> films,List<Title> tv,List<Title> best){
+        try{
+            if(epoch!=e||!linked())return;
+            byte[] raw=new JSONObject().put("server",id).put("recent",Title.pack(added)).put("resume",Title.pack(watching))
+                .put("movies",Title.pack(films)).put("shows",Title.pack(tv)).put("rated",Title.pack(best)).toString().getBytes("UTF-8");
+            android.util.AtomicFile file=new android.util.AtomicFile(snapshot());FileOutputStream out=file.startWrite();
+            try{out.write(raw);if(epoch==e&&linked())file.finishWrite(out);else file.failWrite(out);}
+            catch(Exception failure){file.failWrite(out);}
+        }catch(Exception ignored){}
+    }
+    void browse(int e,String url,String key){
+        browsing=true;
+        String selected=server;
+        io.execute(()->{
+            ArrayList<Title> films=new ArrayList<>(),series=new ArrayList<>(),best=new ArrayList<>();
+            try{
+                JSONArray sections=new JSONObject(json(url+"/library/sections",key,false))
+                    .getJSONObject("MediaContainer").getJSONArray("Directory");
+                int used=0;
+                for(int i=0;i<sections.length()&&epoch==e&&used<8;i++){
+                    JSONObject section=sections.getJSONObject(i);
+                    String kind=section.optString("type"),id=section.optString("key");
+                    if(!kind.matches("movie|show")||!id.matches("[0-9]+"))continue;
+                    ArrayList<Title> dest=kind.equals("movie")?films:series;
+                    if(dest.size()>=72)continue;
+                    used++;
+                    String path=url+"/library/sections/"+id+"/all?X-Plex-Container-Start=0&";
+                    try{
+                        for(Title t:getItems(path+"sort=addedAt%3Adesc&X-Plex-Container-Size=48",key)){
+                            if(dest.size()<72){t.server=selected;dest.add(t);}
+                        }
+                    }catch(Exception ignored){}
+                    try{
+                        for(Title t:getItems(path+"sort=rating%3Adesc&X-Plex-Container-Size=24",key)){
+                            t.server=selected;best.add(t);
+                        }
+                    }catch(Exception ignored){}
+                }
+            }catch(Exception ignored){}
+            ui(e,()->{
+                if(!films.isEmpty()||!series.isEmpty()){
+                    movies=films;shows=series;rated=best;
+                    ArrayList<Title> a=recent,b=resume;
+                    io.execute(()->storeSnapshot(e,selected,a,b,films,series,best));
+                }
+                browsing=false;home.loaded();
+            });
+        });
+    }
+    void search(String query,int request) {
+        int e=epoch;
+        if(base==null||access==null){home.results(query,request,new ArrayList<Title>());return;}
+        io.execute(()->{
+            ArrayList<Title> results=new ArrayList<>();
+            try {
+                for(Title t:getItems(base+"/search?query="+URLEncoder.encode(query,"UTF-8")+
+                    "&X-Plex-Container-Size=40",access)){t.server=server;results.add(t);}
+            } catch(Exception ignored){}
+            ui(e,()->home.results(query,request,results));
+        });
+    }
+    void details(Title title,int request) {
+        final String url=base,token=access;
+        final int e=epoch;
+        if(url==null||token==null||!title.server.equals(server)||FilmInfo.numeric(title.id).isEmpty())return;
+        io.execute(()->{
+            FilmInfo info=new FilmInfo(title);
+            String path=url+"/library/metadata/"+title.id;
+            try{
+                info.read(new JSONObject(json(path+"?includeExtras=1&includeRelated=1",token,false)).getJSONObject("MediaContainer"));
+            }catch(Exception ignored){}
+            if(epoch!=e||home.details.ticket!=request)return;
+            try{
+                String actor=info.actorPath();
+                if(!actor.isEmpty())info.readTitles(new JSONObject(json(url+actor,token,false))
+                    .getJSONObject("MediaContainer").optJSONArray("Metadata"),true);
+            }catch(Exception ignored){}
+            if(epoch!=e||home.details.ticket!=request)return;
+            if(info.similar.isEmpty())try{
+                info.readHubs(new JSONObject(json(path+"/related?count=12",token,false)).getJSONObject("MediaContainer"));
+            }catch(Exception ignored){}
+            ui(e,()->home.details.apply(info,request));
+        });
+    }
+    Library(Home h) {
+        home=h; prefs=h.pref;
+        client=prefs.getString("uuid",UUID.randomUUID().toString());
+        prefs.edit().putString("uuid",client).apply();
+    }
+    boolean linked(){return prefs.contains("account");}
+    void ui(int e,Runnable r){home.runOnUiThread(()->{if(e==epoch&&!home.isDestroyed()){r.run();home.refresh();}});}
+    SecretKey secret() throws Exception {
+        KeyStore k=KeyStore.getInstance("AndroidKeyStore"); k.load(null);
+        if(k.containsAlias("tv"))return (SecretKey)k.getKey("tv",null);
+        KeyGenerator gen=KeyGenerator.getInstance("AES","AndroidKeyStore");
+        gen.init(new KeyGenParameterSpec.Builder("tv",KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());
+        return gen.generateKey();
+    }
+    String protect(String token) throws Exception {
+        Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.ENCRYPT_MODE,secret());
+        return Base64.encodeToString(c.getIV(),2)+"."+Base64.encodeToString(c.doFinal(token.getBytes("UTF-8")),2);
+    }
+    String readAccount() throws Exception {
+        return unprotect(prefs.getString("account",""));
+    }
+    String unprotect(String stored) throws Exception {
+        String[] fields=stored.split("[.]");
+        Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.DECRYPT_MODE,secret(),new GCMParameterSpec(128,Base64.decode(fields[0],2)));
+        return new String(c.doFinal(Base64.decode(fields[1],2)),"UTF-8");
+    }
+    // Plex publishes both the LAN address and its certificate hostname over HTTPS.
+    // Supply the matching LAN address to DNS only. TLS verifies the original host.
+    final Map<String,InetAddress> lan=new ConcurrentHashMap<>();
+    final okhttp3.OkHttpClient http=new okhttp3.OkHttpClient.Builder()
+        .dns(host->{
+            InetAddress address=lan.get(host);
+            return address==null?okhttp3.Dns.SYSTEM.lookup(host):Collections.singletonList(address);
+        }).callTimeout(10,TimeUnit.SECONDS).connectTimeout(2500,TimeUnit.MILLISECONDS)
+        .readTimeout(7,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build();
+    int rank(JSONObject conn){
+        String uri=conn.optString("uri");
+        if(uri.equals(base))return -1;
+        if(conn.optBoolean("relay"))return 4;
+        if(!conn.optBoolean("local"))return uri.contains(".plex.direct")?3:1;
+        try{
+            String host=new URL(uri).getHost();
+            String address=conn.optString("address");
+            if(host.endsWith(".plex.direct")&&address.matches("[0-9]{1,3}([.][0-9]{1,3}){3}")&&
+               host.startsWith(address.replace('.','-')+".")){
+                InetAddress ip=InetAddress.getByName(address);
+                if(ip.isSiteLocalAddress()){
+                    lan.put(host,ip);
+                    for(NetworkInterface net:Collections.list(NetworkInterface.getNetworkInterfaces())){
+                        for(InetAddress local:Collections.list(net.getInetAddresses())){
+                            byte[] a=ip.getAddress(),b=local.getAddress();
+                            if(b.length==4&&a[0]==b[0]&&a[1]==b[1]&&a[2]==b[2])return 0;
+                        }
+                    }
+                }
+            }
+        }catch(Exception ignored){}
+        return 2;
+    }
+    okhttp3.Response open(String address,String token,boolean post,boolean image) throws Exception {
+        URL url=new URL(address);
+        if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null)throw new IOException();
+        okhttp3.Request.Builder r=new okhttp3.Request.Builder().url(url)
+            .header("Accept",image?"image/*":"application/json")
+            .header("X-Plex-Client-Identifier",client).header("X-Plex-Product","Simply TV")
+            .header("X-Plex-Device-Name","Fire TV").header("X-Plex-Platform","Android")
+            .header("X-Plex-Version","1.0");
+        if(token!=null)r.header("X-Plex-Token",token);
+        if(post)r.post(okhttp3.RequestBody.create(new byte[0],null));
+        okhttp3.Response response=http.newCall(r.build()).execute();
+        if(!response.isSuccessful()){int status=response.code();response.close();throw new IOException("HTTP "+status);}
+        return response;
+    }
+    String json(String address,String token,boolean post) throws Exception {
+        try(okhttp3.Response response=open(address,token,post,false);
+            InputStream in=response.body().byteStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buf=new byte[8192];int n;
+            while((n=in.read(buf))!=-1){if(out.size()>8000000)throw new IOException();out.write(buf,0,n);}
+            return out.toString("UTF-8");
+        }
+    }
+
+    void cancel(){epoch++;busy=false;home.pin=null;status="";}
+    void disconnect(){
+        cancel();prefs.edit().remove("account").remove("server").apply();
+        recent.clear();resume.clear();movies.clear();shows.clear();rated.clear();browsing=false;
+        synchronized(this){new android.util.AtomicFile(snapshot()).delete();}
+        home.art.clearPrivate();
+        server="";base=null;access=null;
+    }
+    void pair(){
+        if(busy)return;
+        int e=++epoch; busy=true; home.pin="…"; status="Connecting to Plex";
+        io.execute(()->{
+            try{
+                JSONObject pin=new JSONObject(json(API+"pins?strong=false",null,true));
+                String code=pin.getString("code");
+                ui(e,()->home.pin=code);
+                for(int i=0;i<120 && e==epoch;i++){
+                    Thread.sleep(2200);
+                    if(e!=epoch)return;
+                    JSONObject p=new JSONObject(json(API+"pins/"+pin.getLong("id"),null,false));
+                    if(p.isNull("authToken")||p.optString("authToken").isEmpty())continue;
+                    String encrypted=protect(p.getString("authToken"));
+                    ui(e,()->{
+                        prefs.edit().putString("account",encrypted).apply();
+                        home.pin=null;busy=false;sync();
+                    });
+                    return;
+                }
+            }catch(Exception ignored){}
+            ui(e,()->{busy=false;home.pin=null;status="Link expired or offline. Select to retry.";});
+        });
+    }
+    ArrayList<Title> getItems(String url,String key) throws Exception {
+        JSONObject data=new JSONObject(json(url,key,false)).getJSONObject("MediaContainer");
+        JSONArray items=data.optJSONArray("Metadata");
+        ArrayList<Title> out=new ArrayList<>();
+        for(int i=0;items!=null&&i<items.length()&&out.size()<72;i++){
+            JSONObject m=items.getJSONObject(i);
+            if(m.optString("type").matches("movie|episode|show|season")&&m.optString("ratingKey").matches("[0-9]+"))out.add(Title.plex(m));
+        }
+        return out;
+    }
+    volatile String base,access;
+    void sync(){
+        if(!linked()||busy)return;
+        busy=true;failure=""; int e=++epoch;status="Refreshing Plex…";
+        io.execute(()->{
+            String error="Plex unavailable. Check your network or relink.";
+            try{
+                stage="resources";
+                JSONArray resources=new JSONArray(json(API+"resources?includeHttps=1&includeRelay=1",readAccount(),false));
+                error="No secure Plex server available. Select to retry.";
+                ArrayList<JSONObject> servers=new ArrayList<>();
+                for(int i=0;i<resources.length();i++){
+                    JSONObject r=resources.getJSONObject(i);
+                    if(!r.optString("provides").contains("server")||r.isNull("accessToken"))continue;
+                    if(r.optBoolean("owned"))servers.add(0,r);else servers.add(r);
+                }
+                int serverNumber=0;
+                for(JSONObject s:servers){
+                    serverNumber++;
+                    JSONArray connections=s.getJSONArray("connections");
+                    int[] ranks=new int[connections.length()]; for(int k=0;k<ranks.length;k++)ranks[k]=rank(connections.getJSONObject(k)); for(int pass=-1;pass<=4;pass++)for(int i=0;i<connections.length();i++){
+                        if(epoch!=e)return;
+                        JSONObject c=connections.getJSONObject(i);
+                        if(pass!=ranks[i])continue;
+                        String url=c.optString("uri"), key=s.getString("accessToken");
+                        if(!url.startsWith("https://"))continue;
+                        try{
+                            stage="recent "+serverNumber+"/"+servers.size()+" pass "+pass+" connection "+i;
+                            String limit="?X-Plex-Container-Start=0&X-Plex-Container-Size=32";
+                            ArrayList<Title> added=getItems(url+"/library/recentlyAdded"+limit,key);
+                            stage="continue";
+                            ArrayList<Title> watching;
+                            try{watching=getItems(url+"/hubs/continueWatching/items"+limit,key);}
+                            catch(Exception ex){
+                                try{watching=getItems(url+"/library/onDeck"+limit,key);}
+                                catch(Exception unavailable){watching=new ArrayList<>();}
+                            }
+                            if(added.size()+watching.size()==0){error="No films or shows found in Plex.";continue;}
+                            ArrayList<Title> next=watching;
+                            stage="loaded";
+                            ui(e,()->{
+                                String previous=server;
+                                base=url;access=key;
+                                recent=added;resume=next;server=s.optString("clientIdentifier");
+                                for(Title t:recent)t.server=server;
+                                for(Title t:resume)t.server=server;
+                                if(!previous.isEmpty()&&!previous.equals(server)){
+                                    movies.clear();shows.clear();rated.clear();home.art.clearPrivate();
+                                }
+                                failure="";busy=false;status="";home.loaded();
+                                browse(e,url,key);
+                            });
+                            return;
+                        }catch(Exception ex){failure=ex.getClass().getSimpleName();}
+                    }
+                }
+            }catch(Exception ex){failure=ex.getClass().getSimpleName();}
+            final String message=error;
+            ui(e,()->{status=message;busy=false;home.loaded();});
+        });
+    }
+    byte[] picture(String address,String key,String path,int w,int h,boolean logo) throws Exception {
+        if(address==null||key==null||!path.startsWith("/library/")||path.contains("?")||path.contains(".."))return null;
+        String q="/photo/:/transcode?width="+w+"&height="+h+(logo?"&format=png":"&minSize=1&upscale=1")+
+            "&url="+URLEncoder.encode(path,"UTF-8");
+        try(okhttp3.Response res=open(address+q,key,false,true)){return Artwork.read(res,logo?1200000:4500000);}
+    }
+}

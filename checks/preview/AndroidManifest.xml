@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="tv.simply.showcase">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+    <queries>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+    </queries>
+    <application android:label="Simply TV sample" android:allowBackup="false"
+        android:hardwareAccelerated="true" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <activity android:name="uk.plexpoint.tvhome.Home" android:screenOrientation="landscape" android:launchMode="singleTask" android:exported="true"/>
+    </application>
+</manifest>

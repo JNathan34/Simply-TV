@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.ttf binary
+*.mp4 binary
+*.gif binary
+# Preserve the files exactly as supplied by their publishers.
+assets/*.txt -text -whitespace
+docs/licenses/*.txt -text -whitespace
