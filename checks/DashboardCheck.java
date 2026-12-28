@@ -74,8 +74,19 @@ public final class DashboardCheck {
         Weather.Reading snow=new Weather.Reading(new JSONObject().put("current",values));
         check(snow.temperature.equals("-2°C")&&!snow.day&&snow.code==71,"night weather");
     }
+    @SuppressWarnings("deprecation")
+    private static void archiveSigning(){
+        int parse=android.content.pm.PackageManager.GET_SIGNATURES;
+        int current=android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES;
+        for(int sdk=26;sdk<=36;sdk++){
+            int flags=Updates.archiveFlags(sdk);
+            check((flags&parse)!=0,"archive requests certificate collection");
+            check(((flags&current)!=0)==(sdk>=28),"current signers on Android 9 and newer");
+        }
+        System.out.println("APK archive signing flags passed for Android API levels 26 to 36.");
+    }
     public static void main(String[] args)throws Exception{
-        directions();layouts();notifications();weather();
+        directions();layouts();notifications();weather();archiveSigning();
         System.out.println("Quick settings passed. Both notification positions, 2,304 tile layouts, app change events and weather.");
     }
 }

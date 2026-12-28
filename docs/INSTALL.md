@@ -108,7 +108,7 @@ Choose the microphone in **Search** to speak on a compatible Android device. On 
 
 ## Updates and removal
 
-**Already on 1.0?** Run the [new Windows installer](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe) or the portable setup once. Keep the same Home choice. Installing the signed app over an existing release keeps your local data. A private build may have a different signing key.
+**Fire OS 7 and Android 9** · Versions through 1.3.0 can download the update and then report that verification failed. Install [Simply-TV.apk](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk) over the existing release once using your TV’s installer, [Windows Setup](#on-windows) or the [portable kit](#mac-and-linux). Keep your existing profiles and preferences by leaving the old copy installed. Version 1.3.1 requests the certificate fields these devices need. Subsequent releases can use the in-app updater. A private build signed with a different key still cannot update over an official one.
 
 **From the 1.1 series onwards**, Simply TV checks GitHub when it comes to the foreground. A slow connection won’t block the home screen.
 
@@ -140,6 +140,7 @@ These examples show the update screens on a Fire TV using a sample release and p
 | App missing | Check the Apps grid. To show an installed app on Home, press **Menu → Pin to home** on its tile. Otherwise install it from your TV’s store. |
 | Black or empty home | Press Home once, wait for the TV to reconnect, then check **Settings → Accounts & sign-in → Your services**. Apps and ambient wallpapers work without a linked account. |
 | Google sign-in fails | Check the connection, back out and request a new code. See [Google sign-in help](GOOGLE.md). |
+| Download finishes but the TV can’t verify it | On Fire OS 7 with 1.3.0 or older, follow the [one-time upgrade](#updates-and-removal). On a newer build, check the download source and try again. Keep signature checks enabled. |
 | APK version or signature mismatch | Get the launcher and helper from the same release. Setup never automatically removes an incompatible installation. |
 
 See [Amazon’s ADB guide](https://developer.amazon.com/docs/fire-tv/connecting-adb-to-device.html) for device-specific connection help.

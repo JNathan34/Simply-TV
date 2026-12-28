@@ -162,13 +162,20 @@ final class Updates {
         });
     }
     @SuppressWarnings("deprecation")
+    static int archiveFlags(int sdk){
+        // Android 9's archive parser only collects certificates when GET_SIGNATURES
+        // is set. Request both fields, but still compare the current signers on API 28+.
+        return PackageManager.GET_SIGNATURES|(sdk>=28?PackageManager.GET_SIGNING_CERTIFICATES:0);
+    }
+    @SuppressWarnings("deprecation")
     private static Signature[] signers(PackageInfo p){
-        return Build.VERSION.SDK_INT>=28?p.signingInfo.getApkContentsSigners():p.signatures;
+        if(Build.VERSION.SDK_INT<28)return p.signatures;
+        return p.signingInfo==null?null:p.signingInfo.getApkContentsSigners();
     }
     @SuppressWarnings("deprecation")
     static void validate(PackageManager pm,File file,UpdateMeta meta)throws Exception{
         int flag=Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
-        PackageInfo apk=pm.getPackageArchiveInfo(file.getAbsolutePath(),flag);
+        PackageInfo apk=pm.getPackageArchiveInfo(file.getAbsolutePath(),archiveFlags(Build.VERSION.SDK_INT));
         PackageInfo local=pm.getPackageInfo(UpdateMeta.PACKAGE,flag);
         if(apk==null||apk.applicationInfo==null||!UpdateMeta.PACKAGE.equals(apk.packageName)||
             !meta.newer(code(local))||code(apk)!=meta.code||!meta.name.equals(apk.versionName)||

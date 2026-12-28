@@ -37,7 +37,7 @@ The optional Fire TV helper makes **Home** return to Simply TV. **Hold Menu (☰
 2. Find the TV’s IP address in **About → Network**. On a Windows PC on the same network, open [Simply TV Setup](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe) and enter that address.
 3. Tick **Use Home and hold-Menu shortcuts**, then choose **Install Simply TV**. Approve your PC on the TV. Test both buttons from another app, then turn off ADB Debugging.
 
-**Already using Simply TV?** The in-app updater upgrades the launcher. To add hold-Menu over other apps, run Setup once with the box ticked to upgrade the helper too. **Restore Home** disables both shortcuts and keeps your layout.
+**Upgrading on Fire OS 7?** If version 1.3.0 or earlier downloads an update but can’t verify it, install the [latest APK](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk) over your current copy once. Your profiles stay in place. Version 1.3.1 fixes the certificate check on these TVs. For hold-Menu over other apps, use Setup with the box ticked to upgrade the helper too. **Restore Home** disables both shortcuts and keeps your layout.
 
 The helper is an optional offline accessibility service. Android sends it remote and keyboard events across apps. It checks only Menu, forwards every key and saves none. It detects the Amazon Home window without reading what’s on screen. Fire OS may briefly show Amazon or restrict the shortcut. Some apps may pause or respond to Menu as well. [How it works](docs/INSTALL.md#home-button-help) · [Privacy](PRIVACY.md)
 
