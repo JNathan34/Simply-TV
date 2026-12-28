@@ -18,6 +18,7 @@ $sources=foreach($source in Get-ChildItem -LiteralPath $root -Filter '*.java' -F
     switch($source.Name){
         'Home.java' {
             $text=$text.Replace('checkPair(getIntent());lib.restore();tube.restore();','Showcase.load(this);')
+            $text=$text.Replace('welcome=new Welcome(this);','pref.edit().putBoolean("welcome.pending",getIntent().getBooleanExtra("show_setup",false)).apply(); welcome=new Welcome(this);')
             $text=$text.Replace('fav.clear();','all.keySet().retainAll(Arrays.asList(INITIAL.split(",")));fav.clear();')
             if($DemoApps){
                 $text=$text.Replace('App(ResolveInfo info){','App(String key,String label,Drawable tile){pkg=real=key;name=label;icon=tile;tvEntry=true;} App(ResolveInfo info){')
@@ -30,8 +31,18 @@ $sources=foreach($source in Get-ChildItem -LiteralPath $root -Filter '*.java' -F
             $text=$text.Replace('+" queryRevision="','+" entryTest="+panels.devices.eyeFocused+"/"+panels.devices.revealPassword+"/"+panels.devices.input.query.isEmpty()+" queryRevision="')
             $text=$text.Replace('super.onNewIntent(i);checkPair(i);','super.onNewIntent(i);')
             $text=$text.Replace('if(LIVE.equals(pkg)){live();return;}','if(StoreData.shop(pkg)){toast("Offline preview");return;}if(LIVE.equals(pkg)){live();return;}')
-            $text=$text.Replace('Showcase.load(this);','Showcase.load(this);if(getIntent().getBooleanExtra("show_prompt",false))panels.open(Panels.PROMPT);')
+            $text=$text.Replace('Showcase.load(this);','if(!getIntent().getBooleanExtra("show_setup",false))Showcase.load(this);if(getIntent().getBooleanExtra("show_prompt",false))panels.open(Panels.PROMPT);')
             if(!$text.Contains('Showcase.load(this);')){throw 'Missing preview data entry point.'}
+        }
+        'Welcome.java' {
+            $text=$text.Replace('&&h.accounts.ids().isEmpty())open(false);',')open(false);')
+        }
+        'SetupStore.java' {
+            # Render the Fire TV picker without ever opening a real store.
+            $text=$text.Replace('boolean play=enabled(StoreData.PLAY);','boolean play=false;')
+            $text=$text.Replace('amazon=enabled(StoreData.AMAZON)&&(h.panels.devices.accessPanel.fire||!play);','amazon=true;')
+            if(!$text.Contains('Intent target=listing(pkg,search);')){throw 'Missing preview store guard.'}
+            $text=$text.Replace('Intent target=listing(pkg,search);','if(h!=null)return false; Intent target=listing(pkg,search);')
         }
         'YouTubeFeed.java' {
             $text=$text.Replace('return h.accounts.linked()&&h.pref.contains(key("grant"));','return h.accounts.linked()&&!subscriptions.isEmpty();')
@@ -57,7 +68,8 @@ $android='http://schemas.android.com/apk/res/android'
 $code=$release.GetAttribute('versionCode',$android)
 $name=$release.GetAttribute('versionName',$android)
 if($code -notmatch '^[1-9][0-9]*$' -or $name -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$'){throw 'Missing release version.'}
-& "$bt\aapt2.exe" link -I $api --manifest "$PSScriptRoot\AndroidManifest.xml" --version-code $code --version-name $name -o "$out\raw.apk"
+& "$bt\aapt2.exe" compile --dir res -o "$out\res.zip"
+& "$bt\aapt2.exe" link -I $api --manifest "$PSScriptRoot\AndroidManifest.xml" --version-code $code --version-name $name -o "$out\raw.apk" "$out\res.zip"
 if($DemoApps){
     $fixture=Get-Content -LiteralPath "$PSScriptRoot\Showcase.java" -Raw
     $fixture=$fixture.Replace('static void load(Home h){','static void apps(Home h){
@@ -82,7 +94,7 @@ if($DemoApps){
 & "$j\java.exe" -cp "$bt\lib\d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $api --output $out "$out\code.jar" @libs
 New-Item -ItemType Directory -Force -Path "$out\assets\sample" | Out-Null
 Copy-Item -LiteralPath "$PSScriptRoot\sample\featured.png","$PSScriptRoot\sample\programmes.png" -Destination "$out\assets\sample"
-& "$j\jar.exe" uf0 "$out\raw.apk" assets/GoogleSans.ttf assets/GoogleSans-OFL.txt assets/Symbols.ttf assets/MaterialSymbols-Apache-2.0.txt assets/badges/iplayer.webp assets/badges/prime.webp assets/badges/netflix.webp assets/badges/spotify.webp assets/ZXing-Apache-2.0.txt assets/sounds/move.wav assets/sounds/select.wav assets/sounds/back.wav assets/catalogue/youtube.webp assets/catalogue/netflix.webp assets/catalogue/plex.webp assets/catalogue/prime.webp assets/catalogue/spotify.webp assets/catalogue/bbc.webp assets/catalogue/plezy.webp assets/wallpapers -C $out classes.dex -C $out assets/sample/featured.png -C $out assets/sample/programmes.png
+& "$j\jar.exe" uf0 "$out\raw.apk" assets/phone.html assets/GoogleSans.ttf assets/google-sign-in-light.png assets/google-sign-in-dark.png assets/GoogleSans-OFL.txt assets/Symbols.ttf assets/MaterialSymbols-Apache-2.0.txt assets/badges/iplayer.webp assets/badges/prime.webp assets/badges/netflix.webp assets/badges/spotify.webp assets/ZXing-Apache-2.0.txt assets/sounds/move.wav assets/sounds/select.wav assets/sounds/back.wav assets/setup assets/catalogue/youtube.webp assets/catalogue/netflix.webp assets/catalogue/plex.webp assets/catalogue/prime.webp assets/catalogue/spotify.webp assets/catalogue/bbc.webp assets/catalogue/plezy.webp assets/wallpapers -C $out classes.dex -C $out assets/sample/featured.png -C $out assets/sample/programmes.png
 & "$bt\zipalign.exe" -f 4 "$out\raw.apk" "$out\aligned.apk"
 & "$j\java.exe" --enable-native-access=ALL-UNNAMED -jar "$bt\lib\apksigner.jar" sign --ks $debugKey --ks-key-alias androiddebugkey --ks-pass pass:android --out "$out\sample.apk" "$out\aligned.apk"
 & "$j\java.exe" --enable-native-access=ALL-UNNAMED -jar "$bt\lib\apksigner.jar" verify "$out\sample.apk"

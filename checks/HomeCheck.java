@@ -16,6 +16,15 @@ public final class HomeCheck {
     private static void feed()throws Exception{
         String scope="https://www.googleapis.com/auth/youtube.readonly";
         check(YouTubeData.readOnly("openid "+scope),"valid grant");
+        JSONObject error=new JSONObject().put("reason","playlistNotFound");
+        JSONObject failure=new JSONObject().put("error",new JSONObject().put("errors",new JSONArray().put(error)));
+        check(YouTubeData.unavailablePlaylist(404,failure.toString()),"removed uploads playlist");
+        check(!YouTubeData.unavailablePlaylist(500,failure.toString()),"server failure");
+        error.put("reason","playlistItemsNotAccessible");
+        check(YouTubeData.unavailablePlaylist(403,failure.toString()),"private uploads");
+        error.put("reason","quotaExceeded");
+        check(!YouTubeData.unavailablePlaylist(403,failure.toString()),"keep quota signal");
+        check(!YouTubeData.unavailablePlaylist(404,"not a response"),"keep generic errors");
         check(!YouTubeData.readOnly("openid profile"),"no YouTube access");
         check(!YouTubeData.readOnly(scope+" https://www.googleapis.com/auth/youtube.force-ssl"),"write-enabled grant");
         check(!YouTubeData.readOnly(scope+".fake"),"fake grant");
@@ -46,6 +55,13 @@ public final class HomeCheck {
         List<Title> sub=Arrays.asList(a,b,c),clips=Arrays.asList(v4,v3,v2,v1);
         List<Title> picks=YouTubeData.picks(sub,clips,Arrays.asList(v4),Arrays.asList(v3),Collections.emptyList(),Collections.singleton(v1.key()));
         check(picks.equals(Arrays.asList(v3,v2)),"like priority, hidden and opened excluded");
+        check(YouTubeData.picks(Arrays.asList(b,a),clips,Collections.emptyList(),Collections.emptyList(),
+            Collections.emptyList(),Collections.emptySet()).equals(Arrays.asList(v4,v1,v2)),
+            "use subscription relevance and diversity, exclude other channels");
+        check(YouTubeData.picks(sub,clips,Arrays.asList(v4),Collections.emptyList(),Collections.emptyList(),
+            Collections.emptySet()).get(0)==v2,"prioritise recently opened channels");
+        check(YouTubeData.picks(sub,clips,Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),
+            Collections.singleton(v4.key())).get(1)==v3,"avoid dismissed channels");
         ArrayList<Title> many=new ArrayList<>();
         for(int i=0;i<1000;i++)many.add(channel(i));
         List<Title> first=YouTubeData.sample(many,Arrays.asList(video(7,many.get(999))),0);

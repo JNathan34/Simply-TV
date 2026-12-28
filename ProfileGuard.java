@@ -20,7 +20,7 @@ import static uk.plexpoint.tvhome.Screen.*;
 
 /** A local session gate for Simply TV. Other applications keep their own sign-ins. */
 final class ProfileGuard {
-    private static final String ASK="session.ask",AFTER="session.after",HIDE="session.hideGuest";
+    private static final String AFTER="session.after",HIDE="session.hideGuest";
     private static final String KEY="SimplyTV.profiles.v1";
     private final Home h;
     private final SharedPreferences pref;
@@ -38,33 +38,33 @@ final class ProfileGuard {
     private static String key(String id){return "local."+id+".pin";}
     boolean pinned(String id){return !Accounts.GUEST.equals(id)&&pref.contains(key(id));}
     boolean entering(){return task!=Task.NONE;}
-    boolean showGuest(){return SessionPolicy.includeGuest(pref.getBoolean(HIDE,false),h.accounts.ids().size());}
-    boolean always(){return pref.getBoolean(ASK,false);}
+    boolean showGuest(){return SessionPolicy.includeGuest(pref.getBoolean(HIDE,true),h.accounts.ids().size());}
     int delay(){return SessionPolicy.minutes(pref.getInt(AFTER,0));}
     String state(){return entering()?"pin":locked?"picker":"open";}
+    boolean inaccessible(){
+        return locked||entering()||SessionPolicy.due(delay(),interaction,SystemClock.elapsedRealtime());
+    }
     void touch(){interaction=SystemClock.elapsedRealtime();}
-    private void changeAlways(){
-        boolean ask=!always();
-        SharedPreferences.Editor e=pref.edit().putBoolean(ASK,ask);
-        if(ask&&!pref.contains(AFTER))e.putInt(AFTER,5);
-        e.apply();
+    void pinOptions(Panels p){
+        String id=h.accounts.active;
+        p.option(pinned(id)?"Change profile PIN":"Set profile PIN",()->start(id,pinned(id)?Task.CHANGE:Task.ENTER));
+        p.icon("privacy");
+        if(pinned(id)){p.option("Remove profile PIN",()->start(id,Task.REMOVE));p.icon("undo");}
     }
     void settings(Panels p){
         p.heading="Profiles & PIN";
-        p.sub="Protect your Simply TV profile. Plex and other apps keep their own shared sign-ins.";
-        p.toggle("Choose on every open",always(),this::changeAlways);
+        p.sub=h.accounts.linked()?"PIN for "+h.accounts.name:"Choose who can use this TV.";
+        if(h.accounts.linked())pinOptions(p);
         p.value("Choose after inactivity",SessionPolicy.label(delay()),()->p.push(LOCK_TIME));
-        if(!h.accounts.ids().isEmpty())p.toggle("Hide Guest",!showGuest(),()->{
+        p.icon("clock");
+        if(!h.accounts.ids().isEmpty())p.toggle("Show Guest",showGuest(),()->{
             boolean hide=showGuest();
             pref.edit().putBoolean(HIDE,hide).apply();
             if(hide&&!h.accounts.linked())lock();
         });
-        if(h.accounts.linked()){
-            String id=h.accounts.active;
-            p.option(pinned(id)?"Change profile PIN":"Set profile PIN",()->start(id,pinned(id)?Task.CHANGE:Task.ENTER));
-            if(pinned(id))p.option("Remove profile PIN",()->start(id,Task.REMOVE));
-        }else p.option("Add Google account",h.google::start);
-        p.option("Lock now",()->{touch();lock();});
+        if(!h.accounts.ids().isEmpty())p.icon("person");
+        if(!h.accounts.linked()){p.option("Add Google account",h.google::start);p.icon("add");}
+        p.option("Lock now",()->{touch();lock();});p.icon("shield");
     }
     void delayOptions(Panels p){
         p.heading="Choose after inactivity";
@@ -93,24 +93,32 @@ final class ProfileGuard {
         else h.toast("Profile removed");
     }
     void resume(){
-        boolean permission=h.panels.devices.accessPanel.returning();
-        boolean need=SessionPolicy.needPicker(!started,!permission&&always(),pinned(h.accounts.active),delay(),interaction,SystemClock.elapsedRealtime());
+        h.panels.devices.accessPanel.returning();
+        boolean need=SessionPolicy.needPicker(!started,pinned(h.accounts.active),delay(),interaction,SystemClock.elapsedRealtime());
         started=true;
         if(need||!showGuest()&&!h.accounts.linked())lock();
         else if(locked&&h.panels.mode!=AMBIENT&&h.panels.mode!=PROFILES)lock();
         touch();
     }
     void home(){
-        boolean need=locked||always()||SessionPolicy.due(delay(),interaction,SystemClock.elapsedRealtime());
+        h.screen.settingsView.cancelArrival();
+        boolean need=locked||SessionPolicy.due(delay(),interaction,SystemClock.elapsedRealtime());
         cancel();
         if(need)lock();else h.resetHome();
         touch();
     }
     void tick(long now){
+        if(h.welcome.visible&&!locked&&!entering()){
+            if(h.hasWindowFocus()&&h.google.step==GoogleLogin.Step.OFF&&h.pin==null&&
+                h.panels.mode!=AMBIENT&&h.welcome.step!=Welcome.CHECKING&&
+                SessionPolicy.due(h.wallpapers.delay,interaction,now))h.panels.push(AMBIENT);
+            if(!h.accounts.linked())return;
+        }
         if(entering()&&(remaining()>0||!error.isEmpty()))h.refresh();
         if(!h.hasWindowFocus())return;
         if(locked&&!entering()&&h.panels.mode!=PROFILES&&h.panels.mode!=AMBIENT)lock();
         if(!locked&&SessionPolicy.due(delay(),interaction,now))lock();
+        if(h.welcome.visible&&!entering()&&!locked)return;
         if(entering()&&SessionPolicy.due(1,interaction,now))cancel();
         if(!SessionPolicy.due(h.wallpapers.delay,interaction,now)||entering()||
             h.google.step!=GoogleLogin.Step.OFF||h.pin!=null||h.panels.mode==AMBIENT)return;
@@ -118,10 +126,11 @@ final class ProfileGuard {
             case PASSWORD:case MOVE:case MODE_TEST:case SCANNER:case NETWORKS:case JOIN:case PAIR:
             case ERASE:case ERASE_CONFIRM:case PROMPT:case UPDATE:return;
         }
-        if(h.panels.mode==LAYOUT||h.panels.mode==LIBRARY_LAYOUT)return;
+        if(h.panels.editing())return;
         h.voice.stop();h.panels.push(AMBIENT);
     }
     private void lock(){
+        h.welcome.cancelForLock();
         boolean keepSaver=h.panels.mode==AMBIENT;
         locked=true;cancel();
         h.screen.quick.endSwitch();h.screen.quick.cancel();
@@ -139,11 +148,24 @@ final class ProfileGuard {
     void imported(String id,String message){
         if(locked||entering()){lock();return;}
         if(pinned(id)){h.panels.open(PROFILES);start(id,Task.UNLOCK);return;}
-        activate(id);h.toast(message);
+        activate(id,false);h.toast(message);
     }
-    private void activate(String id){
+    private void activate(String id){activate(id,true);}
+    private void activate(String id,boolean picked){
+        boolean fromPin=entering(),wasLocked=locked;
+        boolean manage=picked&&!locked&&h.panels.mode==MANAGE_ACCOUNTS;
         cancel();locked=false;touch();h.noticeUntil=0;
+        if(picked&&h.panels.mode==PROFILES&&h.panels.members.indexOf(id)==h.panels.index){
+            h.screen.quick.endSwitch();h.screen.settingsView.selectProfile(wasLocked,fromPin);
+        }
+        if(picked&&id.equals(h.accounts.active)){h.resetHome();return;}
         h.accounts.activate(id,true);h.accountChanged();
+        if(manage&&id.equals(h.accounts.active)&&h.accounts.linked()){
+            h.panels.open(SETTINGS);
+            TvSettings tv=h.panels.tv;
+            tv.section=2;tv.action=1;tv.inside=true;tv.build();
+            h.panels.push(MANAGE_ACCOUNTS);h.panels.push(PROFILE_DETAILS);
+        }
     }
     void pause(){if(entering())cancel();}
     void cancel(){
@@ -272,23 +294,27 @@ final class ProfileGuard {
         s.softBackground();
         s.box(0,0,1280,720,0,0x66000000);
         float y=34+16*(1-s.phase(entryStart,210));
-        s.sheet(387,y,506,648,36);
+        s.sheet(422,y,436,650,36);
+        String name=h.accounts.displayName(owner);
+        s.disc(640,y+81,51,0x55ffffff);
+        s.disc(640,y+81,49,0xff363636);
+        s.settingsView.avatar(h.panels.picture(owner),name,false,640,y+81,49);
+        s.center(s.fit(name,376,20,s.medium),640,y+164,20,0xffeaeaea,s.medium);
         String heading=task==Task.ENTER?"Choose a new PIN":task==Task.CONFIRM?"Confirm your PIN":
             task==Task.UNLOCK?"Enter your PIN":"Confirm your current PIN";
-        s.center(heading,640,y+64,30,WHITE,s.medium);
-        s.center(s.fit(h.accounts.displayName(owner),400,19,s.regular),640,y+100,19,0xffe5e5e5,s.regular);
-        for(int i=0;i<4;i++)s.disc(577+42*i,y+146,8,i<used?WHITE:0x3effffff);
+        s.center(heading,640,y+210,27,WHITE,s.medium);
+        for(int i=0;i<4;i++)s.disc(589+34*i,y+247,7,i<used?WHITE:0x48ffffff);
         long wait=(remaining()+999)/1000;
-        String message=checking?"Checking…":wait>0?"Try again in "+wait+" sec":!error.isEmpty()?error:"Use four numbers";
-        s.center(message,640,y+195,18,WHITE,s.regular);
+        String message=checking?"Checking…":wait>0?"Try again in "+wait+" sec":error;
+        if(!message.isEmpty())s.center(s.fit(message,408,17,s.medium),640,y+285,17,WHITE,s.medium);
         for(int i=0;i<12;i++){
-            float x=505+(i%3)*135,cy=y+259+(i/3)*89;
+            float x=535+(i%3)*105,cy=y+331+(i/3)*72;
             boolean selected=cursor==i&&!checking&&wait==0;
             int color=selected?INK:WHITE;
-            s.box(x-60,cy-37,120,74,29,selected?s.accent:0x1fffffff);
-            if(i==9||i==11)s.symbols.draw(i==9?"backspace":"check",x,cy,30,color);
-            else s.center(i==10?"0":Integer.toString(i+1),x,cy+10,29,color,s.medium);
+            s.box(x-46,cy-30,92,60,26,selected?s.accent:0x1fffffff);
+            if(i==9||i==11)s.symbols.draw(i==9?"backspace":"check",x,cy,26,color);
+            else s.center(i==10?"0":Integer.toString(i+1),x,cy+9,26,color,s.medium);
         }
-        s.center("Back to cancel",640,y+608,18,0xffdedede,s.regular);
+        s.center("Back to cancel",640,y+618,17,0xffdedede,s.regular);
     }
 }

@@ -11,7 +11,8 @@ final class SettingsView {
     private final TvSettings tv;
     private final Typeface body;
     private float categoryY=247,actionY=247,focus=0,profileScroll=0;
-    private int lastSection=-1;
+    private int lastSection=-1,lastCount=-1;
+    private float scrollY;
     int lastMode=-1;
     SettingsView(Screen screen){
         s=screen;menu=s.h.panels;tv=menu.tv;
@@ -44,13 +45,23 @@ final class SettingsView {
         s.shadow(true);
         s.text(TvSettings.TITLES[pane],550,182,30,WHITE,s.medium);
         s.shadow(false);
-        float first=243,dy=tv.actions.size()>6?63:73;
-        actionY=lastSection!=tv.section?first+tv.action*dy:s.ease(actionY,first+tv.action*dy,39);
-        lastSection=tv.section;
+        int count=tv.actions.size();
+        float first=243,dy=count>6?63:73;
+        int offset=Navigation.settingsOffset(count,tv.action);
+        boolean reset=lastSection!=tv.section||lastCount!=count;
+        float destination=first+(tv.action-offset)*dy;
+        actionY=reset?destination:s.ease(actionY,destination,44);
+        scrollY=reset?offset*dy:s.ease(scrollY,offset*dy,44);
+        lastSection=tv.section;lastCount=count;
+        // Keep the title fixed. The focus and rows interpolate together in a clipped viewport.
+        float top=first-dy*.5f,bottom=Math.min(653,top+dy*Navigation.SETTINGS_ROWS);
+        s.c.save();
+        s.c.clipRect(528,top,1185,bottom);
         if(inside)s.box(530,actionY-(dy-7)*.5f,654,dy-7,24,s.accent);
-        for(int i=0;i<tv.actions.size();i++){
+        for(int i=0;i<count;i++){
             TvSettings.Item item=tv.actions.get(i);
-            float y=first+i*dy;
+            float y=first+i*dy-scrollY;
+            if(y+dy*.5f<=top||y-dy*.5f>=bottom)continue;
             boolean on=inside&&Math.abs(actionY-y)<dy*.5f;
             int fg=on?INK:WHITE,sub=on?0xff454545:0xffe6e6e6;
             boolean showNote=!item.toggle&&(item.icon.equals("wifi")||item.icon.equals("speaker")||item.icon.equals("display")||
@@ -61,6 +72,12 @@ final class SettingsView {
             s.shadow(false);
             if(item.toggle)s.toggle(1113,y,item.checked,on);
             else s.chevron(1143,y,sub);
+        }
+        s.c.restore();
+        if(count>Navigation.SETTINGS_ROWS){
+            float track=bottom-top-12;
+            s.box(1191,top+6,3,track,1.5f,0x2effffff);
+            s.box(1191,top+6+track*scrollY/(dy*count),3,track*Navigation.SETTINGS_ROWS/count,1.5f,0xcaffffff);
         }
     }
     void person(float cx,float cy,float factor,int color,boolean add){
@@ -89,13 +106,60 @@ final class SettingsView {
         }
     }
     void discardProfiles(){oldNames=null;oldPictures=null;oldLocks=null;}
+    private long chosenAt;
+    private float chosenX;
+    private boolean wasLocked,fromPin;
+    void selectProfile(boolean locked,boolean unlocked){
+        if(s.h.reduceMotion||s.h.hidePersonal)return;
+        keepProfiles();
+        wasLocked=locked;fromPin=unlocked;
+        float scroll=lastMode==Panels.PROFILES?profileScroll:Math.max(0,Math.min(oldIndex-2,oldNames.length-5));
+        chosenX=unlocked?640:640-(Math.min(5,oldNames.length)-1)*115+(oldIndex-scroll)*230;
+        chosenAt=android.os.SystemClock.uptimeMillis();
+    }
+    void cancelArrival(){
+        if(chosenAt==0)return;
+        chosenAt=0;discardProfiles();
+    }
+    void arrival(){
+        if(chosenAt==0)return;
+        float age=s.now-chosenAt;
+        if(age>=625||oldNames==null||s.h.reduceMotion||s.h.hidePersonal||s.h.overlay()||!s.h.active){
+            cancelArrival();return;
+        }
+        // The profile and PIN decision are already committed. No delayed actions or input lock.
+        s.more=true;
+        float travel=Navigation.smooth(age/372f),out=Navigation.smooth((age-415)/210f);
+        float scale=1+.36f*travel+.052f*(float)Math.sin(travel*Math.PI)+out*.13f;
+        float x=chosenX+(640-chosenX)*travel,y=347-23*travel;
+        if(fromPin){y=115+(324-115)*travel;scale*=.69f+.31f*travel;}
+        if(out>0)s.c.saveLayerAlpha(0,0,1280,720,Math.round((1-out)*255));
+        s.softBackground();
+        if(!fromPin&&age<180){
+            float fade=Navigation.smooth(age/180f);
+            s.c.saveLayerAlpha(0,0,1280,720,Math.round(255*(1-fade)));
+            s.c.translate(0,-10*fade);drawProfiles(true);s.c.restore();
+        }
+        s.c.save();s.c.translate(x,y);s.c.scale(scale,scale);
+        s.disc(0,0,80,0x09ffffff);s.disc(0,0,74,0xfff6f8ff);s.disc(0,0,71,0xff363636);
+        avatar(s.h.accounts.photo,s.h.accounts.name,!s.h.accounts.linked(),0,0,71);s.c.restore();
+        float type=19+4*travel;
+        s.center(s.fit(s.h.accounts.name,216+156*travel,type,body),x,y+103+31*travel,type,WHITE,body);
+        if(out>0)s.c.restore();
+    }
+    void avatar(Bitmap image,String label,boolean guest,float x,float y,float r){
+        if(image!=null)s.banner(image,x-r,y-r,r*2,r*2,r);
+        else if(!guest&&!label.isEmpty())
+            s.center(label.substring(0,label.offsetByCodePoints(0,1)).toUpperCase(java.util.Locale.ROOT),x,y+r*.255f,r*.76f,WHITE,s.medium);
+        else{s.c.save();s.c.translate(x,y);s.c.scale(2.5f,2.5f);icon("person",0,0,0xffe1e1e1);s.c.restore();}
+    }
     void profiles(){drawProfiles(false);}
     void departingProfiles(){if(oldNames!=null)drawProfiles(true);else s.softBackground();}
     private void drawProfiles(boolean departing){
         int n=departing?oldNames.length:menu.rows.size();
         int selected=departing?oldIndex:menu.index;
-        boolean managing=!departing&&menu.managing;
-        boolean locked=!departing&&s.h.guard.locked;
+        boolean arriving=departing&&chosenAt!=0;
+        boolean locked=departing?arriving&&wasLocked:s.h.guard.locked;
         if(n==0){s.box(0,0,1280,720,0,0xff0e0e0e);return;}
         float step=230;
         float target=Math.max(0,Math.min(selected-2,n-5));
@@ -104,15 +168,15 @@ final class SettingsView {
         focus=s.ease(focus,selected,45,.01f);
         profileScroll=s.ease(profileScroll,target,54,.003f);
         float start=640-(Math.min(n,5)-1)*step*.5f;
-        s.softBackground();
+        if(!arriving)s.softBackground();
         float opening=departing?1:s.phase(s.drawerStart,260);
         s.c.save();s.c.translate(0,22*(1-opening));
         s.center("Who’s watching?",640,170,42,WHITE,s.regular);
         for(int i=0;i<n;i++){
             float x=start+(i-profileScroll)*step;
-            if(x<-100||x>1380)continue;
+            if(arriving&&i==selected||x<-100||x>1380)continue;
             boolean add=!locked&&i==n-1;
-            float amount=managing?0:Math.max(0,1-Math.abs(i-focus)),r=61+amount*10;
+            float amount=Math.max(0,1-Math.abs(i-focus)),r=61+amount*10;
             int foreground=amount>.5f?WHITE:0xffc1c5cb;
             if(amount>0){
                 s.disc(x,347,r+15,0x05ffffff);s.disc(x,347,r+9,0x09ffffff);
@@ -123,11 +187,8 @@ final class SettingsView {
             else{
                 String id=departing?null:menu.members.get(i);
                 Bitmap image=departing?oldPictures[i]:menu.picture(id);
-                if(image!=null)s.banner(image,x-r,347-r,r*2,r*2,r);
-                else if(departing?!"Guest".equals(oldNames[i]):!Accounts.GUEST.equals(id)){
-                    String label=departing?oldNames[i]:menu.rows.get(i).name;
-                    if(!label.isEmpty())s.center(label.substring(0,label.offsetByCodePoints(0,1)).toUpperCase(java.util.Locale.ROOT),x,365,54,WHITE,s.medium);
-                }else{s.c.save();s.c.translate(x,347);s.c.scale(2.5f,2.5f);icon("person",0,0,0xffe1e1e1);s.c.restore();}
+                avatar(image,departing?oldNames[i]:menu.rows.get(i).name,
+                    departing?"Guest".equals(oldNames[i]):Accounts.GUEST.equals(id),x,347,r);
                 if(departing?oldLocks[i]:s.h.guard.pinned(id)){
                     s.disc(x+44,394,20,0xff222222);
                     s.symbols.draw("privacy",x+44,394,23,WHITE);
@@ -136,11 +197,6 @@ final class SettingsView {
             String name=departing?oldNames[i]:menu.rows.get(i).name;
             s.center(s.fit(name,216,19,body),x,450,19,foreground,body);
         }
-        if(locked){s.c.restore();return;}
-        int col=managing?INK:0xffc2c3c4;
-        s.box(507,605,266,48,25,managing?0xffe8eaed:0xff262626);
-        person(549,629,.60f,col,false);
-        s.text("Manage accounts",575,636,20.5f,col,s.medium);
         s.c.restore();
     }
 }

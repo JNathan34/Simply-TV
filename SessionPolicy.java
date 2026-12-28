@@ -16,10 +16,34 @@ final class SessionPolicy {
     static boolean due(int delay,long since,long now){
         return delay>0&&since>=0&&now>=since&&now-since>=delay*60_000L;
     }
-    static boolean needPicker(boolean first,boolean always,boolean hasPin,int interval,long interaction,long now){
-        return always||first&&hasPin||!first&&due(interval,interaction,now);
+    // Only a visible TV window should own the idle timer. Phones and other
+    // apps retain their system timeout. Manual power/sleep still works.
+    static boolean ownsIdle(boolean tv,boolean active,int minutes,boolean ambient,boolean pairing){
+        return tv&&active&&(minutes>0||ambient||pairing);
+    }
+    static boolean needPicker(boolean first,boolean hasPin,int interval,long interaction,long now){
+        return first?hasPin:due(interval,interaction,now);
     }
     static int brightness(int level){return Math.max(0,Math.min(10,level));}
+    /** A remote can send alternately rounded readings over GATT and broadcasts.
+     * Only show a one-point change if it persists across time. */
+    static final class Battery {
+        private int level=-1,candidate=-1;
+        private long since,last;
+        void reset(){level=candidate=-1;since=last=0;}
+        int accept(int reading,long now){
+            if(reading<0||reading>100)return level;
+            if(level<0||now<last||now-last>=3600000L||Math.abs(reading-level)>1||reading==level){
+                candidate=-1;level=reading;
+            }else if(candidate!=reading){
+                since=now;candidate=reading;
+            }else if(now-since>=90000L){
+                level=reading;candidate=-1;
+            }
+            last=now;
+            return level;
+        }
+    }
     static int dimAlpha(int level){return Math.round((10-brightness(level))*25.5f);}
     static int retrySeconds(int errors){return errors<5?0:Math.min(300,30<<Math.min(4,errors-5));}
     static int move(int pos,int dx,int dy){

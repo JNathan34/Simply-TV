@@ -14,18 +14,25 @@ final class LayoutCheck {
     static void nav(){
         Navigation t=new Navigation();
         check(!t.visible(MOVIES)&&!t.visible(SHOWS)&&t.visible(LIBRARY),"default tabs");
-        for(int mask=0;mask<8;mask++){
-            for(int j=0;j<3;j++)t.set(OPTIONAL[j],(mask&(1<<j))!=0);
-            t.set(SEARCH,false);t.set(APPS,false);t.set(FOR_YOU,false);
-            check(t.visible(SEARCH)&&t.visible(APPS)&&t.visible(FOR_YOU),"core pages cannot disappear");
-            check(t.next(SEARCH,-1)==SEARCH&&t.next(PROFILE,1)==PROFILE,"edges");
-            int count=1,page=SEARCH;
+        for(int mask=0;mask<=MASK;mask++){
+            if(!valid(mask))continue;
+            t.restore(mask);
+            check(t.visible(APPS)||t.visible(FOR_YOU),"at least one home tab");
+            int count=1,page=t.next(0,1);
+            check(t.next(page,-1)==page&&t.next(PROFILE,1)==PROFILE,"edges");
+            check(t.middle(page)-WIDTH[page]/2==60,"left alignment");
             while(page!=PROFILE){
                 int n=t.next(page,1);check(n>page&&t.visible(n)&&t.next(n,-1)==page,"D-pad round trip");
                 check(t.middle(n)-WIDTH[n]/2>t.middle(page)+WIDTH[page]/2,"no overlaps");
                 page=n;count++;
             }
-            check(count==4+Integer.bitCount(mask),"no blind focus stops");
+            check(count==1+Integer.bitCount(mask^FIXED_BEFORE),"no blind focus stops");
+            for(int i:OPTIONAL){
+                boolean keep=t.visible(i);boolean changed=t.set(i,!keep);
+                check(changed?t.visible(i)!=keep:t.visible(i)&&(!t.visible(APPS)||!t.visible(FOR_YOU)),"one tab toggle");
+                check(t.visible(FOR_YOU)||t.visible(APPS),"no empty home");
+                t.restore(mask);
+            }
         }
         for(int i=0;i<3;i++){
             check(Math.abs(columns(i)*tileWidth(i)+(columns(i)-1)*20-1116)<.02f,"aligned tile sizes");
@@ -73,7 +80,22 @@ final class LayoutCheck {
         check(f.similar.size()==1&&f.actorTitles.isEmpty(),"filtered related hubs");
         Title a=Title.plex(m);check(FilmInfo.starring(a,"Alex Test")&&!FilmInfo.starring(a,"Alex"),"exact cast match");
     }
+    static void settings(){
+        for(int count=1;count<=30;count++){
+            int prev=0;
+            for(int action=0;action<count;action++){
+                int first=settingsOffset(count,action);
+                int slot=action-first;
+                check(first>=prev&&first<=prev+1&&slot>=0&&slot<SETTINGS_ROWS,"focus on screen");
+                int step=count>6?63:73;
+                int y=243+step*slot;
+                check(y-step/2>=204&&y+step/2<=654,"settings row in glass");
+                prev=first;
+            }
+            check(prev==Math.max(0,count-SETTINGS_ROWS)&&settingsOffset(count,0)==0,"first and last visible");
+        }
+    }
     public static void main(String[] args)throws Exception{
-        nav();film();System.out.println("Passed "+passed+" tab, row, sizing and title detail checks.");
+        nav();film();settings();System.out.println("Passed "+passed+" tab, row, sizing and title detail checks.");
     }
 }

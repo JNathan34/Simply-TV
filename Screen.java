@@ -27,6 +27,20 @@ final class Screen extends View {
     final RectF rect=new RectF();
     final Path path=new Path();
     final Typeface regular,medium,bold,light;
+    private SimplyIntro opening;
+    private long openingAt;
+    void beginIntro(long start){
+        if(h.reduceMotion||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        long clock=SystemClock.uptimeMillis();
+        if(start>0&&start<=clock&&clock-start<7500){
+            if(clock-start>=SimplyIntro.END)return;
+            openingAt=start;
+        }else openingAt=0;
+        opening=new SimplyIntro(medium);
+    }
+    void skipIntro(){
+        if(opening!=null){opening=null;invalidate();}
+    }
     final int[] colors={0xff123758,0xff283152,0xff312b42,0xff113b3c,0xff2b3440,0xff433632};
     final Map<String,Bitmap> badges=new HashMap<>();
     final ColorMatrixColorFilter frosted;
@@ -71,10 +85,11 @@ final class Screen extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
     @Override public boolean onTouchEvent(android.view.MotionEvent event){
+        if(event.getActionMasked()==android.view.MotionEvent.ACTION_DOWN)skipIntro();
         if(h.touch==null)return super.onTouchEvent(event);
         h.touch.handle(event);return true;
     }
-    @Override public boolean isOpaque(){return true;}
+    @Override public boolean isOpaque(){return !h.floating();}
     Typeface font(int weight,int opsz){
         try{
             Typeface f=new Typeface.Builder(getContext().getAssets(),"GoogleSans.ttf")
@@ -101,8 +116,14 @@ final class Screen extends View {
     void changeFeature(){featureStart=SystemClock.uptimeMillis();focusTitle=null;}
     void drawerChanged(){h.panels.devices.nearby.links.watch();if(h.panels.mode!=0)quick.cancel();h.wallpapers.sync();drawerStart=SystemClock.uptimeMillis();drawerScroll=drawerCursor=0;h.refresh();}
     boolean simplePage(){return h.page==APPS||h.page==LIBRARY;}
-    float restTop(){return h.page==APPS?170:h.page==LIBRARY||!h.showSpotlight?156:344;}
-    float top(){return restTop()+(simplePage()||!h.showSpotlight?0:Navigation.revealLift(h.size)*reveal);}
+    float restTop(){return h.page==APPS?(h.simple?116:170):h.page==LIBRARY||!h.showSpotlight?156:344;}
+    float lift(){
+        if(simplePage()||!h.showSpotlight)return 0;
+        if(h.page==FOR_YOU&&!h.catalog.rails.isEmpty())
+            return Navigation.featuredTop(height(h.catalog.rails.get(0)))-restTop();
+        return Navigation.revealLift(h.size);
+    }
+    float top(){return restTop()+lift()*reveal;}
     float appW(){return Navigation.tileWidth(h.size);}
     int columns(Rail r){
         if(r.style==Rail.GRID&&h.page==APPS)return Navigation.gridColumns(h.size);
@@ -405,6 +426,7 @@ final class Screen extends View {
         if(badge!=null){banner(badge,cx-11.5f,cy-11.5f,23,23,5.5f);return;}
         if(YOUTUBE.equals(pkg)){youtubeMark(cx,cy,.92f);return;}
         Home.App app=h.all.get(pkg);
+        if(app!=null&&app.channelTile!=null){banner(app.channelTile,cx-11.5f,cy-11.5f,23,23,5.5f);return;}
         if(!LIVE.equals(pkg)&&app!=null&&app.icon!=null&&app.icon.getIntrinsicWidth()<=app.icon.getIntrinsicHeight()*1.14f){
             c.save();clip(cx-11.5f,cy-11.5f,23,23,5.5f);
             app.icon.setBounds(Math.round(cx-11.5f),Math.round(cy-11.5f),Math.round(cx+11.5f),Math.round(cy+11.5f));
@@ -449,11 +471,22 @@ final class Screen extends View {
             text(fit(t.sub,1050,19,regular),h.showBadges?119:82,y,19,MUTED,regular);
         }else text(fit(Title.words(t.provider,t.sub),1104,19,regular),82,y,19,MUTED,regular);
     }
+    // Return the drawn width for compound headings such as YouTube channels.
+    float wordmark(String id,float x,float baseline,float height){
+        Home.App app=h.all.get(id);
+        Bitmap mark=app==null?null:app.wordmark;
+        if(mark==null)return 0;
+        float w=height*mark.getWidth()/mark.getHeight();
+        contain(mark,x+w/2,baseline-height*.42f,w,height);
+        return w;
+    }
     void brand(int origin,String provider,float x,float y,float scale){
         c.save();c.translate(x,y);c.scale(scale,scale);
         if(origin==Title.VIDEO){
-            youtubeMark(17,-8,1.30f);
-            text("YouTube",42,1,24,WHITE,bold);
+            if(wordmark(YOUTUBE,0,0,25)==0){
+                youtubeMark(17,-8,1.30f);
+                text("YouTube",42,1,24,WHITE,bold);
+            }
         }else if(origin==Title.PLEX){
             Bitmap mark=plexMark();
             if(mark!=null){float w=25f*mark.getWidth()/mark.getHeight();contain(mark,w*.5f,-9,w,25);}
@@ -467,17 +500,19 @@ final class Screen extends View {
             }
         }else if(origin==Title.GUIDE){
             String id=h.guideApp(provider);
-            appBadge(id,12,-8);
-            text(fit(provider,327,21,medium),35,0,21,WHITE,medium);
+            if(wordmark(id,0,0,31)==0){
+                appBadge(id,12,-8);
+                text(fit(provider,327,21,medium),35,0,21,WHITE,medium);
+            }
         }else text(provider,0,0,22,WHITE,bold);
         c.restore();
     }
     void portrait(float x,float y,float r,boolean focused){
         if(focused){disc(x,y,r+5,accent);disc(x,y,r+2,0xff131922);}
         disc(x,y,r,0xff172338);
-        if(h.accounts.photo!=null){
+        if(h.accounts.photo!=null&&!h.hidePersonal){
             banner(h.accounts.photo,x-r,y-r,2*r,2*r,r);
-        }else if(h.accounts.linked()){
+        }else if(h.accounts.linked()&&!h.hidePersonal){
             String name=h.accounts.name.trim();if(name.isEmpty())name="G";
             center(name.substring(0,name.offsetByCodePoints(0,1)).toUpperCase(Locale.ROOT),x,y+r*.34f,r*.94f,WHITE,medium);
         }else{
@@ -498,11 +533,38 @@ final class Screen extends View {
         center(title,x+(search?16:0),cy+7.4f,21.5f,color,medium);
         shadow(false);
     }
+    void headerPreview(float x,float y,float width,int page){
+        float height=width*.4375f;
+        photo(x,y,width,height,22,true);
+        gradient(x,y,width,height,0x60000000,0x28000000,false,22);
+        c.save();clip(x,y,width,height,22);c.translate(x,y);c.scale(width/1280f,width/1280f);
+        for(int i=SEARCH;i<PROFILE;i++)if(h.tabs.visible(i))
+            tab(TABS[i],h.tabs.middle(i),70,WIDTH[i],i==page,i==page,i==SEARCH);
+        headerInfo(70);
+        portrait(h.tabs.middle(PROFILE),70,28,false);
+        c.restore();
+    }
+    void headerInfo(float cy){
+        h.weather.draw(this,h.showClock?1089-measure(clockTime(),21,medium):1115,cy);
+        if(h.showClock){shadow(true);right(clockTime(),1115,cy+7.4f,21,WHITE,medium);shadow(false);}
+    }
     void tabHeader(){
+        if(h.simple){
+            h.weather.draw(this,1115,70);
+            shadow(true);text(clockTime(),82,81,31,WHITE,medium);shadow(false);
+            if(h.panels.mode!=Panels.ACCOUNT||quick.lastProgress<=.97f)
+                portrait(h.tabs.middle(PROFILE),70,28,h.row==0);
+            return;
+        }
         boolean active=h.row==0&&(h.page!=SEARCH||h.finder.area==Finder.NAV);
         float cy=70;
         int target=h.nav==PROFILE?h.page:h.nav;
         tabX=ease(tabX,h.tabs.middle(target),43);tabW=ease(tabW,WIDTH[target],43);
+        if(!h.tabs.visible(h.page)){
+            // Explicit deep shortcuts to a hidden tab display only its title.
+            text(TABS[h.page],82,cy+8,23,WHITE,medium);
+            portrait(h.tabs.middle(PROFILE),cy,28,active&&h.nav==PROFILE);return;
+        }
         if(active&&h.nav!=PROFILE){
             box(tabX-tabW/2,cy-28,tabW,56,28,accent);
         }else{
@@ -515,7 +577,7 @@ final class Screen extends View {
             tabText(TABS[i],x,cy,focus,i==h.page,i==SEARCH);
         }
         if(h.panels.mode==Panels.ACCOUNT&&quick.lastProgress>.97f)return;
-        if(h.showClock){shadow(true);right(clockTime(),1115,cy+7.4f,21,WHITE,medium);shadow(false);}
+        headerInfo(cy);
         portrait(h.tabs.middle(PROFILE),cy,28,active&&h.nav==PROFILE);
     }
     String blurb(Title t){
@@ -528,16 +590,20 @@ final class Screen extends View {
     }
     void lead(Title t){
         float v=phase(featureStart,245);
-        c.save();c.translate(0,-42*compact+(Navigation.revealLift(h.size)-5)*reveal+(1-v)*7);
+        c.save();c.translate(0,-42*compact+(lift()-5)*reveal+(1-v)*7);
         int old=global;global=(int)(old*(.66f+.34f*v));
         shadow(true);
         String title=t==null?"For you":t.title;
-        if(t!=null)brand(t.origin,t.provider,83,199,.81f);
+        if(h.rail()!=null&&h.rail().style==Rail.MUSIC){
+            brand(Title.GUIDE,"Spotify",83,199,.81f);
+            title=h.rail().item().title;
+        }else if(t!=null)brand(t.origin,t.provider,83,199,.81f);
         int font=43;
         while(font>32&&measure(title,font,regular)>700)font-=2;
         text(fit(title,735,font,regular),80,249,font,WHITE,regular);
         String description=t==null?(h.lib.busy||h.discover.busy?"Finding something to watch…":
             h.lib.linked()?"Browse your apps or refresh your services":"Choose an app or connect your library"):blurb(t);
+        if(h.rail()!=null&&h.rail().style==Rail.MUSIC)description="Open in Spotify";
         text(fit(description,750,19,regular),82,286,19,0xffedf1f8,regular);
         global=old;shadow(false);
         int n=h.catalog.features.size();
@@ -592,6 +658,15 @@ final class Screen extends View {
         a.prepare();
         if(pkg.equals(LIVE)){liveTile(x,y,w,ht,radius);return;}
         if(pkg.equals(StoreData.AMAZON)){appstoreTile(x,y,w,ht,radius);return;}
+        if(a.channelTile!=null){banner(a.channelTile,x,y,w,ht,radius);return;}
+        // Silk on Fire OS ships the wide "internet" wordmark on a square teal
+        // field. Use the centre strip at full width unless it has a TV banner.
+        if(StoreData.SILK.equals(pkg)&&a.banner==null&&a.icon!=null){
+            c.save();clip(x,y,w,ht,radius);
+            int left=Math.round(x),top=Math.round(y+(ht-w)/2),side=Math.round(w);
+            a.icon.setBounds(left,top,left+side,top+side);
+            a.icon.setAlpha(global);a.icon.draw(c);c.restore();return;
+        }
         // Fire TV's square artwork has an inset landscape wordmark. The
         // mobile image needs the full height for the BBC blocks to remain visible.
         if(pkg.equals(BBC)&&a.icon instanceof BitmapDrawable){
@@ -737,7 +812,7 @@ final class Screen extends View {
         float radius=style==Rail.CATEGORIES?19:t.origin==Title.SHORTCUT&&style==Rail.COMMANDS?ht/2:t.origin==Title.APP?15:14;
         c.save();
         if(focus){
-            float scale=1+Math.min(.05f,8f/w)*z;
+            float scale=1+(h.simple&&style==Rail.GRID?.064f:Math.min(.05f,8f/w))*z;
             c.scale(scale,scale,x+w*.5f,y+ht*.5f);
             box(x-8,y-6,w+16,ht+16,radius+7,0x3a000000);
             outline(x-3.5f,y-3.5f,w+7,ht+7,radius+3.4f,3.5f,accent);
@@ -823,16 +898,24 @@ final class Screen extends View {
             center(fit(r.item().title,w+18,17,medium),x+w*.5f,top+ht+34,17,WHITE,medium);
     }
     boolean searchBrand(Rail r,float y){
+        if(h.page==FOR_YOU||h.page==LIBRARY){
+            if(r.name.equals(Catalog.NEW_VIDEO_ROW)){brand(Title.VIDEO,"YouTube",82,y,.92f);return true;}
+            if(r.name.equals(Catalog.PLEX_ROW)){brand(Title.PLEX,"Plex",82,y,.94f);return true;}
+            if(!r.list.isEmpty()&&(r.list.get(0).origin==Title.GUIDE||r.style==Rail.MUSIC)){
+                String id=h.guideApp(r.name);
+                if(!LIVE.equals(id)&&wordmark(id,82,y,23)>0)return true;
+            }
+        }
         if(h.page!=SEARCH||h.finder.query.isEmpty()||!h.finder.browse.contains(r))return false;
         switch(r.name){
             case SearchRows.PLEX:brand(Title.PLEX,r.name,82,y,.94f);return true;
             case SearchRows.YOUTUBE:brand(Title.VIDEO,r.name,82,y,.92f);return true;
             case SearchRows.CHANNELS:
-                brand(Title.VIDEO,r.name,82,y,.92f);
-                text("channels",82+(42+measure("YouTube",24,bold))*.92f+9,y,19,MUTED,medium);
+                float width=wordmark(YOUTUBE,82,y,23);
+                if(width==0){brand(Title.VIDEO,r.name,82,y,.92f);width=(42+measure("YouTube",24,bold))*.92f;}
+                text("channels",82+width+9,y,19,MUTED,medium);
                 return true;
-            case SearchRows.SPOTIFY:
-                appBadge(SPOTIFY,94,y-8);text("Spotify",115,y,21,WHITE,bold);return true;
+            case SearchRows.SPOTIFY:case SearchRows.FIVE:
             case SearchRows.PRIME:case SearchRows.BBC:case SearchRows.NETFLIX:
             case SearchRows.ITV:case SearchRows.FOUR:case SearchRows.LIVE:
                 brand(Title.GUIDE,r.name,82,y,.96f);return true;
@@ -864,10 +947,10 @@ final class Screen extends View {
         boolean library=h.page==LIBRARY&&!h.catalog.rails.isEmpty();
         if(library){c.save();c.clipRect(0,119,1280,720);}
         if(grid){
-            shadow(true);
-            text("Your apps",82,166,30,WHITE,medium);
-            shadow(false);
-            c.save();c.clipRect(0,175,1280,720);
+            if(!h.simple){
+                shadow(true);text("Your apps",82,166,30,WHITE,medium);shadow(false);
+            }
+            c.save();c.clipRect(0,h.simple?118:175,1280,720);
         }
         float y=top()-scroll;
         float entrance=phase(pageStart,280);
@@ -875,6 +958,7 @@ final class Screen extends View {
         for(int i=0;i<h.catalog.rails.size();i++){
             Rail r=h.catalog.rails.get(i);
             float ht=extent(r);
+            if(i>0&&h.page==FOR_YOU&&h.showSpotlight&&h.row==0&&reveal>.995f)break;
             if(y>697&&h.row!=i+1)break;
             boolean active=h.row==i+1;
             float at=active||simplePage()||!h.showSpotlight?1f:Math.max(0,Math.min(1,(y-290)/47));
@@ -1046,18 +1130,10 @@ final class Screen extends View {
         keyGrid(keys,!eye,true);
     }
     void miniApp(String pkg,float x,float y,float w,float ht){
-        Home.App a=h.all.get(pkg);
-        if(a==null)return;
-        a.prepare();
-        if(pkg.equals(LIVE)||pkg.equals(BBC)||a.banner!=null&&a.banner.getIntrinsicWidth()>a.banner.getIntrinsicHeight()*1.33f)
-            appImage(pkg,x,y,w,ht,6);
-        else if(a.icon!=null){
-            Drawable icon=a.icon;
-            Rect old=icon.copyBounds();
-            int l=Math.round(x+(w-ht)/2),top=Math.round(y);
-            icon.setBounds(l,top,l+Math.round(ht),top+Math.round(ht));
-            icon.draw(c);icon.setBounds(old);
-        }
+        // Keep the TV banner composition at every size, including square mobile icons.
+        c.save();c.translate(x,y);c.scale(w/192f,ht/108f);
+        appImage(pkg,0,0,192,108,15);
+        c.restore();
     }
     void updatePrompt(Panels m,float speed){
         c.save();c.translate(0,(1-speed)*21);
@@ -1124,12 +1200,15 @@ final class Screen extends View {
             v.phase==VoiceInput.PROCESSING?"Searching…":v.phase==VoiceInput.ASKING?"Allow microphone access":"Voice search";
         center(fit(title,1016,43,medium),640,379,43,WHITE,medium);
         String hint=live?(v.partial.isEmpty()?"Say a film, show or video title":"Press Select when you’re done"):
-            failed?"You can still use the Simply TV keyboard.":v.phase==VoiceInput.ASKING?"Speak after you grant permission":
+            failed?"Search with the TV keyboard or dictate on your phone.":v.phase==VoiceInput.ASKING?"Speak after you grant permission":
             v.phase==VoiceInput.PROCESSING?"Finding matches on your TV":"Getting ready…";
         center(hint,640,427,22,0xffeeeeee,regular);
         if(failed){
-            box(538,473,204,52,26,WHITE);
-            center("Type instead",640,506,20,INK,medium);
+            box(423,473,204,52,26,v.tryPhone?0x42ffffff:WHITE);
+            box(645,473,212,52,26,v.tryPhone?WHITE:0x42ffffff);
+            symbols.draw("phone",689,499,23,v.tryPhone?INK:WHITE);
+            center("Use phone",767,506,20,v.tryPhone?INK:WHITE,medium);
+            center("Type instead",525,506,20,v.tryPhone?WHITE:INK,medium);
         }
         global=255;c.restore();
     }
@@ -1138,12 +1217,16 @@ final class Screen extends View {
         boolean typing=f.keyboard(),field=f.area==Finder.FIELD;
         boolean voice=f.area==Finder.VOICE,clear=f.area==Finder.CLEAR;
         boolean mic=h.voice.available();
-        float x=82,y=133,w=mic?1047:1116,ht=56,base=169;
+        boolean phone=!mic&&h.updates.production();
+        float x=82,y=133,w=mic||phone?1047:1116,ht=56,base=169;
         float end=x+w,clearAt=end-30;
         searchGlass(x,w,field);
         int col=field?INK:WHITE,secondary=field?0xff383838:0xffeeeeee;
         symbols.draw("search-apps",117,161,26,col);
-        if(mic){searchGlass(1142,56,voice);microphone(1170,161,voice?INK:WHITE);}
+        if(mic||phone){
+            searchGlass(1142,56,voice);
+            microphone(1170,161,voice?INK:WHITE);
+        }
         float start=148;
         String before=f.query.substring(0,Math.min(f.query.length(),f.keys.cursor));
         float cursor=measure(before,22,regular),shift=Math.max(0,cursor-(end-start-120));
@@ -1383,7 +1466,7 @@ final class Screen extends View {
         if(current.origin==Title.CHANNEL)sub="Browse the latest uploads from this channel";
         else if(current.id.equals("youtube-channels"))sub="Browse "+h.tube.subscriptions.size()+" channels by name";
         else if(current.id.equals("youtube-home"))sub="Open the YouTube app for your personal recommendations";
-        else sub="Use your phone to reconnect your account";
+        else sub="Show videos from your subscriptions on this TV";
         float amount=phase(focusAt,185);
         int keep=global;global=(int)(keep*(.72f+.28f*amount));c.save();c.translate(0,(1-amount)*6);
         brand(Title.VIDEO,"YouTube",82,158,.85f);
@@ -1411,7 +1494,7 @@ final class Screen extends View {
                 else lead(t);
             }else if(h.page==APPS&&h.catalog.rails.isEmpty()){
                 center("No visible apps",640,315,33,WHITE,medium);
-                center("Press OK to show hidden apps",640,362,22,WHITE,regular);
+                center("Press OK to choose apps",640,362,22,WHITE,regular);
             }else if(h.page==LIBRARY&&h.catalog.rails.isEmpty()){
                 glass(82,205,616,257,30,true);
                 text("Your library",121,279,36,WHITE,regular);
@@ -1425,9 +1508,15 @@ final class Screen extends View {
             images.get(h.catalog.features.get((h.hero+1)%h.catalog.features.size()),Artwork.HERO,4);
         }
     }
+    static String clockText(boolean twelve,Date when){
+        return android.text.format.DateFormat.format(twelve?"h:mm a":"HH:mm",when).toString().toUpperCase(Locale.getDefault());
+    }
+    private boolean format12;
     String clockTime(){
         long bucket=System.currentTimeMillis()/60000;
-        if(bucket!=minute){minute=bucket;time=android.text.format.DateFormat.format(h.clock12?"h:mm a":"HH:mm",new Date()).toString();}
+        if(bucket!=minute||format12!=h.clock12){
+            minute=bucket;format12=h.clock12;time=clockText(format12,new Date());
+        }
         return time;
     }
     void scenery(float x,float y,float w,float ht,float radius){
@@ -1556,24 +1645,25 @@ final class Screen extends View {
         float speed=phase(drawerStart,240);
         box(0,0,1280,720,0,((int)((menu.mode==Panels.ACCOUNT?92:121)*speed))<<24);
         if(menu.mode==Panels.ACCOUNT){quick.draw(menu,speed);return;}
+        if(menu.mode==Panels.QUICK_EDIT){quick.edit(menu,speed);return;}
         if(menu.mode==Panels.PASSWORD){wifiEntry(menu);return;}
         if(menu.mode==Panels.PROMPT){updatePrompt(menu,speed);return;}
         if(DialogView.used(menu.mode)){dialogs.draw(speed);return;}
         float x=782+(1-speed)*115;
         sheet(x,25,472,670,34);
         c.save();clip(x+1,26,470,668,33);
-        boolean headIcon=menu.mode==Panels.APP&&h.all.containsKey(menu.app);
+        boolean headIcon=(menu.mode==Panels.APP||menu.mode==Panels.APP_INFO)&&h.all.containsKey(menu.app);
         boolean hasMedia=h.showBadges&&menu.mode==Panels.TITLE&&menu.media!=null;
         if(hasMedia)serviceBadge(menu.media,x+53,72);
         if(headIcon)miniApp(menu.app,x+33,50,71,40);
         text(fit(menu.heading,headIcon?306:hasMedia?355:407,27,medium),x+(headIcon?118:hasMedia?86:32),82,27,WHITE,medium);
         float y=menu.sub.isEmpty()?115:paragraph(menu.sub,x+32,120,407,18,0xffd2dce8,regular,menu.mode==Panels.ABOUT||menu.mode==Panels.REMOTE?17:menu.mode==Panels.UPDATE?12:5,24)+12;
-        float rowHeight=menu.mode==Panels.VISIBLE||menu.mode==Panels.PINS?62:57;
+        float rowHeight=menu.mode==Panels.PINS||menu.mode==Panels.APP_UPDATES||menu.mode==Panels.MANAGE_APPS||menu.mode==Panels.QUICK_APPS?62:57;
         int count=Math.max(1,(int)((671-y)/rowHeight));
         float shift=Math.max(0,Math.min(menu.index-2,menu.rows.size()-count));
         drawerScroll=ease(drawerScroll,shift*rowHeight,50);
         drawerCursor=ease(drawerCursor,menu.index*rowHeight,45);
-        c.save();c.clipRect(x,y-3,x+472,671);
+        c.save();c.clipRect(x,y-3,x+472,Math.min(671,y+count*rowHeight));
         float at=y-drawerScroll;
         box(x+20,at+drawerCursor,432,rowHeight-4,27,accent);
         for(int i=0;i<menu.rows.size();i++){
@@ -1608,17 +1698,63 @@ final class Screen extends View {
         }
         c.restore();
     }
+    // Keep the quiet zone from ZXing. Whole device pixels per module keep the
+    // edges sharp at both 720p and 1080p, including when the UI is scaled.
+    private void qrPlate(Bitmap bits,float cx,float cy,int width){
+        box(cx-width/2f,cy-width/2f,width,width,23,WHITE);
+        float scale=Math.min(getWidth()/1280f,getHeight()/720f);
+        int side=Math.max(1,(int)((width-14)*scale/bits.getWidth()))*bits.getWidth();
+        c.save();c.scale(1f/scale,1f/scale);
+        int l=Math.round(cx*scale-side/2f),top=Math.round(cy*scale-side/2f);
+        rect.set(l,top,l+side,top+side);paint(WHITE);p.setFilterBitmap(false);
+        c.drawBitmap(bits,null,rect,p);p.setFilterBitmap(true);c.restore();
+    }
+    private void phoneSheet(){
+        PhoneInput form=h.phone;
+        softBackground();modal(164,143,952,434,40);
+        symbols.draw("phone",240,219,31,0xffe1e8f2);
+        text("Phone search",269,227,20,0xffe1e8f2,medium);
+        if(!form.message.isEmpty()){
+            text("Try again",225,316,40,WHITE,medium);
+            paragraph(form.message,227,366,700,22,0xffeeeeee,regular,2,31);
+            box(225,447,181,56,28,WHITE);center("New code",315,482,20,INK,medium);
+            return;
+        }
+        text("Search with your phone",224,303,39,WHITE,medium);
+        text("Scan with a phone on the same Wi-Fi.",226,362,23,0xfff0f0f0,regular);
+        text("Tap your keyboard’s microphone, speak,",226,397,23,0xfff0f0f0,regular);
+        text("then send your search.",226,430,23,0xfff0f0f0,regular);
+        if(form.qr!=null){
+            qrPlate(form.qr,904,360,306);
+            long seconds=Math.max(0,(form.until-SystemClock.elapsedRealtime()+999)/1000);
+            text("One search  ·  "+(seconds/60)+":"+(seconds%60<10?"0":"")+seconds%60+" left",227,503,18,MUTED,medium);
+
+        }else dialogs.waiting(904,360,22);
+    }
+    private void googleCode(){
+        GoogleLogin g=h.google;
+        softBackground();
+        modal(176,163,928,394,40);
+        text("Sign in with Google",239,296,40,WHITE,medium);
+        String link=g.url.startsWith("https://")?g.url.substring(8):g.url;
+        if(link.startsWith("www."))link=link.substring(4);
+        float size=25;while(size>12&&measure(link,size,regular)>490)size--;
+        text(link,241,363,size,0xffdfdfdf,regular);
+        size=66;while(size>22&&measure(g.code,size,medium)>490)size--;
+        text(g.code,237,448,size,WHITE,medium);
+        qrPlate(g.qr,902,360,290);
+    }
     void pairing(){
         boolean gl=h.google.step!=GoogleLogin.Step.OFF;
         GoogleLogin g=h.google;
         box(0,0,1280,720,0,0x96040911);
         glass(125,102,1030,516,40,true);
         boolean yt=gl&&g.withYouTube;
-        String name=gl&&g.combined?"Google + YouTube":yt?"Connect YouTube":gl?"Sign in with Google":"Connect your Plex library";
+        String name=yt?"Connect YouTube":gl?"Sign in with Google":"Connect your Plex library";
         text(name,187,207,43,WHITE,regular);
         boolean failed=gl&&g.step==GoogleLogin.Step.FAILED;
         String phrase=failed?g.why:gl?(g.qr==null?("confirming".equals(g.status)?"Connecting your profile…":"Getting a secure code…"):
-            g.combined?"Scan with your phone. Enter the code and approve the permissions you want.":yt?"Scan and enter this code. Choose the same Google account as your TV profile.":"Scan with your phone, then enter this code at Google."):"Go to plex.tv/link on your phone and enter the code below.";
+            "Scan and enter this code. Choose the same Google account to share your subscriptions."):"Go to plex.tv/link on your phone and enter the code below.";
         paragraph(phrase,189,264,524,23,0xffd8e5f2,regular,3,30);
         String code=gl?g.code:h.pin;
         if(code!=null&&!code.isEmpty()){
@@ -1627,12 +1763,7 @@ final class Screen extends View {
         }
         if(gl){
             if(g.qr!=null){
-                box(771,176,312,312,23,WHITE);
-                float scale=Math.min(getWidth()/1280f,getHeight()/720f);
-                int side=(int)Math.floor(296*scale/g.qr.getWidth())*g.qr.getWidth();
-                c.save();c.scale(1f/scale,1f/scale);
-                int l=Math.round(927*scale-side/2f),top=Math.round(332*scale-side/2f);
-                rect.set(l,top,l+side,top+side);paint(WHITE);p.setFilterBitmap(false);c.drawBitmap(g.qr,null,rect,p);p.setFilterBitmap(true);c.restore();
+                qrPlate(g.qr,927,332,312);
                 int s=(int)Math.max(0,(g.expires-SystemClock.elapsedRealtime())/1000);
                 center("Expires in "+s/60+" min "+s%60+" sec",927,527,17,MUTED,regular);
                 float sz=18;while(sz>11&&measure(g.url,sz,medium)>527)sz-=.5f;
@@ -1646,7 +1777,6 @@ final class Screen extends View {
                 }
             }
             if(yt)paragraph("Read-only access. Your connection is encrypted on this TV. People using this profile can see your subscriptions.",189,462,534,16.5f,MUTED,regular,2,22);
-            else text("Only your name and picture are added to this TV.",189,470,17,MUTED,regular);
         }
         box(187,511,164,54,27,accent);center(failed?"Try again":"Cancel",269,545,19,INK,medium);
     }
@@ -1656,19 +1786,46 @@ final class Screen extends View {
         c=canvas;c.save();
         float fitScale=Math.min(getWidth()/1280f,getHeight()/720f);
         if(getWidth()*9!=getHeight()*16){
-            c.drawColor(0xff000000);
+            if(!h.floating())c.drawColor(0xff000000);
             c.translate((getWidth()-1280*fitScale)/2,(getHeight()-720*fitScale)/2);
         }
         c.scale(fitScale,fitScale);c.clipRect(0,0,1280,720);
-        if(h.guard.entering())h.guard.draw(this);
+        if(opening!=null){
+            if(openingAt==0)openingAt=now;
+            if(h.reduceMotion||now-openingAt>=SimplyIntro.END||h.google.step!=GoogleLogin.Step.OFF)opening=null;
+            else{
+                more=true;
+                if(now-openingAt<SimplyIntro.FADE){
+                    opening.draw(c,now-openingAt,false);
+                    c.restore();h.ready();if(h.active)postInvalidateOnAnimation();return;
+                }
+            }
+        }
+        if(h.floating()){
+            if(h.panels.mode!=0)panel();
+            quick.finish();
+            String msg=h.notice();
+            if(!msg.isEmpty()){
+                float w=Math.min(980,measure(msg,19,medium)+62);
+                glass((1280-w)/2,625,w,56,28,true);center(msg,640,660,19,WHITE,medium);
+            }
+        }
+        else if(h.guard.entering())h.guard.draw(this);
         else if(h.guard.locked&&h.panels.mode!=Panels.AMBIENT){
             // A late settings callback must never expose the underlying page while locked.
             if(h.panels.mode==Panels.PROFILES&&h.panels.rows.size()==h.panels.members.size())settingsView.profiles();
             else c.drawColor(0xff101010);
         }
+        else if(h.google.step==GoogleLogin.Step.SCAN&&!h.google.withYouTube&&h.google.qr!=null)googleCode();
+        else if(h.welcome.visible&&h.panels.mode!=Panels.AMBIENT){
+            h.welcome.draw(this);
+            if(h.google.step!=GoogleLogin.Step.OFF)pairing();
+        }
+        else if(h.panels.mode==Panels.PHONE)phoneSheet();
         else if(h.voice.showing())voiceSheet();
         else if(quick.transition()){ /* Both screens are painted together during the handoff. */ }
         else if(h.panels.mode==Panels.MOVE)h.panels.mover.draw(this);
+        else if(h.panels.mode==Panels.QUICK_EDIT&&h.panels.dashboard.moving)quick.move(h.panels);
         else if(h.panels.mode==Panels.AMBIENT)ambient();
         else if(h.panels.mode==Panels.WALLPAPERS)wallpaperPanel();
         else{
@@ -1691,6 +1848,12 @@ final class Screen extends View {
                 glass((1280-width)/2,625,width,56,28,true);center(msg,640,660,19,WHITE,medium);
             }
         }
+        if(opening!=null){
+            float fading=(now-openingAt-SimplyIntro.FADE)/(float)(SimplyIntro.END-SimplyIntro.FADE);
+            c.saveLayerAlpha(0,0,1280,720,Math.round(255*(1-Navigation.smooth(fading))));
+            opening.draw(c,now-openingAt,false);c.restore();
+        }
+        else settingsView.arrival();
         c.restore();h.ready();
         if(more&&h.active)postInvalidateOnAnimation();
     }

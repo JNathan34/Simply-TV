@@ -19,6 +19,7 @@ final class Updates {
     private volatile boolean closed;
     private volatile OkHttpClient http;
     private volatile Call running;
+    volatile int received;
     private long installed;
     private String message="";
     private static final class ReleaseError extends IOException {
@@ -42,7 +43,7 @@ final class Updates {
     String version(){return release==null?"":release.name;}
     String summary(){
         if("checking".equals(state))return "Checking for updates…";
-        if("downloading".equals(state))return "Verifying update…";
+        if("downloading".equals(state))return release!=null&&received>=release.bytes?"Verifying update…":"Downloading update…";
         if(available())return "Simply TV "+version()+" available";
         if("current".equals(state))return "You’re up to date";
         if("missing".equals(state))return "Update information is missing";
@@ -144,12 +145,13 @@ final class Updates {
             h.panels.push(Panels.INSTALL_ALLOW);return;
         }
         UpdateMeta wanted=release;
+        received=0;
         message="Downloading the signed app from GitHub…";state="downloading";changed();
         worker.execute(()->{
             File temp=new File(h.getCacheDir(),"update-pending.apk"),ready=UpdateFile.file(h);
             try{
                 try(Response res=fetch(wanted.apk());FileOutputStream out=new FileOutputStream(temp)){
-                    wanted.copy(res.body().byteStream(),out);out.getFD().sync();
+                    wanted.copy(res.body().byteStream(),out,n->received=n);out.getFD().sync();
                 }
                 validate(h.getPackageManager(),temp,wanted);
                 if(closed||!temp.renameTo(ready))throw new IOException("Unavailable");

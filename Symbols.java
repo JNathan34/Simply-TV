@@ -82,6 +82,13 @@ final class Symbols {
         }
     }
     boolean draw(String name,float x,float y,float size,int color){
+        if("phone".equals(name)){
+            s.paint(color);s.p.setStyle(Paint.Style.STROKE);s.p.setStrokeWidth(size*.079f);
+            float a=size*.26f,b=size*.413f,r=size*.09f;
+            s.c.drawRoundRect(x-a,y-b,x+a,y+b,r,r,s.p);
+            s.stroke(x-size*.068f,y+size*.277f,x+size*.068f,y+size*.277f,size*.071f,color);
+            return true;
+        }
         String glyph=icon(name);if(glyph.isEmpty())return false;
         mark.setTextSize(size);mark.setColor(s.alpha(color));mark.getFontMetrics(metrics);
         s.c.drawText(glyph,x,y-(metrics.ascent+metrics.descent)*.5f,mark);

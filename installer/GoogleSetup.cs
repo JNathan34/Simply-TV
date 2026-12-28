@@ -88,7 +88,7 @@ internal sealed partial class Bridge
                 using var client=new TcpClient(AddressFamily.InterNetwork);
                 await client.ConnectAsync(IPAddress.Loopback,number,deadline.Token);
                 await Send(client.GetStream(),channel,bytes,deadline.Token);
-                return "Saved on the TV. Select your profile picture twice and choose Add account. Pick Google + YouTube or Google profile only, then scan the QR code.";
+                return "Saved on the TV. Choose Sign in with Google on the welcome screen or open your profile picture twice and select Add account. Scan the QR code with your phone.";
             } finally { await Run(8,true,"-s",serial,"forward","--remove","tcp:"+number); }
         } finally { CryptographicOperations.ZeroMemory(bytes); }
     }

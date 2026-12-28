@@ -27,6 +27,13 @@ final class Finder {
         if(!items.isEmpty())browse.add(new Catalog.Rail(name,items,style));
     }
     void categories(){
+        if(!category.isEmpty()){
+            Catalog.Rail requested=h.catalog.editable.get(category);
+            if(requested!=null&&requested.title()){
+                add(category,requested.list,requested.style);
+                return;
+            }
+        }
         List<Title> all=h.catalog.combine(200,true,h.lib.rated,h.lib.movies,h.lib.shows,h.lib.recent,h.discover.programmesNow());
         grouped.clear();covers.clear();
         for(Title t:all)for(String genre:t.genres()){
@@ -64,6 +71,7 @@ final class Finder {
         if(h.services.shown(BBC))enabled.add(SearchRows.BBC);
         if(!LIVE.equals(h.guideApp("ITV1")))enabled.add(SearchRows.ITV);
         if(!LIVE.equals(h.guideApp("Channel 4")))enabled.add(SearchRows.FOUR);
+        if(!LIVE.equals(h.guideApp("Channel 5")))enabled.add(SearchRows.FIVE);
         if(h.services.shown(LIVE))enabled.add(SearchRows.LIVE);
         if(h.services.shown(SPOTIFY))enabled.add(SearchRows.SPOTIFY);
         ArrayList<Title> local=h.catalog.matches(query,remote);
@@ -157,7 +165,7 @@ final class Finder {
         else if(queued){h.handler.removeCallbacks(submit);h.handler.postDelayed(submit,390);}
         h.refresh();
     }
-    int recentCount(){return category.isEmpty()&&query.isEmpty()?Math.min(5,h.catalog.queries.size()):0;}
+    int recentCount(){return !h.hidePersonal&&category.isEmpty()&&query.isEmpty()?Math.min(5,h.catalog.queries.size()):0;}
     int previewCount(){return Math.min(5,list.size());}
     void rebuild(){
         if(query.isEmpty())list=h.catalog.combine(12,true,h.lib.resume,h.lib.movies,h.lib.shows,h.tube.uploads,h.discover.videos(),h.discover.programmesNow());
@@ -208,9 +216,14 @@ final class Finder {
         if(q.isEmpty()){area=FIELD;h.refresh();return;}
         keys.set(q);syncText();runQuery();
     }
+    void openShelf(String name){
+        clear();category=name;area=RESULTS;rebuild();h.refresh();
+    }
     void runQuery(){
         String q=SearchRows.query(query);
         if(q.isEmpty()){openKeyboard();h.refresh();return;}
+        String command=SearchRows.command(q);
+        if(!command.isEmpty()){clear();h.jump(command);return;}
         if(!query.equals(q)){keys.set(q);syncText();}
         h.catalog.searchHistory(q);
         if(waiting&&queued){h.handler.removeCallbacks(submit);submit.run();}
@@ -238,12 +251,12 @@ final class Finder {
         }
         if(area==FIELD||area==VOICE||area==CLEAR){
             if(key==OK){
-                if(area==VOICE)h.voice.start();
+                if(area==VOICE){if(h.voice.available())h.voice.start();else h.phone.start();}
                 else if(area==CLEAR){keys.reset();area=FIELD;syncText();}
                 else openKeyboard();
                 return;
             }
-            if(key==RIGHT)area=area==FIELD&&!query.isEmpty()?CLEAR:h.voice.available()?VOICE:area;
+            if(key==RIGHT)area=area==FIELD&&!query.isEmpty()?CLEAR:h.voice.available()||h.updates.production()?VOICE:area;
             if(key==LEFT)area=area==VOICE&&!query.isEmpty()?CLEAR:FIELD;
             if(key==UP)area=NAV;
             if(key==DOWN)area=recentCount()>0?RECENT:browse.isEmpty()?FIELD:RESULTS;

@@ -45,6 +45,14 @@ final class ReleaseCheck {
             {"bytes",-1},{"bytes",0},{"bytes",UpdateMeta.MAX+1},{"bytes",3.9},{"sha256","short"},{"sha256",JSONObject.NULL}})
             reject(()->new UpdateMeta(sample().put((String)change[0],change[1]).toString()),(String)change[0]);
         check(Arrays.equals(copy(m,"abc"),new byte[]{97,98,99}),"stream validation");
+        ArrayList<Integer> progress=new ArrayList<>();
+        m.copy(new ByteArrayInputStream(new byte[]{97,98,99}){
+            public synchronized int read(byte[] b,int off,int len){return super.read(b,off,1);}
+        },new ByteArrayOutputStream(),progress::add);
+        check(progress.equals(Arrays.asList(1,2,3)),"report bytes as each chunk finishes");
+        progress.clear();
+        reject(()->m.copy(new ByteArrayInputStream(new byte[4]),new ByteArrayOutputStream(),progress::add),"oversized progress");
+        check(progress.isEmpty(),"invalid chunk does not advance progress");
         reject(()->copy(m,"abd"),"modified body");reject(()->copy(m,"ab"),"short body");
         reject(()->copy(m,"abcd"),"oversized body");
     }
@@ -78,6 +86,40 @@ final class ReleaseCheck {
         video.server="b";
         check(!key.equals(video.imageKey(1,"/art"))&&video.imageKey(1,"/new").equals("1|b|/new"),"isolate artwork");
     }
+    static void picks()throws Exception{
+        JSONArray sources=new JSONArray("[{\"type\":\"movie\",\"title\":\"Short Drama\",\"key\":4},{\"type\":\"movie\",\"title\":\"Movies\",\"key\":1}]");
+        check(HomePicks.movieSection(sources).equals("1"),"prefer main movie library");
+        check(HomePicks.movieSection(new JSONArray()).isEmpty(),"no movie library");
+        JSONObject film=new JSONObject().put("type","movie").put("title","Feature").put("ratingKey","25").put("art","/library/art/10");
+        JSONObject top=new JSONObject(film.toString()).put("ratingKey","42").put("title","Top rated");
+        JSONArray trending=new JSONArray().put(film).put(film)
+            .put(new JSONObject(film.toString()).put("ratingKey","45").put("librarySectionID",4))
+            .put(new JSONObject(film.toString()).put("type","episode").put("ratingKey","9"))
+            .put(new JSONObject(film.toString()).put("art","").put("ratingKey","11"))
+            .put(new JSONObject(film.toString()).put("ratingKey","../remote"));
+        JSONArray hubs=new JSONArray()
+            .put(new JSONObject().put("hubIdentifier","movie.toprated.1").put("Metadata",new JSONArray().put(top)))
+            .put(new JSONObject().put("title","Trending").put("Metadata",trending))
+            .put(new JSONObject().put("title","Continue watching").put("Metadata",new JSONArray()
+                .put(new JSONObject(film.toString()).put("ratingKey","70"))));
+        JSONObject result=new JSONObject().put("MediaContainer",new JSONObject().put("Hub",hubs));
+        List<Title> actual=HomePicks.recommended(result,"movie-server","1");
+        check(actual.size()==2&&actual.get(0).title.equals("Feature")&&actual.get(1).id.equals("42"),"Plex hubs ranked and validated");
+        Title other=Title.plex(film);other.server="another-server";other.section="1";
+        Title clip=new Title(Title.VIDEO,"clip","Clip");clip.art="https://example.org";clip.server="movie-server";clip.kind="movie";
+        Title tv=Title.plex(top);tv.server="movie-server";tv.section="1";tv.kind="show";
+        List<Title> visible=HomePicks.movies("movie-server","1",Collections.singleton(actual.get(0).key()),Arrays.asList(other,clip,tv),actual,actual);
+        check(visible.equals(Collections.singletonList(actual.get(1))),"movie carousel rejects foreign, hidden, duplicate and non-movie titles");
+        check(HomePicks.movies("","1",Collections.emptySet(),actual).isEmpty(),"no carousel when disconnected");
+        List<String> manual=Arrays.asList("music","video","guide","store");
+        String first=Navigation.recentOpen("video,gone,guide",manual,"guide");
+        check(first.equals("guide,video"),"latest first, prune missing apps");
+        check(Navigation.recentOpen(first,manual,"gone").equals(first),"unknown app ignored");
+        check(Navigation.order(Arrays.asList(first.split(",")),manual,Collections.singleton("video")).equals(
+            Arrays.asList("guide","music","store")),"recent order respects Home pins");
+        check(Navigation.order(Arrays.asList(first.split(",")),manual,Collections.emptySet()).equals(
+            Arrays.asList("guide","video","music","store")),"Simple mode uses all installed apps");
+    }
     static void buttons(){
         for(int n=10;n<=15;n++){
             int last=n-1;
@@ -101,8 +143,9 @@ final class ReleaseCheck {
         check(Navigation.order(Arrays.asList("c","a","a","removed"),Arrays.asList("a","b","c","d"),Collections.singleton("d"))
             .equals(Arrays.asList("c","a","b")),"respect hidden and uninstalled apps");
         for(int size=0;size<3;size++){
-            float last=344+Navigation.revealLift(size)+260*.5625f+(size==2?50:60)+20+Navigation.tileWidth(size)*.5625f;
-            check(last<705&&last>675,"app row fully on screen");
+            float first=Navigation.tileWidth(size)*.5625f;
+            float y=Navigation.featuredTop(first);
+            check(y>500&&y+20+first==666&&y+first+60>698,"only first app shelf on screen");
             int cols=Navigation.gridColumns(size);
             for(int n=1;n<=40;n++){
                 boolean valid=true;
@@ -136,7 +179,12 @@ final class ReleaseCheck {
                 check(Math.abs(Navigation.fade(82-dx,width)-Navigation.fade(1198-width+dx,width))<.001f,"equal edge fade");
         }
         check(Navigation.smooth(-.5f)==0&&Navigation.smooth(.5f)==.5f&&Navigation.smooth(2)==1,"motion endpoints");
-        check(ServiceData.CORE.equals(Arrays.asList("Continue watching","Top picks for you","Recently added","Your apps")),"four compact shelves");
+        check(ServiceData.CORE.equals(Arrays.asList("Your apps","Continue watching","Top picks for you","Recently added")),"apps above recommendations");
+        for(String id:new String[]{"79168","79169","10330","10333","59591","95317"}){
+            String pub=ServiceData.programmeImage(id);
+            check(!pub.isEmpty()&&ServiceData.publisherImage(pub)&&!ServiceData.publisherImage(pub+"?other"),"publisher whitelist");
+        }
+        check(ServiceData.programmeImage("7916").isEmpty(),"no fuzzy image reuse");
         check(ServiceData.netflixId("https://www.netflix.com/gb/title/12345678?src=guide").equals("12345678"),"extract just the catalogue id");
         for(String url:new String[]{"http://netflix.com/title/1234567","https://netflix.com.evil/title/1234567","https://netflix.com/title/../photo","javascript:void(0)","https://netflix.com@other.example/title/1234567"})
             check(ServiceData.netflixId(url).isEmpty(),"reject unrelated deep links");
@@ -149,6 +197,17 @@ final class ReleaseCheck {
         check(ServiceData.webService(show).equals("Netflix"),"local listing");
         channel.put("name","Fake Netflix");
         check(ServiceData.webService(show).isEmpty(),"ignore other providers");
+        for(String[] row:new String[][]{{"BBC One","BBC iPlayer"},{"BBC iPlayer","BBC iPlayer"},{"ITV1","ITVX"},
+                {"Channel 5","5"},{"5USA","5"},{"Film4","Channel 4"},{"Funny Channel","Funny Channel"},
+                {"Prime Video","Prime Video"},{"Apple TV+","Apple TV"},{"ITVfake","ITVfake"}})
+            check(row[1].equals(ServiceData.service(row[0])),"station "+row[0]);
+        Title live=new Title(Title.GUIDE,"1","Today"),past=new Title(Title.GUIDE,"2","Yesterday"),
+            duplicate=new Title(Title.GUIDE,"1","Rerun"),wrong=new Title(Title.GUIDE,"3","Another network");
+        live.provider="BBC One";past.provider="BBC Two";duplicate.provider="BBC Four";wrong.provider="ITV1";
+        check(ServiceData.programmes("BBC iPlayer",Arrays.asList(wrong,live),Arrays.asList(duplicate,past),
+            Collections.emptySet()).equals(Arrays.asList(live,past)),"unique current episodes first");
+        check(ServiceData.programmes("BBC iPlayer",Arrays.asList(live),Arrays.asList(duplicate,past),
+            Collections.singleton(live.key())).equals(Collections.singletonList(past)),"respect hidden titles");
         Title a=new Title(Title.VIDEO,"a","Older"),b=new Title(Title.VIDEO,"b","Latest"),c=new Title(Title.VIDEO,"c","Dismissed");
         a.air=66;b.air=115;c.air=205;
         check(ServiceData.newest(Arrays.asList(a,c,b,b),Collections.singleton(c.key())).equals(Arrays.asList(b,a)),"chronological subscriptions without dismissed titles");
@@ -206,11 +265,24 @@ final class ReleaseCheck {
         check(!SessionPolicy.due(0,1,Long.MAX_VALUE),"disabled timer");
         check(!SessionPolicy.due(5,-1,400000),"ignore uninitialised activity");
         check(!SessionPolicy.due(5,90000,10),"clock reset");
-        check(SessionPolicy.needPicker(true,false,true,0,0,50),"PIN on cold start");
-        check(SessionPolicy.needPicker(false,true,false,0,0,50),"require choice on resume");
-        check(!SessionPolicy.needPicker(false,false,true,5,0,299999),"brief return");
-        check(SessionPolicy.needPicker(false,false,false,5,0,300000),"idle expiry");
+        check(SessionPolicy.needPicker(true,true,0,0,50),"PIN on cold start");
+        check(!SessionPolicy.needPicker(false,false,0,0,50),"no prompt on every return");
+        check(!SessionPolicy.needPicker(false,true,5,0,299999),"brief return");
+        check(SessionPolicy.needPicker(false,false,5,0,300000),"idle expiry");
         check(SessionPolicy.next(0,-1)==60&&SessionPolicy.next(60,1)==0,"timer wrap");
+        check(!SessionPolicy.ownsIdle(false,true,5,true,true),"respect phone sleep");
+        check(!SessionPolicy.ownsIdle(true,false,5,true,true),"release idle control on pause");
+        check(!SessionPolicy.ownsIdle(true,true,0,false,false),"off returns to device timeout");
+        check(SessionPolicy.ownsIdle(true,true,30,false,false),"long custom timers take precedence");
+        check(SessionPolicy.ownsIdle(true,true,0,true,false),"manual screensaver stays visible");
+        check(SessionPolicy.ownsIdle(true,true,0,false,true),"codes stay visible while waiting");
+        SessionPolicy.Battery battery=new SessionPolicy.Battery();
+        check(battery.accept(84,0)==84,"first remote reading");
+        for(int i=1;i<=40;i++)check(battery.accept(i%2==1?85:84,i*2000L)==84,"ignore one-point bounce");
+        check(battery.accept(83,81000)==84&&battery.accept(83,171000)==83,"persistent one-point drop");
+        check(battery.accept(80,172000)==80&&battery.accept(128,173000)==80,"larger drop and invalid frame");
+        check(battery.accept(100,176000)==100,"new cells");
+        battery.reset();check(battery.accept(99,177000)==99,"different remote");
         for(int delay:SessionPolicy.MINUTES){
             check(SessionPolicy.next(SessionPolicy.next(delay,1),-1)==delay,"timer reversible");
             if(delay==0)continue;
@@ -245,11 +317,12 @@ final class ReleaseCheck {
     }
     static void searchAndHome(){
         Navigation tabs=new Navigation();
-        for(int flag=0;flag<8;flag++){
-            tabs.flags=0;
-            for(int b=0;b<3;b++)tabs.set(Navigation.OPTIONAL[b],(flag&(1<<b))!=0);
+        for(int flag=0;flag<=Navigation.MASK;flag++){
+            if(!Navigation.valid(flag))continue;
+            tabs.restore(flag);
             for(int page=-1;page<=8;page++)
-                check(tabs.landing(page)==(page>0&&page<Navigation.PROFILE&&tabs.visible(page)?page:Navigation.FOR_YOU),
+                check(tabs.landing(page)==(page>0&&page<Navigation.PROFILE&&tabs.visible(page)?page:
+                    tabs.visible(Navigation.FOR_YOU)?Navigation.FOR_YOU:Navigation.APPS),
                     "Home targets a visible tab and falls back safely");
         }
         check("BBC iPlayer".equals(ServiceData.rowName("BBC iPlayer  ·  Today on the BBC")),"keep previous BBC row preference");
@@ -270,6 +343,11 @@ final class ReleaseCheck {
         check(rows.get("YouTube").equals(Collections.singletonList(clip)),"same title remains on another service");
         check(rows.get("BBC iPlayer").get(0)==bbc&&rows.get("Prime Video").get(0)==prime,"each listing keeps its provider");
         check(SearchRows.group("  ",enabled,titles).isEmpty(),"no empty submitted query");
+        check(SearchRows.command("What’s new on Plex?").equals("Recently added"),"new Plex shortcut");
+        check(SearchRows.command("What is new on YouTube").equals("YouTube"),"YouTube shortcut");
+        check(SearchRows.command("New on Plex the film").isEmpty(),"ordinary titles stay searches");
+        Title fiveListing=new Title(Title.GUIDE,"453","Example");fiveListing.provider="5";
+        check(SearchRows.group(fiveListing).equals(SearchRows.FIVE),"5 guide");
         check(SearchRows.group("Superman",Collections.singleton("Plex"),titles).size()==1,"respect hidden services");
         check(SearchRows.query(null).isEmpty()&&"red panda".equals(SearchRows.query("\t red   \npanda ")),"clean speech and keyboard input");
         String almost=String.join("",Collections.nCopies(95,"a"));
@@ -281,7 +359,7 @@ final class ReleaseCheck {
             check(!SearchRows.spotifyLink(link),"ignore unsupported music result");
     }
     public static void main(String[] args)throws Exception{
-        updates();sources();buttons();services();sessions();store();searchAndHome();wideListings();
+        updates();sources();picks();buttons();services();sessions();store();searchAndHome();wideListings();
         System.out.println("Release, library and TV controls: "+passed+" checks passed");
     }
 }

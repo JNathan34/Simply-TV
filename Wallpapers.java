@@ -30,6 +30,9 @@ final class Wallpapers {
     private AmbientSurface surface;
     Wallpapers(Home home){
         h=home;
+        reload();
+    }
+    void reload(){
         index=clamp(h.pref.getInt("paper",0),FILES.length);
         interval=clamp(h.pref.getInt("paperTime",2),INTERVALS.length);
         onHome=h.pref.getBoolean("paperHome",false);

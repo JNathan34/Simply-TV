@@ -33,6 +33,11 @@ final class DevicePanels {
     }
     void toggle(String icon,String name,boolean checked,Runnable action){p.toggle(name,checked,action);p.icon(icon);}
     void back(){row("undo","Back",p::previous);}
+    private void clock(boolean twelve){
+        h.clock12=twelve;
+        h.pref.edit().putBoolean("clock12",twelve).apply();
+        p.previous();
+    }
     boolean granted(String key){return h.checkSelfPermission(key)==PackageManager.PERMISSION_GRANTED;}
     void build(){
         try{
@@ -48,14 +53,18 @@ final class DevicePanels {
                 case SOUND:sound();break;
                 case ACCESS:access();break;
                 case TIME:
-                    p.heading="Date & time";
-                    p.sub=android.text.format.DateFormat.format("EEEE, d MMMM yyyy",new Date()).toString()+"\n"+TimeZone.getDefault().getDisplayName();
-                    toggle("clock","24-hour clock",!h.clock12,()->{h.clock12=!h.clock12;h.screen.minute=-1;h.save();});
-                    toggle("clock","Show clock on home",h.showClock,()->{h.showClock=!h.showClock;h.save();});break;
+                    Date now=new Date();
+                    p.heading=h.simple?"Clock format":"Date & time";
+                    p.sub=android.text.format.DateFormat.format("EEEE, d MMMM yyyy",now).toString()+"  ·  "+TimeZone.getDefault().getID().replace('_',' ');
+                    value(h.clock12?"check":"clock","12-hour",Screen.clockText(true,now),()->clock(true));
+                    value(h.clock12?"clock":"check","24-hour",Screen.clockText(false,now),()->clock(false));
+                    if(!h.simple)toggle("clock","Show clock on Home",h.showClock,()->{
+                        h.showClock=!h.showClock;h.pref.edit().putBoolean("clock",h.showClock).apply();
+                    });
+                    break;
                 case STORAGE:
                     p.heading="App storage";p.sub=p.tv.space()+" on this device";
                     row("dots","Your apps",()->{p.close();h.selectPage(APPS);h.row=h.catalog.rails.isEmpty()?0:1;h.screen.reconcile();});
-                    row("visible","Show or hide apps",()->p.push(VISIBLE));
                     row("edit","Edit favourites",()->p.push(PINS));break;
                 case DEVICE:
                     p.heading="About this device";p.sub=Build.MANUFACTURER+"   ·   "+Build.MODEL;

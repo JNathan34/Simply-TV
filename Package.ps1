@@ -7,6 +7,7 @@ Set-Location -LiteralPath $PSScriptRoot
 if (-not $UseBuild) {
     ./checks/TestHome.ps1
     ./checks/TestSearch.ps1
+    ./checks/TestDrive.ps1
     ./Build.ps1
     ./BuildHelper.ps1
     dotnet publish installer/Simply-TV-Setup.csproj -c Release -r win-x64 -o build/installer --verbosity quiet
@@ -20,7 +21,7 @@ $helper = Join-Path $PSScriptRoot 'build/key/Simply-TV-Home-Button.apk'
 $expected = @('Simply-TV.apk','Simply-TV-Home-Button.apk','Simply-TV-Setup.exe','Simply-TV-Portable.zip','Simply-TV-update.json')
 if ($Tour) {
     $video = Get-Item -LiteralPath $Tour
-    if ($video.Extension -ne '.mp4' -or !$video.Length) {throw 'Specify a reviewed MP4 of the offline preview.'}
+    if ($video.Extension -ne '.mp4' -or !$video.Length) {throw 'Specify a reviewed MP4 of the TV interface.'}
     $expected += 'Simply-TV-tour.mp4'
 }
 $stage = New-Item -ItemType Directory -Path (Join-Path $PSScriptRoot ('build/portable-'+[guid]::NewGuid().ToString('N')))
@@ -91,7 +92,9 @@ Windows
 Get Simply-TV-Setup.exe from https://github.com/JNathan34/Simply-TV/releases/latest
 On your TV, switch on ADB Debugging in My Fire TV > Developer Options.
 Enter the TV IP address from My Fire TV > About > Network and click Install.
-Keep the Home option checked to enable and test the Home button shortcut.
+For Home and hold-Menu, tick "Use Home and hold-Menu shortcuts" first.
+The optional helper receives keys across apps, checks only Menu and stores none.
+Select Restore Home to disable both shortcuts.
 
 Mac and Linux
 Install Android Platform Tools and check that adb is on your PATH.
@@ -105,7 +108,7 @@ After setup
 Turn ADB Debugging off. Tap Menu on the top bar, select the gear and open Home screen.
 To check for updates, select Simply TV at the bottom of the quick panel.
 See INSTALL.md for help, manual steps and how the accessibility helper works.
-Google profile setup is optional and currently uses the Windows installer.
+Sign in on the TV by scanning the Google QR code with your phone, or continue as a guest.
 '@
 foreach ($file in @('NOTICE.md','PRIVACY.md')) {
     $document=Get-Content -LiteralPath $file -Raw

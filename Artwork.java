@@ -134,7 +134,7 @@ final class Artwork {
     private byte[] fromWeb(String raw)throws Exception{
         URL url=new URL(raw);
         if(!url.getProtocol().equals("https")||url.getPort()!=-1||url.getUserInfo()!=null||
-            !(url.getHost().equals("static.tvmaze.com")||url.getHost().equals("i.ytimg.com")||url.getHost().equals("yt3.ggpht.com")||url.getHost().equals("yt3.googleusercontent.com")))return null;
+            !(ServiceData.publisherImage(raw)||url.getHost().equals("static.tvmaze.com")||url.getHost().equals("i.ytimg.com")||url.getHost().equals("yt3.ggpht.com")||url.getHost().equals("yt3.googleusercontent.com")))return null;
         try(Response response=web.newCall(new Request.Builder().url(url).build()).execute()){
             return read(response,4500000);
         }

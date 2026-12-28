@@ -89,15 +89,33 @@ final class TvSettings {
                 break;
             case 2:
                 link("person",home.accounts.name,"Switch profile",Panels.PROFILES);
-                link("add","Manage accounts","Add or remove a profile",Panels.MANAGE_ACCOUNTS);
+                link("person","Manage accounts","Add, protect or remove a profile",Panels.MANAGE_ACCOUNTS);
+                link("history","Layout backup",home.layouts.summary(),Panels.DRIVE);
                 link("play","YouTube",home.tube.relink()?"Reconnect":home.tube.hasSetup()?"Connected":"Connect",Panels.YOUTUBE);
                 link("services","Your services","Channels and TV guide",Panels.SOURCES);
-                link("privacy","Profiles & PIN","Start-up, idle time and Guest",Panels.ACCOUNT_LOCK);break;
+                link("privacy","Profiles & PIN","PIN, idle time and Guest",Panels.ACCOUNT_LOCK);break;
             case 3:
-                link("appearance","Customise home","Rows, tabs and appearance",Panels.LAYOUT);
+                toggle("dots","Simple mode",home.simple?"Apps only":"Show only your apps",home.simple,()->home.simpleMode(!home.simple));
+                if(home.simple){
+                    link("clock","Clock format",home.clock12?"12-hour":"24-hour",Panels.TIME);
+                    toggle("history","Recently used apps first","Simple mode and Your apps",home.recentApps(),()->home.sortHomeApps(!home.recentApps()));
+                    link("ambient","Wallpapers",Wallpapers.TITLES[home.wallpapers.index],Panels.WALLPAPERS);
+                    link("sliders","Quick settings","Arrange controls and pin apps",Panels.QUICK_EDIT);
+                    for(int i=0;i<HomeEditor.SIZES.length;i++){
+                        final int n=i;
+                        row("dots",HomeEditor.SIZES[i]+" tiles",home.size==i?"Selected":"",()->{home.size=n;home.save();home.resetHome();});
+                    }
+                    break;
+                }
+                if(home.tabs.visible(FOR_YOU))link("appearance","Customise home","Choose and arrange rows",Panels.LAYOUT);
+                toggle("history","Recently used apps first","Your apps · Opened from Simply TV",home.recentApps(),()->home.sortHomeApps(!home.recentApps()));
+                if(home.tabs.visible(LIBRARY))link("edit","Customise Library","Choose and arrange rows",Panels.LIBRARY_LAYOUT);
+                link("home","Top tabs","Choose which tabs appear",Panels.TOP_TABS);
+                link("appearance","Appearance","Colour, app size and motion",Panels.APPEARANCE);
+                link("sliders","Quick settings","Arrange controls and pin apps",Panels.QUICK_EDIT);
                 link("home","Home button",Navigation.NAMES[home.landing],Panels.HOME_BUTTON);
-                link("library","Continue watching",home.lib.libraryCount(),Panels.WATCH);
-                toggle("image","Show spotlight","Featured artwork above your rows",home.showSpotlight,()->{
+                if(home.lib.linked())link("library","Continue watching",home.lib.libraryCount(),Panels.WATCH);
+                toggle("image","Show spotlight","Movies from your Plex library",home.showSpotlight,()->{
                     home.showSpotlight=!home.showSpotlight;home.hero=0;home.save();
                 });
                 if(home.showSpotlight)toggle("motion","Slideshow","Change the spotlight every 12 seconds",home.rotate,()->{
@@ -107,15 +125,13 @@ final class TvSettings {
                     home.showBadges=!home.showBadges;home.save();
                 });
                 link("ambient","Wallpapers",Wallpapers.TITLES[home.wallpapers.index],Panels.WALLPAPERS);
-                if(home.tabs.visible(LIBRARY))link("edit","Customise Library","Reorder or hide rows",Panels.LIBRARY_LAYOUT);
+                row("remote","Run setup again","Sign in or choose your apps",()->home.welcome.open(false));
                 break;
             case 4:
-                row("dots","Your apps","Browse installed apps",()->{
-                    panels.close();home.selectPage(APPS);home.row=home.catalog.rails.isEmpty()?0:1;
-                    home.screen.reconcile();home.refresh();
-                });
+                link("dots","Your apps","Open, update or uninstall",Panels.MANAGE_APPS);
+                row("download","Popular apps","Install apps and pin favourites",home.welcome::catalogue);
+                link("download","App updates","Check for updates in each store",Panels.APP_UPDATES);
                 link("edit","Favourites","Visible on For you",Panels.PINS);
-                link("visible","Show or hide apps","Apps and search",Panels.VISIBLE);
                 link("storage","App storage",space(),Panels.STORAGE);break;
             case 5:
                 link("shield","Preferences","Search and recommendations",Panels.PRIVACY);

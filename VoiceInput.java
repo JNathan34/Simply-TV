@@ -3,6 +3,10 @@ package uk.plexpoint.tvhome;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.ComponentName;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ServiceInfo;
 import android.content.pm.PackageManager;
 import android.os.*;
 import android.speech.*;
@@ -18,6 +22,25 @@ final class VoiceInput {
     private String profile="";
     private int attempt;
     private boolean inline,external;
+    boolean tryPhone;
+    private ComponentName google;
+    // Honour a selected OS provider. Some TV ROMs ship a Google recognizer
+    // but don't set a default until the system search app has been opened.
+    private ComponentName googleOnTv(PackageManager pm){
+        try{
+            String current=android.provider.Settings.Secure.getString(h.getContentResolver(),"voice_recognition_service");
+            if(current!=null&&!current.isEmpty())return null;
+            for(ResolveInfo found:pm.queryIntentServices(new Intent(RecognitionService.SERVICE_INTERFACE),0)){
+                ServiceInfo info=found.serviceInfo;
+                if(info==null||!info.exported||!info.enabled||info.applicationInfo==null||
+                   (info.applicationInfo.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0)continue;
+                if(info.packageName.equals("com.google.android.googlequicksearchbox")||
+                   info.packageName.equals("com.google.android.katniss")||info.packageName.equals("com.google.android.tts"))
+                    return new ComponentName(info.packageName,info.name);
+            }
+        }catch(RuntimeException restricted){/* Use the regular Android service. */}
+        return null;
+    }
     int phase;
     long entered;
     float level;
@@ -25,13 +48,14 @@ final class VoiceInput {
     VoiceInput(Home home){h=home;}
     boolean available(){return inline||external;}
     private void detect(){
-        inline=external=false;
+        inline=external=false;google=null;
         if(h.updates.production())try{
             PackageManager pm=h.getPackageManager();
-            inline=pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)&&SpeechRecognizer.isRecognitionAvailable(h);
+            inline=SpeechRecognizer.isRecognitionAvailable(h);
+            if(inline)google=googleOnTv(pm);
             external=!inline&&request().resolveActivity(pm)!=null;
         }catch(RuntimeException ignored){}
-        if(!available()&&h.finder.area==Finder.VOICE)h.finder.area=Finder.FIELD;
+        if(!available()&&!h.updates.production()&&h.finder.area==Finder.VOICE)h.finder.area=Finder.FIELD;
     }
     boolean showing(){return phase!=OFF;}
     private boolean interactive(){return phase==STARTING||phase==READY||phase==PROCESSING;}
@@ -112,7 +136,7 @@ final class VoiceInput {
         final int ticket=++attempt;
         phase=STARTING;entered=SystemClock.uptimeMillis();h.refresh();watch(8000);
         try{
-            recognizer=SpeechRecognizer.createSpeechRecognizer(h);
+            recognizer=google==null?SpeechRecognizer.createSpeechRecognizer(h):SpeechRecognizer.createSpeechRecognizer(h,google);
             recognizer.setRecognitionListener(new RecognitionListener(){
                 private boolean current(){return ticket==attempt&&interactive()&&h.active&&valid();}
                 public void onReadyForSpeech(Bundle b){
@@ -166,12 +190,29 @@ final class VoiceInput {
     private void finish(String term){
         if(!valid()){stop();return;}
         if(term.isEmpty()){failed("I didn’t catch that");return;}
-        stop();h.interacted();h.guard.touch();h.finder.accept(term);
+        stop();submit(term);
+    }
+    void submit(String term){
+        if(!h.active||h.guard.handles()||h.page!=Home.SEARCH||h.panels.mode!=0)return;
+        h.interacted();h.guard.touch();
+        String command=SearchRows.command(term);
+        if(!command.isEmpty()){h.jump(command);return;}
+        if(term.toLowerCase(java.util.Locale.UK).matches(".*\\blights?\\b.*\\b(on|off)\\b.*|.*\\b(on|off)\\b.*\\blights?\\b.*")){
+            h.toast("Light controls aren’t connected");return;
+        }
+        h.finder.accept(term);
+    }
+    void released(boolean cancelled){
+        if(cancelled){stop();return;}
+        if(phase==READY&&recognizer!=null){
+            try{recognizer.stopListening();phase=PROCESSING;watch(7000);h.refresh();}
+            catch(RuntimeException noInput){failed("I didn’t catch that");}
+        }
     }
     private void failed(String why){
         release();
         if(!valid()){stop();return;}
-        problem=why;phase=FAILED;h.refresh();
+        tryPhone=false;problem=why;phase=FAILED;h.refresh();
     }
     private void typeInstead(){
         boolean ready=valid();
@@ -181,14 +222,15 @@ final class VoiceInput {
         if(!showing())return false;
         if(down&&repeat==0){
             if(key==Home.BACK||key==Home.MENU){stop();return true;}
+            if(phase==FAILED&&(key==Home.LEFT||key==Home.RIGHT)){
+                tryPhone=key==Home.RIGHT;h.refresh();return true;
+            }
             boolean select=key==Home.OK||key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER||
                 key==KeyEvent.KEYCODE_MEDIA_PLAY||key==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
             if(select){
-                if(phase==FAILED)typeInstead();
-                else if(phase==READY&&recognizer!=null){
-                    try{recognizer.stopListening();phase=PROCESSING;watch(7000);h.refresh();}
-                    catch(RuntimeException noInput){failed("I didn’t catch that");}
-                }
+                if(phase==FAILED&&tryPhone){stop();h.phone.start();}
+                else if(phase==FAILED)typeInstead();
+                else released(false);
                 return true;
             }
             if(key==KeyEvent.KEYCODE_SEARCH&&phase==FAILED){stop();start();return true;}

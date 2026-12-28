@@ -17,7 +17,7 @@ final class DialogView {
     DialogView(Screen stage){s=stage;p=s.h.panels;}
     static boolean used(int m){
         return m>=DISPLAY&&m<=DEVICE_INFO&&m!=PASSWORD||m>=WIFI_ALLOW&&m<=SEARCH_SERVICES||
-            m==ABOUT||m==RESET||m==RESET_LIBRARY||m==MANAGE_ACCOUNTS||m==REMOVE||m==UPDATE||m==WATCH;
+            m==ABOUT||m==RESET||m==RESET_LIBRARY||m==MANAGE_ACCOUNTS||m==PROFILE_DETAILS||m==REMOVE||m==UPDATE||m==WATCH;
     }
     private void wrap(){
         if(copy.equals(p.sub))return;
@@ -42,6 +42,22 @@ final class DialogView {
         s.p.setStrokeCap(Paint.Cap.BUTT);s.p.setStyle(Paint.Style.FILL);
         if(!s.h.reduceMotion)s.more=true;
     }
+    private void downloading(Updates update){
+        int bytes=update.release.bytes,done=Math.min(bytes,update.received);
+        boolean checking=done==bytes;
+        float share=(float)done/bytes;
+        s.disc(640,268,29,0x27ffffff);
+        if(checking)waiting(640,268,15);
+        else s.symbols.draw("download",640,268,31,WHITE);
+        s.center(checking?"Verifying update…":"Downloading update",640,345,30,WHITE,s.medium);
+        s.text("Simply TV "+update.version(),390,391,18,0xffececef,s.medium);
+        s.right((int)(100L*done/bytes)+"%",890,391,18,WHITE,s.medium);
+        s.box(390,410,500,8,4,0x37ffffff);
+        if(done>0)s.box(390,410,Math.max(8,500*share),8,4,WHITE);
+        s.center("Back to return",640,467,17,0xffceced1,s.regular);
+        // Sample the worker byte counter without sending a UI callback for every block.
+        if(!checking&&s.h.active)s.postInvalidateDelayed(s.h.reduceMotion?200:66);
+    }
     void draw(float progress){
         String busy=p.devices.nearby.busyText();
         if(p.mode==UPDATE&&s.h.updates.busy())busy=s.h.updates.summary();
@@ -52,7 +68,8 @@ final class DialogView {
         for(String line:lines)textHeight+=line.isEmpty()?12:25;
         float before=Math.min(408,textHeight)+93;
         int count=Math.min(p.rows.size(),Math.max(1,(int)((594-before)/61)));
-        float height=loading?264:before+count*61+22;
+        boolean transfer=p.mode==UPDATE&&"downloading".equals(s.h.updates.state)&&s.h.updates.release!=null;
+        float height=transfer?308:loading?264:before+count*61+22;
         float top=(720-height)*.5f;
         if(last!=p.mode||entered!=s.drawerStart){
             cursor=p.index*61;scroll=Math.max(0,Math.min(p.index-2,p.rows.size()-count))*61;
@@ -63,13 +80,19 @@ final class DialogView {
         s.c.scale(scale,scale,640,360);s.c.translate(0,12*(1-progress));
         if(progress<1)s.c.saveLayerAlpha(288,top-12,992,top+height+12,(int)(255*progress));
         s.modal(308,top,664,height,34);
-        if(loading){
+        if(transfer)downloading(s.h.updates);
+        else if(loading){
             waiting(640,307,24);
             s.center(busy,640,388,26,WHITE,s.medium);
             s.center("Back to return",640,439,18,0xffd6d6d6,s.regular);
         }else{
             s.c.save();s.clip(309,top+1,662,height-2,33);
-            s.text(s.fit(p.heading,580,30,s.medium),350,top+56,30,WHITE,s.medium);
+            int inset=p.mode==PROFILE_DETAILS?56:0;
+            if(inset>0){
+                s.disc(370,top+46,22,0xff363636);
+                s.settingsView.avatar(s.h.accounts.photo,s.h.accounts.name,false,370,top+46,22);
+            }
+            s.text(s.fit(p.heading,580-inset,30,s.medium),350+inset,top+56,30,WHITE,s.medium);
             float base=top+90;
             for(String line:lines){
                 if(base>top+before-10)break;
@@ -89,6 +112,12 @@ final class DialogView {
                 boolean focused=Math.abs(cursor-i*61)<30.5f;
                 int fg=focused?INK:WHITE;
                 float x=352;
+                if(!o.account.isEmpty()){
+                    s.disc(x+12,cy,20,0xff363636);
+                    s.settingsView.avatar(p.picture(o.account),o.name,false,x+12,cy,20);
+                    x+=49;
+                    if(s.h.guard.pinned(o.account)){s.symbols.draw("privacy",x+8,cy,19,fg);x+=26;}
+                }
                 if(!o.icon.isEmpty()){s.symbols.draw(o.icon,x+12,cy,25,fg);x+=42;}
                 String v=s.fit(o.value,225,17,s.medium);
                 float right=926-(o.toggle?64:v.isEmpty()?0:20+s.measure(v,17,s.medium));

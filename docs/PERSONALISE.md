@@ -1,58 +1,117 @@
 # Make Simply TV yours
 
-Select the profile circle in the top right, or tap **Menu** with **For you** highlighted. This opens quick settings. Down on the picture moves into the page underneath. The cog beside the avatar opens **Settings**. **Screensaver** starts the gallery. The other tiles offer network, Bluetooth, audio, accessibility and the TV’s live guide where supported. Notifications here belong to Simply TV. Clear all dismisses these cards without changing your device settings. Use Left and Right on the last line to choose **Simply TV** for a manual update check or **?** for remote shortcuts. Back slides the panel away. **Reduce motion** skips the animation.
+[Quick settings](#quick-settings) · [Home](#change-what-appears-on-home) · [Apps](#choose-your-apps) · [Plex](#watch-films-and-series) · [Search](#search) · [Library](#browse-by-service) · [Google](#google-and-youtube) · [Profiles](#profiles-and-pin) · [Device settings](#device-settings)
 
-A lit network tile shows the connection state. The Wi-Fi name appears only when Android makes it available with existing permission. A Bluetooth accessory stays paired even when it is switched off. The tile and the paired list share the same connection checks. Some Fire TV remotes don’t expose a live connection to apps. No scan runs just because you opened this panel.
+## Quick settings
 
-[![Quick settings with a sample profile](images/quick-settings.png)](images/quick-settings.png)
+**Hold Menu (☰) for half a second.** With the [optional Home helper](INSTALL.md#home-button-help), this works over other apps on supported Fire TVs. Some apps respond to a held key too. Back closes the panel. Opening the full Settings screen, changing accounts or starting a screensaver can bring Simply TV to the front.
+
+In Simply TV, you can also select the profile picture in the top right. Press **Down** on the picture to stay on the current page. Select the **cog** for Settings or the picture inside the panel for the profile picker.
+
+| Quick settings | Notifications first |
+|---|---|
+| [![The current time, six controls and a Notifications block](images/quick-settings.webp)](images/quick-settings.webp) | [![A pinned Plex app with notifications above the controls](images/quick-app.webp)](images/quick-app.webp) |
+
+### Arrange the buttons
+
+1. Open **Settings → Home screen → Quick settings**. The editor is available in full and Simple mode.
+2. Select the button you want to change. Choose **Move**, then use any of the four arrows. The other buttons move around it. Press **Select** to save or **Back** to undo the move.
+3. Choose **Pin an app** to replace a button with a shortcut to an installed app. **Choose a control** restores a settings button. Selecting a shortcut already on the panel swaps its position with the current one.
+4. Switch on **Square tile** for a compact button. **Notifications first** puts notices above the six buttons. Choose **Done** when you finish. **Reset** restores the original six buttons and puts alerts below them.
+
+| Open the editor | Choose an action |
+|---|---|
+| [![Select a shortcut in Settings](images/quick-editor.webp)](images/quick-editor.webp) | [![Move, pin an app, replace a control or switch shape](images/quick-action.webp)](images/quick-action.webp) |
+
+| Move a shortcut | Move an app |
+|---|---|
+| [![Four-way move mode with Save and Cancel](images/move-shortcut.webp)](images/move-shortcut.webp) | [![The same controls on the Apps page](images/app-move.webp)](images/app-move.webp) |
+
+### Notifications and status
+
+A first scan records which launchable apps are already installed. Simply TV then compares the installed apps when it opens or Android reports a change. It keeps the latest install or update per app, up to 12. Pick a notice to inspect that app. The panel also shows Simply TV alerts such as a software update or lost network connection. It does not read private notifications from other apps.
+
+**Notifications** and **Clear all** stay in the header while you scroll. Clearing dismisses the cards without changing your device settings or uninstalling anything. With nothing to clear, the button stays visible in grey and the remote skips it.
+
+| Example install and update | All clear |
+|---|---|
+| [![Netflix installed and YouTube updated with app icons](images/notifications.webp)](images/notifications.webp) | [![Empty notifications with Clear all disabled](images/quick-empty.webp)](images/quick-empty.webp) |
+
+- **Wi-Fi** shows a network name when Android permits it. Otherwise it shows the connection state. Bluetooth distinguishes paired accessories from active connections when the device supplies that information.
+- **Bottom left** selects Simply TV for a [manual update check](INSTALL.md#updates-and-removal).
+- **Bottom right** opens Remote shortcuts. The remote battery percentage appears here if the device reports it.
 
 ## Change what appears on Home
 
-Choose **Settings → Home screen → Home button**. Select **For you**, **Apps**, **Library**, **Search** or either of the optional **Movies** and **Shows** tabs. Only visible tabs are offered. Hiding the selected tab restores **For you**. The choice is saved on the device and also applies at startup. The profile picker still comes first when enabled.
+Start in **Settings → Home screen**.
 
-[![Home button destinations](images/home-button.png)](images/home-button.png)
-
-Open **Settings → Home screen**. Turn **Show spotlight** off to bring the rows up, or leave it on and switch **Slideshow** off to keep the header still. Highlighting a title still shows its artwork. The spotlight has no separate button. **Service badges** hides or shows the small marks at the bottom right of programme tiles. A marker on the left tracks your row as you scroll. Leave a row with Up or Down and it starts at the first item on your return. Back from a film keeps the title you just visited in focus.
-
-For you starts with four rows when there's content for them. Continue watching comes first, followed by Top picks for you, Recently added and Your apps. This compact layout starts once per profile when upgrading from 1.0. You can move rows or add any of the optional ones.
-
-| Spotlight on | Spotlight off |
+| Control | What changes |
 |---|---|
-| [![Spotlight settings](images/homesettings.png)](images/homesettings.png) | [![Compact home with the spotlight hidden](images/compact-home.png)](images/compact-home.png) |
+| **Home button** | Pick the visible tab to open at launch and on Home. On Fire TV, the optional helper handles the Home button. |
+| **Top tabs** | Show or hide Search, For you, Movies, Shows, Apps and Library. Keep at least For you or Apps. The preview follows your choices. |
+| **Customise home** | Choose a row, then **Move** or **Hide row**. Use Up and Down, Select to save or Back to cancel. **Your apps** offers **Choose apps** instead of Hide. |
+| **Add a row** | At the top of Customise home, bring back a hidden row or choose **More services**. Rows appear once they have content. |
+| **Recently used apps first** | Prioritise apps opened through Simply TV on this profile. Works in Your apps and Simple mode. Saving a manual move in either view returns to manual sorting. |
+| **Service badges** | Show or hide the small provider marks at the bottom right of title cards. |
 
-Choose **Customise home**. Use Left and Right across its four sections. Press Down to edit, then Back to return to the section names.
-
-| Section | What to do |
+| Home screen settings | Where Home opens |
 |---|---|
-| **Home rows** | Highlight a row, press Select, move it with Up or Down and press Select to save. Back cancels an unfinished move. To hide a row such as **On TV today**, press Right or Menu before picking it up. Right on **Your apps** edits favourites instead. |
-| **Add rows** | Choose a row to bring it back. **More services** lets you choose sources. Rows need content before they can appear. |
-| **Top tabs** | Toggle **Movies**, **Shows** or **Library**. The preview shows your new top bar. **Search**, **For you** and **Apps** stay available. |
-| **Appearance** | Choose [wallpapers](WALLPAPERS.md), accent colour, app size, spotlight source, rotation, clock and motion. **Reset layout** asks before restoring defaults. |
+| [![Home screen choices](images/homesettings.webp)](images/homesettings.webp) | [![Choose a starting tab](images/home-button.webp)](images/home-button.webp) |
 
-| Home rows | Add rows |
+| Choose a row | Move a row |
 |---|---|
-| [![Previewing Continue watching](images/customise.png)](images/customise.png) | [![Restoring a hidden row](images/add-rows.png)](images/add-rows.png) |
-| **Top tabs** | **Home with Movies and Shows visible** |
-| [![Choosing optional tabs](images/top-tabs.png)](images/top-tabs.png) | [![Optional movies and shows tabs enabled](images/optional-tabs.png)](images/optional-tabs.png) |
+| [![Your apps in the Home editor](images/customise.webp)](images/customise.webp) | [![Moving the Plex row up or down](images/moving.webp)](images/moving.webp) |
 
-Each profile keeps its own home rows. The appearance, top tabs and app choices apply to the whole TV.
+| Add a row | Top tabs |
+|---|---|
+| [![Bringing back the UK guide](images/add-rows.webp)](images/add-rows.webp) | [![Live tab preview with Search highlighted](images/top-tabs.webp)](images/top-tabs.webp) |
+
+**For you** opens with a movie spotlight and Your apps. The Plex row comes first among the service rows in a fresh layout. Move down for Continue watching, Top picks for you, Recently added, YouTube and supported services. Returning to a row from a different row starts at the first item. Coming back from title details keeps that title selected.
+
+The rotating spotlight uses movies from the linked Plex library. Leave it still by switching off **Slideshow**, or turn off **Show spotlight** to bring the rows up. Highlighting a title still shows its artwork. **Appearance** controls the wallpaper, accent colour, tile size, spotlight source, clock, weather and motion. **Show weather** is off until you enable it. It uses an approximate network location and [Open-Meteo](https://open-meteo.com/). A VPN can put the forecast in the wrong area.
+
+| Service rows | Optional weather |
+|---|---|
+| [![Prime Video and BBC iPlayer titles](images/service-rows.webp)](images/service-rows.webp) | [![Temperature preview in Appearance](images/weather.webp)](images/weather.webp) |
+
+### Simple mode
+
+Under **Home screen**, turn on **Simple mode** for a grid with a clock and profile picture. From the first row, press Up to reach your picture. Press Select twice to switch profiles. To return to the full layout, hold Menu, choose the cog and turn off **Home screen → Simple mode**. Your previous layout stays saved.
+
+Choose **12-hour** or **24-hour** in **Settings → System → Date & time**, or in **Home screen → Clock format** in Simple mode. The same format appears on the home screen, in quick settings and on the screensaver.
+
+| Simple mode | Clock format |
+|---|---|
+| [![The app grid, clock and profile picture](images/simple.webp)](images/simple.webp) | [![12-hour and 24-hour previews](images/clock.webp)](images/clock.webp) |
 
 ## Choose your apps
+
+During setup or in **Settings → Apps → Popular apps**, use the arrows and **Select** to pick streaming apps for Home. A tick means selected. A download arrow means the app still needs to be installed. A plus adds an installed app to Home. Unticking an app leaves it installed.
+
+Choose **Continue**, then open the store for each missing app. Confirm the download there and use **Back** to return. Simply TV checks for the installed app before moving on. If a listing is unavailable, try store search or **Skip this app**. Availability varies by country, account and device. The store handles any prices and permissions. Simply TV cannot confirm purchases or install silently. If you skip every app your current pins stay in place.
+
+[![Popular streaming apps available during setup](images/choose-apps.webp)](images/choose-apps.webp)
 
 1. Open **Apps** and choose the **Appstore** tile. On a Fire TV this opens the Amazon Appstore. On devices with Google Play, choose the Play Store tile. Find and install your app there. Come back to Simply TV to use it. A provider may offer different apps for phones and TVs.
 2. Open **Settings → Apps → Favourites**. Select an app to pin or unpin it. Keep at least one favourite.
 3. Tap **Menu** on a tile and choose **Move**. Move it with the four arrows. Press Select to save or Back to cancel. Moving an app in the grid also updates the relative order of your pinned apps.
-4. Choose **Hide from Apps** to hide a tile without uninstalling it. To restore one, open **Menu → Show or hide apps** on another tile or go to **Settings → Apps → Show or hide apps**. Hidden tiles leave your favourites.
+4. For an update, press **Menu → Check for updates**. Simply TV opens the listing in the app’s store. For store-wide options, open **Settings → Apps → App updates**. Sideloaded apps can require an update from their publisher.
 
-[![Apps grid with the store tile](images/apps.png)](images/apps.png)
+[![Apps grid with store shortcut](images/apps.webp)](images/apps.webp)
 
 **On an Android phone** use the [launcher APK](INSTALL.md#other-android-devices). Swipe to move the highlight, tap anywhere to select and hold for Menu. Android Back returns to the previous screen. If the provider publishes different versions, check the TV listing first. Google Play decides what can be installed. The phone version can still require touch. Simply TV opens installed apps using their TV entry point when available.
 
-| Move a tile | Choose visible apps |
-|---|---|
-| [![Moving Spotify in the app grid](images/app-move.png)](images/app-move.png) | [![Show or hide apps with icons and switches](images/show-hide.png)](images/show-hide.png) |
+The grid always includes supported installed apps. Unpinning only removes an app from For you. New apps appear in Your apps unless you unpin them. Simply TV filters system utilities, promotional shortcuts and the Amazon Game Center. The Silk browser is available if installed and enabled.
 
-The launcher looks for Spotify, YouTube, Plezy, Live TV, Netflix, Prime Video, BBC iPlayer and Plex first. You'll see the apps installed on your TV. The store is a regular tile, so you can move, unpin or hide it. The browser, file pickers, downloads and some system shortcuts start hidden.
+**Settings → Apps → Your apps** shows a separate alphabetical list with the installed versions. Choose an app for **Open**, its store listing where available, and **Uninstall** for removable apps. Android asks for confirmation. Some system apps can only be managed in Fire TV settings.
+
+| Manage installed apps | Update an app |
+|---|---|
+| [![App icons, names and installed versions](images/app-list.webp)](images/app-list.webp) | [![Store settings and app listings](images/app-updates.webp)](images/app-updates.webp) |
+
+| Favourites | App actions |
+|---|---|
+| [![Set pins with the switches beside each app](images/favourites.webp)](images/favourites.webp) | [![Open, move, unpin or check for an update](images/app-menu.webp)](images/app-menu.webp) |
 
 ## Watch films and series
 
@@ -60,7 +119,7 @@ The launcher looks for Spotify, YouTube, Plezy, Live TV, Netflix, Prime Video, B
 2. In Simply TV, open **Settings → Accounts & sign-in → Your services → Connect Plex**. Visit [plex.tv/link](https://plex.tv/link) on your phone and enter the TV code.
 3. Return to **For you**. Press Down once to browse the first row. Select a film or show for details.
 
-[![Film details with playback controls and related titles](images/details.png)](images/details.png)
+[![Film details with playback controls and related titles](images/details.webp)](images/details.webp)
 
 - Choose **Watch now** to send the title to your player. **Watchlist** saves it for later and **Like** helps personalise the launcher.
 - Press Down from the controls to browse related films or shows, trailers and extras, and other titles with a lead performer. The available sections depend on your server's metadata and library. Press Back to return to the same row.
@@ -70,11 +129,11 @@ The launcher looks for a reachable server over HTTPS, trying owned servers first
 
 ## Choose Continue watching libraries
 
-Open **Settings → Home screen → Continue watching**. Select a library to include it or leave it out. Each profile remembers its selection per Plex server. If your server has **Movies** and **Shows** (or **TV Shows**), those are the initial choices. Otherwise all supported video libraries start enabled.
+Once Plex is linked, open **Settings → Home screen → Continue watching**. Select a library to include it or leave it out. Each profile remembers its selection per Plex server. If your server has **Movies** and **Shows** (or **TV Shows**), those are the initial choices. Otherwise all supported video libraries start enabled.
 
 Selections apply to Continue watching on **For you** and in **Library**. They do not change your Plex server, watch history, recommendations in Plex HTPC, search or other rows. If a row disappears, check that the included libraries have unfinished items and that the row is enabled under **Customise home**.
 
-[![Choose the libraries for this profile](images/sources.png)](images/sources.png)
+[![Menu actions for a film](images/title-actions.webp)](images/title-actions.webp)
 
 ## Search
 
@@ -82,7 +141,7 @@ Select **Search**, move down to the field and press Select to type. To browse ge
 
 | Choose a suggestion | Type a query |
 |---|---|
-| [![Search field and suggestions](images/search.png)](images/search.png) | [![TV keyboard with matching titles above the keys](images/keyboard.png)](images/keyboard.png) |
+| [![Search field and suggestions](images/search.webp)](images/search.webp) | [![TV keyboard with matching titles above the keys](images/keyboard.webp)](images/keyboard.webp) |
 
 Select the magnifying glass on the keyboard, press Enter or press Play/Pause while typing. Search closes the keyboard and groups matches by service. Up and Down change rows. Back returns to the field. Simply TV never opens a Google web search.
 
@@ -100,18 +159,20 @@ TVmaze receives the submitted title. Shows are matched to the service or broadca
 
 ### Voice input
 
-Hold **Menu** (the three lines) for half a second. A short press still opens the usual controls.
+Open **Search**, move down to the search bar and select the microphone at its right end. You can also tap Menu on the Search tab and select **Use phone microphone**.
 
-- **Fire TV without a speech service** goes straight to the Simply TV search field. Press Select to use the built-in Simply TV keyboard. The Amazon keyboard stays closed. [Fire OS reserves the voice button](https://developer.amazon.com/docs/fire-tv/managing-audio-focus) for its own system.
-- **Android with speech recognition** also shows a microphone next to the field. The device can ask for permission or show its own voice prompt. Speak when it indicates it’s listening. Back cancels. If recording is unavailable, choose **Type instead**.
+- **On a compatible Android device**, allow microphone access if prompted, then speak a title. Android handles recognition through the configured service, which may be Google. Try “What’s new on Plex?” when Recently added is available. Back cancels.
+- **On Fire TV without a speech service**, scan the QR code with a phone on the same trusted network. Tap the phone keyboard’s microphone, dictate a title and choose **Send to TV**. You can type instead. No phone app or PC is required. [Fire OS reserves the Alexa button](https://developer.amazon.com/docs/fire-tv/remote-input). Simply TV can search titles and open matching rows. It cannot control smart lights.
+
+The phone link accepts one text request and expires after two minutes or when you press Back. Your keyboard handles dictation. The text travels over your local network by HTTP. Use a trusted network and keep the QR code private. Guest networks, a VPN or client isolation may block it.
 
 ## Browse by service
 
 Press Down from **Library** to go straight into your rows. To rearrange them, highlight **Library** on the top bar and tap **Menu**, or open **Settings → Home screen → Customise Library**.
 
-1. Press Down into **Library rows**. Press Select to pick up a row, move it with Up or Down, then press Select to save. Back cancels the move.
-2. To hide a row, press Right or Menu before picking it up. To restore it, return to the section names and choose **Add rows**.
-3. Under **Add rows**, **More services** opens service choices and **Reset Library rows** restores the default order after confirmation.
+1. Choose a row and press Select. Pick **Move**, use Up or Down, then press Select to save. Back cancels the move.
+2. Pick **Hide row** to remove a row such as **What’s trending · YouTube UK**. To restore it, choose **Add a row** at the top of the list.
+3. Under **Add a row**, **More services** opens service choices and **Reset Library rows** restores the default order after confirmation.
 
 Home and Library have separate layouts for each profile. Rows without content stay out of view until that service has something to show.
 
@@ -126,63 +187,70 @@ Home and Library have separate layouts for each profile. Rows without content st
 
 Simply TV uses up to seven days of public [TVmaze streaming listings](https://www.tvmaze.com/api) for global and UK releases. These do not reveal your viewing history or sign-in status. Supported Netflix links open a title. On supported Fire TVs, selecting a Prime listing opens the provider’s search for the title. Other listings open the provider app. Wide cards use episode stills and series backdrops. You’ll see a title card if the publisher has no landscape image. When there are no listings, an enabled provider row keeps a shortcut to the app.
 
-[![Public releases and BBC programme rows](images/provider-library.png)](images/provider-library.png)
-
-| Arrange Library | Choose streaming rows |
+| Movies and shows on Plex | Streaming and catch-up |
 |---|---|
-| [![Moving a row in the Library editor](images/shelves.png)](images/shelves.png) | [![Netflix and Prime Video release switches in Your services](images/netflix.png)](images/netflix.png) |
+| [![Linked Plex rows on a Fire TV Stick](images/library.webp)](images/library.webp) | [![Public Prime Video, BBC iPlayer and Netflix rows](images/provider-library.webp)](images/provider-library.webp) |
 
-| YouTube subscriptions | Spotify shortcuts |
+| Arrange Library | Your services |
 |---|---|
-| [![Channel shortcuts in the demo library](images/youtube.png)](images/youtube.png) | [![Spotify shortcuts on the Library tab](images/spotify.png)](images/spotify.png) |
+| [![Move or hide the selected Library row](images/shelves.webp)](images/shelves.webp) | [![Service controls with icons](images/sources.webp)](images/sources.webp) |
+
+| YouTube subscriptions | Spotify |
+|---|---|
+| [![Channel shortcuts with example data](images/youtube.png)](images/youtube.png) | [![Library and playlist shortcuts](images/spotify.webp)](images/spotify.webp) |
 
 ## Google and YouTube
 
-Complete [Google setup](GOOGLE.md) once on Windows if you want to add Google profiles. From **For you**, tap **Menu** and select the profile picture. Choose **Add account → Google + YouTube** and scan the code to approve both in one visit. **Google profile only** skips the request for read-only YouTube access. If you already have a profile, use **Settings → Accounts & sign-in → YouTube → Connect YouTube** with the same Google account. The YouTube and Plex apps keep their own sign-ins.
+Choose **Sign in with Google** on the welcome screen or **Continue as guest**. Later, hold **Menu**, select the profile picture and choose **Add account**. [Google setup](GOOGLE.md) explains the QR code and permissions.
 
-[![Choose which Google services to connect](images/sign-in.png)](images/sign-in.png)
+**Layout backup** saves your wallpaper choice, top tabs, app order, pins and unpinned apps, rows and appearance in **Simply TV layout.json** in the signed-in account’s My Drive. Keep that file private. Once you approve Google Drive access, automatic backup starts after setup. A matching backup offers **Restore layout** on a new TV. If you skip the restore, automatic backup stays paused to protect the saved copy.
+
+Use **Settings → Accounts & sign-in → Layout backup** to save now, switch automatic backups on or off, or restore a layout later. A restore changes this TV’s shared appearance and app order. Row preferences belong to the active profile. Apps still need to be installed on the receiving device. PINs, Wi-Fi details, watch history and other app sign-ins stay out of the backup.
+
+Quick settings buttons, weather and recent app use are local to this device. Installing a streaming app and linking it to your account are separate steps.
+
+With YouTube installed, new Google sign-ins can include read-only YouTube access. If the permission is missing, choose **Settings → Accounts & sign-in → YouTube → Connect YouTube**. Approve the same Google account. Simply TV does not import another app’s sign-in or reproduce YouTube’s private recommendations.
 
 - The subscriptions row starts with **All subscriptions**, followed by individual channels. **All subscriptions** has an A–Z index. Use Menu to jump to the letters and Rewind or Fast Forward to skip to the previous or next initial.
-- **New from your subscriptions** appears in Library. To put uploads on For you too, select **Customise home → Add rows → New on YouTube**. Automatic refreshes check a rotating group of up to 32 channels. For a large account, choose **YouTube → Check every channel for uploads** to visit all synced channels, up to 1,000. This can take several minutes and uses more YouTube API quota. Up to 90 recent videos are retained. **YouTube in top picks** under **Your services** controls recommendations in the mixed row. **Open YouTube Home** opens YouTube for its own recommendations.
+- **New from your subscriptions** appears in Library. Look for **YouTube** on For you. To restore it if hidden, choose **Customise home → Add a row → YouTube**. Automatic refreshes check a rotating group of up to 32 channels. For a large account, choose **YouTube → Check every channel for uploads** to visit all synced channels, up to 1,000. This can take several minutes and uses more YouTube API quota. Up to 90 recent videos are retained. **YouTube in top picks** under **Your services** controls recommendations in the mixed row. **Open YouTube Home** opens YouTube for its own recommendations.
 - **Remember videos I open** keeps up to 36 recent links opened from Simply TV for up to 29 days. Opening a video doesn't prove you watched it. Pause or clear the list in the YouTube panel.
 - Tap Menu on a video to add or remove its channel from Library. You can turn off preset channels and the UK programme guide in **Your services**.
 
-Menu on a film, show or programme opens playback, watchlist, like and hide actions. Hold Menu inside the launcher for Search.
-
-[![Title actions on a film](images/title-actions.png)](images/title-actions.png)
-
 ## Profiles and PIN
 
-Open **Settings → Accounts & sign-in → Profiles & PIN**. These controls are optional.
+Use **Settings → Accounts & sign-in → Manage accounts** to add or manage a local profile. From **Profiles & PIN** you can choose when to lock Simply TV.
 
-- **Choose on every open** brings up the profile picker when you return to Simply TV.
 - **Choose after inactivity** locks the launcher after 1, 3, 5, 10, 15, 30 or 60 minutes, or you can choose Off. The default is five minutes when you first enable a PIN or the picker. **Lock now** lets you try it immediately.
-- **Hide Guest** is available after you add a profile. With Guest hidden you can still use **Add account** while unlocked.
+- **Show Guest** starts off once you add a Google profile. Turn it on to offer Guest alongside your other profiles. **Add account** remains available while unlocked. With no signed-in profiles, you can still continue as a guest.
 - From your own signed-in profile, select **Set profile PIN** and enter four digits twice. The PIN is required again on a cold start. Use the existing PIN to change or remove it. Five wrong attempts start a cooldown.
 
 The [screensaver timer](WALLPAPERS.md) is separate. When both timers have expired, waking the screensaver reveals the picker. Playback in another app is left alone. This is a local launcher lock. Other apps remain accessible through Android, and Plex uses the same server connection across profiles.
 
-| Profile picker | Start-up and lock options |
+| Choose a profile | Unlock with a PIN |
 |---|---|
-| [![Profile picker with a sample user](images/profiles.png)](images/profiles.png) | [![Preferences for the profile picker and PIN](images/lock-settings.png)](images/lock-settings.png) |
+| [![Switch between example profiles](images/profiles.webp)](images/profiles.webp) | [![Selected profile above the keypad](images/pin.webp)](images/pin.webp) |
+
+| Manage accounts | Lock options |
+|---|---|
+| [![Profile controls in Settings](images/accounts.webp)](images/accounts.webp) | [![Inactivity, Guest and PIN controls](images/lock-settings.webp)](images/lock-settings.webp) |
 
 ## Device settings
 
-Press **Menu** on **For you**, then select the cog. Select a category to move into its controls. Use Left or Back to return to the categories.
+Hold **Menu**, then select the cog. Select a category to move into its controls. Use Left or Back to return to the categories.
 
 | Settings | Remote shortcuts |
 |---|---|
-| [![Display and sound options](images/settings.png)](images/settings.png) | [![Remote button guide](images/shortcuts.png)](images/shortcuts.png) |
+| [![Display and sound options](images/settings.webp)](images/settings.webp) | [![Remote button guide](images/shortcuts.webp)](images/shortcuts.webp) |
 
 - **Connections** groups Wi-Fi, Bluetooth, remotes and shortcuts. Discovery is opt-in. Android may ask for location or nearby-device permission. On compatible Android 8 and 9 devices, you can choose a supported network or enter a Wi-Fi password here. Press **Menu** to show or hide what you’re typing. You can also go Up from the first row of letters to **Show password**, then press Select. The password hides automatically after 15 seconds. Back clears the entry. Simply TV cannot reveal saved Wi-Fi passwords. A scan hides the previous results until it finishes or reports that Android could not refresh the list. Bluetooth pairing may need a system confirmation.
 - **Display & sound** shows the available screen modes, audio output and screensaver. A display change affects Simply TV and reverts after 15 seconds unless you keep it. Set **Navigation sounds** here to turn the short move, select and Back sounds on or off. Some TVs fix audio volume or restrict pairing.
 - **Privacy → Permissions** lets you review each permission. Open **Network scanning** or **Bluetooth** and select **Grant permission** if offered. On older Fire TV devices, network scanning also covers Bluetooth discovery. Choose **Install updates** to review [installation permission](INSTALL.md#updates-and-removal). Android handles approvals.
 - **Accessibility** includes larger tiles, reduced motion and higher contrast.
-- **System** includes the device details, [software updates](INSTALL.md#updates-and-removal), date and time, layout reset and the explicit **Fire TV settings** shortcut. Use that last option for controls Fire OS reserves. The microphone and holding Home stay under [Fire OS control](https://developer.amazon.com/docs/fire-tv/remote-input).
+- **System** includes the device details, [software updates](INSTALL.md#updates-and-removal), date and time, layout reset and the explicit **Fire TV settings** shortcut. Use that last option for controls Fire OS reserves. The Alexa button and holding Home stay under [Fire OS control](https://developer.amazon.com/docs/fire-tv/remote-input).
 
 | Permission controls | About Simply TV |
 |---|---|
-| [![Permissions available on the test device](images/permissions.png)](images/permissions.png) | [![Simply TV version and credits](images/about.png)](images/about.png) |
+| [![Permissions available on the test device](images/permissions.png)](images/permissions.png) | [![Simply TV version and credits](images/about.webp)](images/about.webp) |
 
 **Reset home layout** keeps your sign-ins. **System → Factory reset Simply TV** asks twice, including a PIN check if a profile is protected. This clears every local profile and sign-in, Google setup, watchlist, preference and cache in Simply TV. The app closes. Open it again to start fresh. Your other apps, online accounts and the separate Home helper remain in place. Review Android permissions separately.
 

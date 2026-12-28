@@ -77,7 +77,7 @@
      <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Content="Setup guide  ↗" Click="Guide" VerticalAlignment="Center"/>
      <StackPanel VerticalAlignment="Center">
       <TextBlock FontSize="30" FontWeight="SemiBold" LineHeight="35">Simply <Run Foreground="#8BEBFE">TV</Run></TextBlock>
-      <TextBlock FontSize="14" Foreground="{StaticResource Secondary}">Fire TV setup    ·    1.2.0</TextBlock>
+      <TextBlock FontSize="14" Foreground="{StaticResource Secondary}">Fire TV setup    ·    1.3.0</TextBlock>
      </StackPanel>
     </DockPanel>
     <StackPanel Name="Options">
@@ -104,7 +104,7 @@
       </DockPanel>
      </StackPanel>
      <StackPanel Name="GoogleInfo" Visibility="Collapsed">
-      <TextBlock LineHeight="22">Install Simply TV first. Use your own Google Cloud TV client to turn on QR sign-in. Your Google password stays with Google.</TextBlock>
+      <TextBlock LineHeight="22">Sign in on the TV by scanning the QR code. Use these optional tools only for a private TV client or your own YouTube search key.</TextBlock>
       <Button Style="{StaticResource Link}" Content="TV client and YouTube key guide  ↗" HorizontalAlignment="Left" Margin="-5,4,0,0" Click="GoogleHelp"/>
      </StackPanel>
      <StackPanel Name="RestoreInfo" Visibility="Collapsed">
@@ -120,10 +120,10 @@
      </Border>
      <Border Name="HelperOption" Margin="0,15,0,0" Padding="15,13" CornerRadius="15" Background="#151F32" BorderBrush="#273B56" BorderThickness="1">
       <StackPanel>
-       <CheckBox Name="Shortcut" IsChecked="True" Foreground="White" FontSize="16" FontWeight="SemiBold" Cursor="Hand" VerticalContentAlignment="Center">
-        <TextBlock Margin="6,0,0,0">Open Simply TV when I press Home</TextBlock>
+       <CheckBox Name="Shortcut" IsChecked="False" Foreground="White" FontSize="16" FontWeight="SemiBold" Cursor="Hand" VerticalContentAlignment="Center">
+        <TextBlock Margin="6,0,0,0">Use Home and hold-Menu shortcuts</TextBlock>
        </CheckBox>
-       <TextBlock Margin="26,6,0,0" LineHeight="19" FontSize="13.5" Foreground="{StaticResource Secondary}">Enables and tests an offline accessibility helper for all TV profiles. It detects the Amazon Home window. It cannot read screen contents or keystrokes.</TextBlock>
+       <TextBlock Margin="26,6,0,0" LineHeight="19" FontSize="13.5" Foreground="{StaticResource Secondary}">An optional offline helper detects Amazon Home. Android sends it keys from all apps. It checks only Menu, forwards every key and saves none. No screen reading.</TextBlock>
       </StackPanel>
      </Border>
      <StackPanel Name="Credentials" Visibility="Collapsed">

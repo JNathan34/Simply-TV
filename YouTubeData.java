@@ -60,6 +60,18 @@ final class YouTubeData {
         }
         return result;
     }
+    // Some subscriptions have no readable uploads playlist. Only a documented
+    // playlist-specific reason is local to that channel. Retain quota and account errors.
+    static boolean unavailablePlaylist(int status,String body){
+        if((status!=404&&status!=403)||body==null)return false;
+        try{
+            JSONArray errors=new JSONObject(body).getJSONObject("error").getJSONArray("errors");
+            if(errors.length()!=1)return false;
+            String reason=errors.getJSONObject(0).optString("reason","");
+            return status==404?"playlistNotFound".equalsIgnoreCase(reason):
+                "playlistItemsNotAccessible".equalsIgnoreCase(reason);
+        }catch(JSONException malformed){return false;}
+    }
     static ArrayList<Title> videos(JSONObject page,Title channel)throws JSONException{
         JSONArray items=page.getJSONArray("items");ArrayList<Title> out=new ArrayList<>();
         HashSet<String> ids=new HashSet<>();
@@ -119,28 +131,46 @@ final class YouTubeData {
         }
         return list;
     }
-    // This is a local selection. It does not represent the YouTube Home ranking.
+    // Use only the user's own subscriptions or explicitly chosen feeds. Newest
+    // among 800 subscriptions is not necessarily the most relevant video.
     static ArrayList<Title> picks(List<Title> subscriptions,List<Title> latest,List<Title> opened,
                                   Collection<Title> liked,Collection<Title> saved,Set<String> hidden){
         Set<String> already=new HashSet<>(),seen=new HashSet<>();
-        LinkedHashSet<String> order=new LinkedHashSet<>();
-        for(Title t:opened)already.add(t.id);
-        for(Collection<Title> source:Arrays.asList(liked,saved,opened))
-            for(Title t:source)if(t.origin==Title.VIDEO&&channelId(t.channelId))order.add(t.channelId);
-        for(Title t:subscriptions)order.add(t.id);
-        Map<String,Title> byChannel=new HashMap<>();
-        ArrayList<Title> more=new ArrayList<>(),out=new ArrayList<>();
-        for(Title t:latest){
-            if(hidden.contains(t.key())||already.contains(t.id)||!seen.add(t.id))continue;
-            if(!byChannel.containsKey(t.channelId))byChannel.put(t.channelId,t);
-            else more.add(t);
+        Map<String,Integer> weight=new HashMap<>();
+        for(Title t:opened)if(t.origin==Title.VIDEO)already.add(t.id);
+        for(Collection<Title> source:Arrays.asList(liked,saved,opened)){
+            int priority=source==liked?100:source==saved?60:36;
+            for(Title t:source)if(t.origin==Title.VIDEO&&channelId(t.channelId)){
+                weight.put(t.channelId,weight.getOrDefault(t.channelId,0)+priority);
+                if(source==opened)priority=Math.max(10,priority-3);
+            }
         }
-        for(String id:order){
-            Title t=byChannel.get(id);
-            if(t!=null)out.add(t);
-            if(out.size()==18)return out;
+        Set<String> allowed=new HashSet<>();
+        for(Title channel:subscriptions)allowed.add(channel.id);
+        List<Title> candidates=new ArrayList<>(latest);
+        candidates.sort((a,b)->Long.compare(b.air,a.air));
+        Map<String,ArrayList<Title>> byChannel=new LinkedHashMap<>();
+        for(Title t:candidates){
+            if(t.origin!=Title.VIDEO||!channelId(t.channelId)||!videoId(t.id)||
+                !allowed.isEmpty()&&!allowed.contains(t.channelId)||!seen.add(t.id))continue;
+            if(hidden.contains(t.key())){
+                weight.put(t.channelId,weight.getOrDefault(t.channelId,0)-50);continue;
+            }
+            if(!already.contains(t.id))byChannel.computeIfAbsent(t.channelId,k->new ArrayList<>()).add(t);
         }
-        for(Title t:more){if(out.size()>=18)break;out.add(t);}
+        // Stable sort keeps the API's relevance order between channels with equal local signals.
+        ArrayList<String> order=new ArrayList<>();
+        if(subscriptions.isEmpty())order.addAll(byChannel.keySet());
+        else for(Title t:subscriptions)if(byChannel.containsKey(t.id))order.add(t.id);
+        order.sort((a,b)->Integer.compare(weight.getOrDefault(b,0),weight.getOrDefault(a,0)));
+        ArrayList<Title> out=new ArrayList<>();
+        for(int turn=0;turn<4&&out.size()<24;turn++){
+            for(String id:order){
+                List<Title> videos=byChannel.get(id);
+                if(turn<videos.size())out.add(videos.get(turn));
+                if(out.size()==24)break;
+            }
+        }
         return out;
     }
     static ArrayList<Title> remember(List<Title> old,Title t){

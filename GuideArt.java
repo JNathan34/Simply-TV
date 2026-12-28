@@ -25,6 +25,10 @@ final class GuideArt {
     void clear(){serial++;queue.clear();memory.clear();busy=false;}
     void request(Title t){
         if(t.origin!=Title.GUIDE||!t.art.isEmpty()||!h.active||!h.updates.production()||h.guard.handles())return;
+        if(!t.replacedStill){
+            String image=ServiceData.programmeImage(t.id);
+            if(!image.isEmpty()){t.art=image;return;}
+        }
         Result result=memory.get(t.id);
         if(result!=null&&result.until>System.currentTimeMillis()){result.apply(t);return;}
         if(!t.id.matches("[1-9][0-9]{0,8}"))return;
@@ -68,7 +72,7 @@ final class GuideArt {
         if(!record.isEmpty())try{
             JSONObject data=new JSONObject(record);
             long until=data.optLong("until");
-            if(until>now&&(data.optInt("v")==2||!data.optString("wide").isEmpty()))return new Result(ServiceData.image(data.optString("wide")),
+            if(until>now&&(data.optInt("v")==3||!data.optString("wide").isEmpty()))return new Result(ServiceData.image(data.optString("wide")),
                 ServiceData.guideLogo(data.optString("logo")),until);
         }catch(JSONException invalid){}
         String url="https://api.tvmaze.com/shows/"+id;
@@ -93,7 +97,7 @@ final class GuideArt {
             catch(JSONException invalid){edit.remove(key);}
         }
         if(existing.size()>=320)edit.remove(existing.keySet().iterator().next());
-        edit.putString(id,new JSONObject().put("v",2).put("wide",image).put("logo",logo).put("until",until).toString()).apply();
+        edit.putString(id,new JSONObject().put("v",3).put("wide",image).put("logo",logo).put("until",until).toString()).apply();
         return new Result(image,logo,until);
     }
 }

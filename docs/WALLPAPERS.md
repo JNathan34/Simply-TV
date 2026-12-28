@@ -1,6 +1,6 @@
 # Wallpapers
 
-Tap **Menu** on For you, open the cog and choose **Home screen → Wallpapers**. Use the arrow keys and Select. The **Screensaver** tile in quick settings opens ambient mode instantly.
+Hold **Menu**, open the cog and choose **Home screen → Wallpapers**. Use the arrow keys and Select. The **Screensaver** tile in quick settings opens ambient mode instantly.
 
 - **Start screensaver** shows the current photo with a clock and credit. Press Left or Right for another photo. Press Back to return.
 - **Change photo** cycles through Off, 1, 5, 10 and 30 minutes. Choosing a specific photo turns rotation off until you turn it back on.
@@ -11,9 +11,9 @@ Tap **Menu** on For you, open the cog and choose **Home screen → Wallpapers**.
 
 | Pick a landscape | Show it behind your apps |
 |---|---|
-| [![Wallpaper selector](images/wallpapers.png)](images/wallpapers.png) | [![A landscape selected for the home screen](images/wallpaper-home.png)](images/wallpaper-home.png) |
+| [![Wallpaper selector](images/wallpapers.webp)](images/wallpapers.webp) | [![A landscape selected for the home screen](images/wallpaper-home.webp)](images/wallpaper-home.webp) |
 
-[![Sierra Heavens in ambient mode](images/ambient.png)](images/ambient.png)
+[![A beach landscape in ambient mode](images/ambient.png)](images/ambient.png)
 
 ## Photography
 

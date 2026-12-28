@@ -6,28 +6,30 @@ import static uk.plexpoint.tvhome.Home.*;
 /** Remote-operated account, quick settings and context sheets. */
 final class Panels {
     static final int ACCOUNT=1,LAYOUT=2,PINS=3,APP=4,PROFILES=5,RESET=6,DISCONNECT=7,REMOVE=8,
-        SOURCES=9,TITLE=10,ABOUT=11,TASTE=12,PRIVACY=13,VISIBLE=14,YOUTUBE=16,SUBS=17,YT_REMOVE=18,CLEAR=19,AMBIENT=22,SETTINGS=23,MANAGE_ACCOUNTS=24,WALLPAPERS=25,REMOTE=26,UPDATE=27,WATCH=28,MOVE=29,
+        SOURCES=9,TITLE=10,ABOUT=11,TASTE=12,PRIVACY=13,YOUTUBE=16,SUBS=17,YT_REMOVE=18,CLEAR=19,AMBIENT=22,SETTINGS=23,MANAGE_ACCOUNTS=24,WALLPAPERS=25,REMOTE=26,UPDATE=27,WATCH=28,MOVE=29,
         DISPLAY=30,SOUND=31,NETWORK=32,BLUETOOTH=33,REMOTES=34,ACCESS=35,STORAGE=36,PERMISSIONS=37,
         DEVICE=38,TIME=39,MODE_TEST=40,NETWORKS=41,JOIN=42,PASSWORD=43,PAIR=44,SCANNER=45,DEVICE_INFO=46,PROMPT=47,LIBRARY_LAYOUT=48,RESET_LIBRARY=49,
-        WIFI_ALLOW=50,BT_ALLOW=51,INSTALL_ALLOW=52,ACCOUNT_LOCK=53,LOCK_TIME=54,SIGN_IN=55,
-        ERASE=56,ERASE_CONFIRM=57,HOME_BUTTON=58,SEARCH_SERVICES=59;
+        WIFI_ALLOW=50,BT_ALLOW=51,INSTALL_ALLOW=52,ACCOUNT_LOCK=53,LOCK_TIME=54,DRIVE=55,
+        ERASE=56,ERASE_CONFIRM=57,HOME_BUTTON=58,SEARCH_SERVICES=59,RESTORE_LAYOUT=60,REPLACE_LAYOUT=61,APP_UPDATES=62,
+        TOP_TABS=63,APPEARANCE=64,SHORTCUTS=65,PHONE=66,PROFILE_DETAILS=67,MANAGE_APPS=68,APP_INFO=69,
+        QUICK_EDIT=70,QUICK_ACTION=71,QUICK_APPS=72,QUICK_CONTROLS=73,QUICK_RESET=74;
     static final String CHART_TOGGLE="Trending on YouTube";
     long drawMinute=-1,lastStatus;
     int quickTile=1,alertCount;
     final AppMove mover;
+    final QuickSettings dashboard;
     final DevicePanels devices;
     final Set<String> cleared=new HashSet<>();
     static final class Option {
         final String name,value;
         final Runnable press;
-        String icon="",pkg="";
-        boolean toggle,enabled;
+        String icon="",pkg="",account="",badge="";
+        boolean toggle,enabled,square;
         Option(String n,String v,Runnable p){name=n;value=v;press=p;}
     }
     final Home h;
     final TvSettings tv;
     final HomeEditor editor;
-    boolean managing;
     final ArrayList<String> members=new ArrayList<>();
     final HashMap<String,android.graphics.Bitmap> portraits=new HashMap<>();
     int mode,index;
@@ -36,21 +38,25 @@ final class Panels {
     Title media;
     final ArrayList<Option> rows=new ArrayList<>();
     final ArrayDeque<int[]> back=new ArrayDeque<>();
-    Panels(Home home){h=home;tv=new TvSettings(this);editor=new HomeEditor(this);mover=new AppMove(home);devices=new DevicePanels(this);}
+    Panels(Home home){h=home;tv=new TvSettings(this);dashboard=new QuickSettings(this);editor=new HomeEditor(this);mover=new AppMove(home);devices=new DevicePanels(this);}
     void open(int next){
         back.clear();push(next);
         back.clear();
     }
     void push(int next){
+        if(h.floating()&&((QuickOverlay)h).route(next))return;
+        if(mode==PHONE)close();
         if(mode==ACCOUNT&&(next==SETTINGS||next==PROFILES))h.screen.quick.enter(this,next==PROFILES);
         if(mode!=0)back.push(new int[]{mode,index});
         mode=next;index=0;
-        if(next==ACCOUNT)quickTile=1;
+        if(next==ACCOUNT){quickTile=0;dashboard.load();}
+        if(next==QUICK_EDIT)dashboard.begin(0);
+        if(next==TIME)index=h.clock12?0:1;
         if(next==LOCK_TIME)index=Math.max(0,java.util.Arrays.binarySearch(SessionPolicy.MINUTES,h.guard.delay()));
-        if(next==LAYOUT||next==LIBRARY_LAYOUT)editor.open(next==LIBRARY_LAYOUT);
+        if(editing())editor.open(next);
         if(next==SETTINGS)tv.reset();
         if(next==PROFILES){
-            managing=false;portraits.clear();listProfiles();
+            portraits.clear();listProfiles();
             index=Math.max(0,members.indexOf(h.accounts.active));
         }
         if(next==SUBS)directory.load(h.tube.subscriptions,true);
@@ -62,7 +68,7 @@ final class Panels {
         members.sort((a,b)->h.accounts.displayName(a).compareToIgnoreCase(h.accounts.displayName(b)));
         if(h.guard.showGuest())members.add(Accounts.GUEST);
     }
-    void close(){if(mode==ACCOUNT&&h.screen!=null)h.screen.quick.dismiss(this);devices.leaveAll();back.clear();portraits.clear();members.clear();mode=index=0;if(h.screen!=null)h.screen.drawerChanged();h.refresh();}
+    void close(){if(mode==PHONE)h.phone.stop();if(mode==ACCOUNT&&h.screen!=null)h.screen.quick.dismiss(this);devices.leaveAll();back.clear();portraits.clear();members.clear();mode=index=0;if(h.screen!=null)h.screen.drawerChanged();h.refresh();if(h.floating())((QuickOverlay)h).dismiss();}
     void previous(){
         devices.leaving(mode);
         if(back.isEmpty()){close();return;}
@@ -74,7 +80,7 @@ final class Panels {
         mode=pair[0];index=pair[1];build();h.screen.drawerChanged();
         if(returnToQuick)h.screen.quick.leave(profiles);
     }
-    boolean editing(){return mode==LAYOUT||mode==LIBRARY_LAYOUT;}
+    boolean editing(){return mode==LAYOUT||mode==LIBRARY_LAYOUT||mode==TOP_TABS||mode==APPEARANCE;}
     void erase(){
         if(mode!=ERASE_CONFIRM||index!=1||h.guard.locked||h.guard.entering())return;
         try{
@@ -92,32 +98,36 @@ final class Panels {
     void icon(String name){rows.get(rows.size()-1).icon=name;}
     void appIcon(String id){rows.get(rows.size()-1).pkg=id;}
     void alert(String id,String name,String note,String icon,Runnable press){
+        alert(id,name,note,icon,"",press);
+    }
+    void alert(String id,String name,String note,String icon,String badge,Runnable press){
         if(cleared.contains(id))return;
-        value(name,note,press);icon(icon);rows.get(rows.size()-1).pkg=id;alertCount++;
+        value(name,note,press);icon(icon);rows.get(rows.size()-1).pkg=id;rows.get(rows.size()-1).badge=badge;alertCount++;
+    }
+    String currentQuickKey(){
+        if(index<8||index>=rows.size())return "";
+        if(index>=rows.size()-2)return "footer"+(rows.size()-index);
+        return rows.get(index).pkg;
+    }
+    void restoreQuickKey(String key){
+        if(key.isEmpty())return;
+        if(key.startsWith("footer")){index=rows.size()-(key.endsWith("1")?1:2);return;}
+        for(int i=8;i<9+alertCount&&i<rows.size()-2;i++)if(key.equals(rows.get(i).pkg)){index=i;return;}
     }
     void quick(){
         lastStatus=android.os.SystemClock.elapsedRealtime();
+        h.remoteBattery.check();
         heading=h.accounts.name;
         option("Settings",()->push(SETTINGS));
         option("Switch account",()->push(PROFILES));
-        option("Screensaver",()->push(AMBIENT));icon("ambient");
         String link=tv.connection();
-        value(link.startsWith("Ethernet")?"Ethernet":link.startsWith("Network")?"Network":"Wi-Fi",
-            devices.nearby.networkStatus(link),()->push(NETWORK));
-        rows.get(3).enabled=link.endsWith(" connected");
-        icon(link.startsWith("Ethernet")?"ethernet":"wifi");
-        if(h.all.containsKey(LIVE)&&!h.hiddenApps.contains(LIVE)){option("Live TV",h::live);icon("guide");}
-        else{option("Display",()->push(DISPLAY));icon("display");}
-        String bt=devices.nearby.bluetoothStatus();
-        value("Bluetooth",bt,()->push(BLUETOOTH));icon("bluetooth");
-        rows.get(5).enabled=bt.equals("Connected");
-        value("Audio output",tv.audioOutput(),()->push(SOUND));icon("display");
-        option("Accessibility",()->{push(SETTINGS);tv.section=6;tv.inside=true;tv.build();});icon("access");
+        dashboard.tiles();
         alertCount=0;
-        if(h.updates.available())alert("release."+h.updates.version(),"Software update",h.updates.summary(),"download",()->push(UPDATE));
+        h.apps.notices(this);
+        if(h.updates.available())alert("release."+h.updates.version(),"Software update",h.updates.summary(),"download",h.getPackageName(),()->push(UPDATE));
         if(link.equals("Offline"))alert("offline","No connection","Open network settings","wifi",()->push(NETWORK));
         else cleared.remove("offline");
-        if(h.tube.relink())alert("youtube","Reconnect YouTube","Refresh your connection","play",()->push(YOUTUBE));
+        if(h.tube.relink())alert("youtube","Reconnect YouTube","Refresh your connection","play",Home.YOUTUBE,()->push(YOUTUBE));
         else cleared.remove("youtube");
         try{
             if(android.provider.Settings.Global.getInt(h.getContentResolver(),android.provider.Settings.Global.ADB_ENABLED,0)==1){
@@ -125,13 +135,15 @@ final class Panels {
             }else cleared.remove("debug");
         }catch(RuntimeException ignored){}
         if(alertCount>0){
-            option("Clear all",()->{
-                for(int i=0;i<alertCount;i++)cleared.add(rows.get(8+i).pkg);
-                index=6+quickTile;
-            });icon("trash");
+            Option clear=new Option("Clear all","",()->{
+                h.apps.clear();
+                for(int i=0;i<alertCount;i++)cleared.add(rows.get(9+i).pkg);
+                index=(dashboard.layout.above?2:6)+quickTile;
+            });
+            clear.pkg="clear";clear.icon="trash";rows.add(8,clear);
         }
-        option("Simply TV",()->{push(UPDATE);h.updates.manual();});icon("download");
-        option("Remote shortcuts",()->push(REMOTE));icon("help");
+        option("Simply TV",()->{push(UPDATE);if(!h.floating())h.updates.manual();});icon("download");
+        option("Remote shortcuts",()->push(REMOTE));icon("remote");
     }
     void resumeDirectory(){
         if(!h.tube.hasSetup()||h.tube.subscriptions.isEmpty())return;
@@ -148,6 +160,11 @@ final class Panels {
         return portraits.get(id);
     }
     void key(int key){
+        if(mode==PHONE){
+            if(key==BACK||key==LEFT||key==MENU)close();
+            else if(key==OK&&!h.phone.message.isEmpty())h.phone.start();
+            return;
+        }
         if(mode==PROMPT){
             if(key==BACK||key==MENU)h.updates.later();
             else if(key==LEFT||key==UP)index=0;
@@ -161,16 +178,14 @@ final class Panels {
             if(key==BACK||key==LEFT||key==MENU)previous();
             return;
         }
+        if(mode==QUICK_EDIT){dashboard.editKey(key);return;}
         if(mode==MOVE){mover.key(key);return;}
         if(mode==SETTINGS){tv.key(key);return;}
         if(editing()){editor.key(key);return;}
         if(mode==WALLPAPERS){h.wallpapers.key(key);return;}
-        if(mode==PROFILES&&key==BACK&&managing){managing=false;return;}
         if(key==BACK){previous();return;}
         if(mode==PROFILES){
-            if(key==UP||key==DOWN)managing=key==DOWN;
-            else if(key==LEFT||key==RIGHT){if(!managing)index=clamp(index+(key==LEFT?-1:1),rows.size());}
-            else if(key==MENU||key==OK&&managing)push(MANAGE_ACCOUNTS);
+            if(key==LEFT||key==RIGHT)index=clamp(index+(key==LEFT?-1:1),rows.size());
             else if(key==OK&&!rows.isEmpty())rows.get(index).press.run();
             return;
         }
@@ -190,7 +205,7 @@ final class Panels {
             if(key==OK){rows.get(index).press.run();if(mode==ACCOUNT)build();return;}
             if(index<8)quickTile=index%2;
             else if(index>=rows.size()-2)quickTile=index-rows.size()+2;
-            index=Navigation.quick(index,rows.size(),key==LEFT?-1:key==RIGHT?1:0,key==UP?-1:key==DOWN?1:0,quickTile);
+            index=QuickLayout.navigate(index,rows.size(),key==LEFT?-1:key==RIGHT?1:0,key==UP?-1:key==DOWN?1:0,quickTile,dashboard.layout.above);
             if(index<8)quickTile=index%2;
             else if(index>=rows.size()-2)quickTile=index-rows.size()+2;
             return;
@@ -208,17 +223,11 @@ final class Panels {
         }
     }
     void pin(String pkg){
+        if(!h.all.containsKey(pkg))return;
         if(h.fav.contains(pkg)){
             if(h.fav.size()==1){h.toast("Keep at least one favourite app");return;}
-            h.fav.remove(pkg);
-        }else{h.hiddenApps.remove(pkg);h.fav.add(pkg);}
-        h.save();
-    }
-    void visibility(String pkg){
-        if(!h.hiddenApps.remove(pkg)){
-            if(h.fav.contains(pkg)&&h.fav.size()==1){h.toast("Keep at least one favourite app");return;}
-            h.fav.remove(pkg);h.hiddenApps.add(pkg);
-        }
+            h.fav.remove(pkg);h.unpinned.add(pkg);
+        }else{h.unpinned.remove(pkg);h.fav.add(pkg);}
         h.save();
     }
     void build(){
@@ -226,8 +235,9 @@ final class Panels {
         boolean linked=h.accounts.linked();
         switch(mode){
             case ACCOUNT:quick();break;
+            case QUICK_EDIT:case QUICK_ACTION:case QUICK_APPS:case QUICK_CONTROLS:case QUICK_RESET:dashboard.build();break;
             default:if(devices.current())devices.build();break;
-            case MOVE:case PROMPT:return;
+            case MOVE:case PROMPT:case PHONE:return;
             case WATCH:
                 heading="Continue watching";sub="Choose the libraries for this profile.";
                 if(!h.lib.linked())option("Connect Plex",()->{close();h.shortcut("library");});
@@ -255,11 +265,23 @@ final class Panels {
                 heading="Ambient mode";break;
             case SETTINGS:
                 heading="Settings";tv.build();break;
-            case SIGN_IN:
-                heading="Sign in with Google";
-                sub="Use one QR code for your name, photo and optional read-only YouTube subscriptions. Your connection stays encrypted on this device.";
-                option("Google + YouTube",h.google::combined);icon("play");
-                option("Google profile only",()->h.google.start(false));icon("person");break;
+            case DRIVE:case RESTORE_LAYOUT:case REPLACE_LAYOUT:h.layouts.menu(this);break;
+            case SHORTCUTS:
+                heading="Quick actions";
+                sub=devices.accessPanel.fire?"This remote’s microphone works with Alexa.":"Voice input isn’t available on this device.";
+                option("Search this TV",h::typeSearch);icon("search");
+                if(!h.lib.recent.isEmpty()){
+                    option("What’s new on Plex",()->h.jump("Recently added"));icon("play");
+                }
+                if(!h.lib.resume.isEmpty()){
+                    option("Continue watching",()->h.jump("Continue watching"));icon("history");
+                }
+                if(h.services.shown(Home.YOUTUBE)){
+                    option("YouTube",()->h.jump(Catalog.NEW_VIDEO_ROW));icon("play");
+                }
+                option("Your apps",()->h.jump(Catalog.APPS_ROW));icon("dots");
+                option("Use phone microphone",h.phone::start);icon("phone");
+                break;
             case ACCOUNT_LOCK:h.guard.settings(this);break;
             case LOCK_TIME:h.guard.delayOptions(this);break;
             case PROFILES:
@@ -271,12 +293,25 @@ final class Panels {
                 if(!h.guard.locked)option("Add account",h.google::start);
                 break;
             case MANAGE_ACCOUNTS:
-                heading="Manage accounts";sub="Watchlists and recommendations belong to each profile. Other apps keep their own sign-ins.";
-                for(String id:h.accounts.ids())value(h.accounts.displayName(id),id.equals(h.accounts.active)?"Active":h.guard.pinned(id)?"PIN":"",()->h.guard.choose(id));
-                if(h.guard.showGuest())value("Guest",linked?"":"Active",()->h.guard.choose(Accounts.GUEST));
-                option("Profiles & PIN",()->push(ACCOUNT_LOCK));
-                option("Add Google account",h.google::start);
-                if(linked)option("Remove this profile",()->push(REMOVE));
+                heading="Manage accounts";
+                ArrayList<String> accounts=new ArrayList<>(h.accounts.ids());
+                accounts.sort(Comparator.comparing((String id)->!id.equals(h.accounts.active))
+                    .thenComparing(h.accounts::displayName,String.CASE_INSENSITIVE_ORDER));
+                for(String id:accounts){
+                    boolean current=id.equals(h.accounts.active);
+                    value(h.accounts.displayName(id),current?"Active":"Switch to manage",()->{
+                        if(id.equals(h.accounts.active))push(PROFILE_DETAILS);
+                        else h.guard.choose(id);
+                    });
+                    rows.get(rows.size()-1).account=id;
+                }
+                option("Add Google account",h.google::start);icon("add");
+                break;
+            case PROFILE_DETAILS:
+                heading=h.accounts.name;
+                if(!linked){option("Back",this::previous);break;}
+                h.guard.pinOptions(this);
+                option("Remove from this TV",()->push(REMOVE));icon("trash");
                 break;
             case REMOVE:
                 heading="Remove profile?";
@@ -299,7 +334,9 @@ final class Panels {
             case RESET_LIBRARY:
                 heading="Reset Library rows?";sub="Show all available rows in their original order. Your watchlist and services stay as they are.";
                 option("Cancel",this::previous);
-                option("Reset rows",()->{h.catalog.resetLibrary();previous();editor.group=0;editor.onBar=true;editor.reset();});break;
+                option("Reset rows",()->{h.catalog.resetLibrary();previous();editor.start(0);});break;
+            case TOP_TABS:heading="Top tabs";break;
+            case APPEARANCE:heading="Appearance";break;
             case LAYOUT:
                 heading="Customise home";break;
             case RESET:
@@ -308,37 +345,39 @@ final class Panels {
                 option("Reset layout",()->{
                     h.tabs.flags=Navigation.DEFAULT;h.landing=FOR_YOU;h.theme=0;h.size=1;h.spotlight=0;h.showClock=h.reduceMotion=h.appsFirst=false;
                     h.showBadges=h.showSpotlight=h.showRecent=h.showResume=h.rotate=h.youtubePicks=true;
-                    h.wallpapers.reset();h.hiddenApps=new LinkedHashSet<>(UTILITY);h.pref.edit().remove("fav").remove("appOrder").apply();h.fav.clear();h.scan();h.catalog.resetRows();h.save();h.resetHome();h.toast("Layout restored");
+                    h.wallpapers.reset();h.unpinned.clear();h.simple=false;h.pref.edit().remove("simpleMode").remove("homeUnpinned").remove("fav").remove("appOrder")
+                        .remove(h.accounts.prefix()+"recentApps").remove(h.accounts.prefix()+"appLaunches").apply();h.fav.clear();h.scan();h.catalog.resetRows();h.save();h.resetHome();h.toast("Layout restored");
                 });break;
             case SEARCH_SERVICES:
                 heading="Search services";
                 sub="Include shows from BBC iPlayer, Prime Video, Netflix and other supported apps. TVmaze receives a title only when you submit it. Listings can vary by region and subscription.";
                 toggle("Search TVmaze",h.finder.listings.enabled(),h.finder.listings::toggle);
+                if(!h.simple){option("Use phone microphone",h.phone::start);icon("phone");}
                 option("Done",this::previous);
                 break;
             case SOURCES:
                 heading="Your services";sub="Choose your Library services. Press Menu on a video to add its channel.";
                 if(h.lib.linked()){option("Continue watching",()->push(WATCH));icon("library");}
-                value("YouTube",h.tube.relink()?"Reconnect":h.tube.hasSetup()?h.tube.busy?"Syncing…":"Connected":"Connect",()->push(YOUTUBE));
-                toggle("YouTube in top picks",h.youtubePicks,()->{h.youtubePicks=!h.youtubePicks;h.save();});
+                value("YouTube",h.tube.relink()?"Reconnect":h.tube.hasSetup()?h.tube.busy?"Syncing…":"Connected":"Connect",()->push(YOUTUBE));icon("play");appIcon(Home.YOUTUBE);
+                toggle("YouTube in top picks",h.youtubePicks,()->{h.youtubePicks=!h.youtubePicks;h.save();});icon("like");
                 toggle("UK programme guide",h.discover.guideOn(),()->{
                     h.pref.edit().putBoolean(h.discover.local("guide"),!h.discover.guideOn()).apply();h.discover.sync(true);h.loaded();
-                });
+                });icon("guide");
                 value("Search services",h.finder.listings.enabled()?"TVmaze on":"TVmaze off",()->push(SEARCH_SERVICES));icon("search-apps");
                 if(h.pref.contains("nativeSearch")&&h.services.shown(Home.YOUTUBE))
-                    toggle(CHART_TOGGLE,h.services.chartOn(),h.services::toggleChart);
+                    {toggle(CHART_TOGGLE,h.services.chartOn(),h.services::toggleChart);icon("entertainment");}
                 for(String id:new String[]{NETFLIX,PRIME})if(h.services.shown(id)){
                     toggle(h.services.label(id)+" releases",h.services.enabled(id),()->h.services.toggle(id));
-                    appIcon(id);
+                    icon("play");appIcon(id);
                 }
                 for(int i=0;i<Discover.CHANNELS.length;i++){
-                    int n=i;toggle(Discover.CHANNELS[n],h.discover.enabled(n),()->h.discover.toggleChannel(Discover.IDS[n],Discover.CHANNELS[n]));
+                    int n=i;toggle(Discover.CHANNELS[n],h.discover.enabled(n),()->h.discover.toggleChannel(Discover.IDS[n],Discover.CHANNELS[n]));icon("play");appIcon(Home.YOUTUBE);
                 }
                 for(Map.Entry<String,String> channel:h.discover.personal.entrySet())
-                    toggle(channel.getValue(),true,()->h.discover.toggleChannel(channel.getKey(),channel.getValue()));
-                option(h.lib.linked()?"Refresh Plex":"Connect Plex",()->{close();h.shortcut("library");});
-                if(h.lib.linked())option("Disconnect Plex",()->push(DISCONNECT));
-                option("Refresh all services",()->{close();h.discover.sync(true);h.tube.sync(true);h.lib.sync();h.toast("Refreshing your services");});
+                    {toggle(channel.getValue(),true,()->h.discover.toggleChannel(channel.getKey(),channel.getValue()));icon("play");appIcon(Home.YOUTUBE);}
+                option(h.lib.linked()?"Refresh Plex":"Connect Plex",()->{close();h.shortcut("library");});icon("library");appIcon(Home.PLEX);
+                if(h.lib.linked()){option("Disconnect Plex",()->push(DISCONNECT));icon("undo");}
+                option("Refresh all services",()->{close();h.discover.sync(true);h.tube.sync(true);h.lib.sync();h.toast("Refreshing your services");});icon("refresh");
                 break;
             case YOUTUBE:
                 heading="YouTube";
@@ -381,17 +420,13 @@ final class Panels {
                 heading="Disconnect Plex?";sub="Clears Plex access, artwork and saved Plex titles for every profile on this TV.";
                 option("Keep connected",this::previous);
                 option("Disconnect",()->{h.lib.disconnect();h.catalog.forgetLibrary();h.finder.clear();h.resetHome();});break;
-            case VISIBLE:
-                heading="Show or hide apps";sub="Hidden apps also leave your favourites.";
-                ArrayList<String> visible=new ArrayList<>(h.all.keySet());
-                visible.sort((a,b)->h.all.get(a).name.compareToIgnoreCase(h.all.get(b).name));
-                for(String id:visible){toggle(h.all.get(id).name,!h.hiddenApps.contains(id),()->visibility(id));appIcon(id);}
-                break;
+            case MANAGE_APPS:h.apps.list(this);break;
+            case APP_INFO:h.apps.details(this);break;
+            case APP_UPDATES:SetupStore.updates(this,h);break;
             case PINS:
                 heading="Favourite apps";sub="Choose your home screen apps.";
                 ArrayList<String> apps=new ArrayList<>(h.all.keySet());
                 apps.sort((a,b)->h.all.get(a).name.compareToIgnoreCase(h.all.get(b).name));
-                apps.removeAll(h.hiddenApps);
                 for(String id:apps){toggle(h.all.get(id).name,h.fav.contains(id),()->pin(id));appIcon(id);}
                 break;
             case APP:
@@ -400,14 +435,17 @@ final class Panels {
                 if(h.page==APPS||h.page==FOR_YOU&&h.fav.contains(app)){option("Move",()->mover.start(app));icon("reorder");}
                 boolean pinned=h.fav.contains(app);
                 option(pinned?"Unpin from home":"Pin to home",()->{pin(app);close();});icon(pinned?"unpin":"pin");
-                option("Hide from Apps",()->{visibility(app);close();});icon("hide");
-                option("Show or hide apps",()->push(VISIBLE));icon("visible");
-                if(Home.YOUTUBE.equals(app)){option("YouTube subscriptions",()->push(YOUTUBE));icon("play");}
+                if(h.all.containsKey(app)&&!h.all.get(app).shop().isEmpty()){
+                    option("Check for updates",()->SetupStore.update(h,app));icon("download");
+                }else if(StoreData.shop(app)){option("App updates",()->push(APP_UPDATES));icon("download");}
                 break;
             case TITLE:
                 heading=media.title;sub=media.sub;
                 option(h.watchText(media),()->{close();h.play(media);});icon("play");
                 if(media.kind.equals("clip"))break;
+                if(media.origin==Title.VIDEO&&h.services.shown(Home.YOUTUBE)){
+                    option("Open YouTube Home",()->{close();h.shortcut("youtube-home");});icon("home");
+                }
                 if(media.origin==Title.VIDEO&&h.tube.hasRecent(media.id)){
                     option("Remove from recently opened",()->{close();h.tube.forget(media.id);});icon("history");
                 }
@@ -434,7 +472,7 @@ final class Panels {
                 option("Reset recommendations",()->{h.catalog.clearPreferences();previous();});break;
             case REMOTE:
                 heading="Remote shortcuts";
-                sub="Home opens "+Navigation.NAMES[h.landing]+". Change it in Settings → Home screen → Home button.\n\nHold Menu for voice input when available. Select Search to type.\n\nTap Menu on Library to arrange rows. On a tile, Menu opens its actions.\n\nPlay opens the selected title or submits a search. Back returns to the previous view.\n\nFire TV manages the microphone and holding Home.";
+                sub="Home opens "+Navigation.NAMES[h.landing]+". Change it in Settings → Home screen → Home button.\n\nHold Menu for quick settings. Edit them in Settings → Home screen → Quick settings.\n\nTap Menu on Library to arrange rows. On a tile, Menu opens its actions.\n\nPlay opens the selected title or submits a search. Back returns to the previous view.\n\nFor voice search, choose the microphone in Search. On Fire TV you can use your phone.";
                 if(h.touch!=null)sub+="\n\nOn a phone, swipe to move, tap to select or hold for Menu.";
                 option("Done",this::previous);break;
             case ABOUT:
@@ -447,7 +485,7 @@ final class Panels {
                 option("Done",this::previous);break;
             case ERASE:
                 heading="Reset Simply TV?";
-                sub="This removes every profile, PIN, sign-in, watchlist, preference and downloaded file in Simply TV on this device. Google setup will need to be added again.\n\nOther apps, online accounts and the Home helper stay in place. Device permissions may remain enabled.";
+                sub="This removes every profile, PIN, sign-in, watchlist, preference and downloaded file in Simply TV on this device.\n\nOther apps, online accounts, Drive backups and the Home helper stay in place. Device permissions may remain enabled.";
                 option("Cancel",this::previous);
                 option("Continue",h.guard::confirmErase);break;
             case ERASE_CONFIRM:

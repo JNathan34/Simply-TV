@@ -42,9 +42,9 @@ install_apk() {
 }
 if [ "$mode" = install ]; then
     printf '%s\n' 'This installs Simply TV and enables an offline accessibility helper for all TV profiles.' \
-     'It recognises Amazon Home windows and cannot read screen contents or keystrokes.' \
-     'To leave the Home button alone, choose app-only instead.'
-    printf 'Enable and test the Home button? [y/N] '
+     'Android sends it keys across apps. It checks only Menu, forwards all keys and saves none.' \
+     'It detects the Amazon Home window without reading screens. Choose app-only to skip it.'
+    printf 'Enable Home and hold-Menu shortcuts and test Home? [y/N] '
     IFS= read -r answer
     case "$answer" in y|Y|yes|YES) ;; *) mode=app-only ;; esac
 fi
@@ -85,8 +85,20 @@ change_home() {
     elif [ "$old" = null ] || [ "$old" = "$new" ]; then return
     elif [ -z "$new" ]; then target=0; fi
     [ "$(read_services)" = "$old" ] || die 'Settings changed while reading. Please try again.'
-    write_services "$new"
-    if [ "$target" != "$previous" ]; then tv "settings put secure accessibility_enabled $target"; fi
+    rebind=0
+    if [ "$mode" = install ] && [ "$old" != "${other:-null}" ]; then
+        # Fire OS 7 can keep a running helper's old permissions after an APK update.
+        # Rebind our entry only and preserve any other accessibility services.
+        write_services "$other"
+        sleep 1
+        [ "$(read_services)" = "${other:-null}" ] || die 'Services changed while updating. Please retry.'
+        rebind=1
+    fi
+    if ! write_services "$new"; then
+        if [ "$rebind" = 1 ] && [ "$(read_services)" = "${other:-null}" ]; then write_services "$old"; fi
+        die 'Could not apply the shortcut. Check the connection and try again.'
+    fi
+    if [ "$rebind" = 1 ] || [ "$target" != "$previous" ]; then tv "settings put secure accessibility_enabled $target"; fi
     sleep 2
     current=$(read_services)
     wanted=${new:-null}

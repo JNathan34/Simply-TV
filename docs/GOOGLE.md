@@ -1,24 +1,49 @@
 # Google on Simply TV
 
-**This is optional.** Apps, the Home shortcut, wallpapers, public channels and Plex work without Google setup. The release includes no shared Google account, client secret or search key. The PC step is needed once for a new installation. After that you can add profiles by QR code from the TV.
+## Sign in on the TV
 
-| Feature | What you supply |
-|---|---|
-| Profile QR sign-in | Your own Google Cloud **TVs and Limited Input devices** client JSON |
-| YouTube subscriptions | The same client, the YouTube Data API v3 and read-only consent |
-| Submitted YouTube searches and UK trending videos | A restricted YouTube Data API key |
+1. Choose **Sign in with Google** on the welcome screen. On an existing installation, hold **Menu**, select the profile picture beside the cog, then **Add account**.
+2. Scan the QR code with your phone. Check you’re on Google’s site, enter the displayed code and choose your account. Only enter a code you just requested. Never send a code or screenshot to anyone.
+3. Review the request for your name, photo and access to the individual Drive files the app uses. If YouTube is installed, you may also be offered read-only access to subscriptions in the same request. With Drive permission, Simply TV checks for its own backup. Pick **Restore layout** to use it or skip to leave it untouched. You can use **Continue as guest** without Google.
+4. Pick the apps you want and complete setup. Your Google profile stays separate from the sign-ins used by Plex, YouTube and other apps.
 
-## 1. Create a TV client
+The official download includes QR sign-in. You don’t need a PC, a developer project or a key for these steps. [How the sign-in service works](https://simply-tv-signin.jacobnathan1718.workers.dev/privacy)
+
+## Save and restore your layout
+
+With Drive access, automatic backup starts after first setup on an account with no previous backup. Simply TV creates **Simply TV layout.json** in My Drive. The TV looks for its own app marker and checks the owner and sharing status. Keep the file private. Avoid making duplicate copies in Drive.
+
+When you set up another TV, choose the same Google account. A restore can change shared settings for everyone on that TV. If you skip an existing backup, automatic saves stay paused on this TV so it won’t replace the old layout.
+
+Open **Settings → Accounts & sign-in → Layout backup** to back up now, restore, pause changes, reconnect or disconnect. To erase the cloud copy, turn off automatic saves on your TVs and delete the file in My Drive. Removing a TV profile clears its local connection.
+
+## Optional YouTube connection
+
+If you approved read-only YouTube access with Google sign-in, subscriptions and recent uploads sync automatically. If you have an older profile, installed YouTube later or skipped that permission, choose **Settings → Accounts & sign-in → YouTube → Connect YouTube**. Use the same Google account. It never takes a session from the YouTube app. Google may display a warning or limit access to this sensitive permission while verification is pending. You can cancel and keep using your profile.
+
+## If it stops working
+
+- **Expired code** — Go back and request a new one. Confirm only the code on your current TV.
+- **Account blocked** — Check for a managed account restriction. Google applies [limits on unverified permissions](https://support.google.com/cloud/answer/7454865). If Google blocks a permission, leave that feature off.
+- **No backup** — Check the correct account is selected, Drive access was approved, the file is private, and both devices use the same Google project. Open **Layout backup → Restore from Drive**.
+- **Missing YouTube history** — Google’s API [doesn’t expose the live watch-history playlist](https://developers.google.com/youtube/v3/docs/playlistItems/list) or [the YouTube Home feed](https://developers.google.com/youtube/v3/docs/activities/list). Simply TV uses local opens and recent uploads from connected channels.
+- **No global YouTube search results** — The optional search key below is for searching the wider YouTube catalogue. Local results and connected uploads are separate.
+
+## Advanced options for private installations
+
+Skip this section for normal TV sign-in. A TV client supplied through **Google setup** overrides the hosted client for new connections on that TV. Existing refresh grants stay tied to their original issuer. Replacing a private client can require reconnecting. Earlier installations keep working with their saved grants. A different Google project cannot find a layout saved by the official client.
+
+### 1. Create a TV client
 
 1. Open [Google Cloud](https://console.cloud.google.com/projectcreate). Choose or create a personal project. Keep the same project selected throughout.
 2. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), set up the consent screen if prompted. Use an app name you recognise, such as **My Simply TV**, and your support address.
 3. For a private test, select **External** and **Testing** under [Audience](https://console.cloud.google.com/auth/audience), then add the Google accounts that will sign in as test users. Workspace accounts may have extra restrictions.
-4. For YouTube sync, enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com). Under [Data Access](https://console.cloud.google.com/auth/scopes), include basic OpenID profile access and, if needed, `https://www.googleapis.com/auth/youtube.readonly`. No write access is needed.
+4. For layout backup enable the [Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) and authorise the [per-file scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) `https://www.googleapis.com/auth/drive.file` alongside OpenID and profile. For YouTube sync, enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com). Under [Data Access](https://console.cloud.google.com/auth/scopes), include basic OpenID profile access and, if needed, `https://www.googleapis.com/auth/youtube.readonly`. No write access is needed.
 5. Open [Clients](https://console.cloud.google.com/auth/clients) and choose **Create client → TVs and Limited Input devices**. Give it a name, create it and download its JSON. Keep this file private.
 
 A desktop or web client uses a different flow. See [Google’s TV sign-in guide](https://developers.google.com/identity/protocols/oauth2/limited-input-device) if the TV client type is unavailable.
 
-## 2. Optional search key
+### 2. Optional search key
 
 Skip this if you only want to use profiles or subscriptions. The keyboard and voice input work independently of this key. Available matches from Plex, apps, listings and loaded channel feeds still appear. Search stays inside Simply TV.
 
@@ -33,31 +58,14 @@ Skip this if you only want to use profiles or subscriptions. The keyboard and vo
 
 Check [Google's API key restrictions](https://cloud.google.com/docs/authentication/api-keys) and project quotas. Setup never asks for billing. There is no need to enable a paid service to use the launcher. If an API is unavailable, leave that feature off.
 
-## 3. Send the setup to the TV
+### 3. Send the setup to the TV
 
 1. Install Simply TV first. Keep ADB Debugging on during this step. Open **Google setup** in the same [Windows Setup](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe) version.
-2. Enter the Fire TV’s IP address, select the downloaded TV client JSON and enter the optional restricted search key. Empty fields leave existing settings unchanged.
+2. Enter the Fire TV’s IP address, choose the TV client file, enter a restricted search key or supply both. Empty fields leave existing settings unchanged.
 3. Select **Send to TV** and approve this PC on the TV if needed. The installer checks the installed launcher against its embedded APK and sends the configuration over a short, encrypted ADB connection. You can now switch ADB Debugging off.
 
 <p align="center"><img src="images/google-setup.png" width="520" alt="Windows client file picker and optional API key field"></p>
 
-## 4. Scan to sign in
-
-Select the **profile picture** in the top right. In quick settings, select the picture again, then **Add account**.
-
-- **Google + YouTube** uses one code for your profile and read-only YouTube access. You decide which permissions to approve at Google. If the read-only grant or refresh token is missing, the launcher can still save a profile without adding a new YouTube connection.
-- **Google profile only** adds your name and photo. You can add YouTube later under **Settings → Accounts & sign-in → YouTube → Connect YouTube**. Pick the same Google account when prompted.
-
-Scan with your phone, check that you’re on Google’s site, enter the code shown on the TV and review the request. Don't share the code or post a screenshot of it. A profile with a PIN still requires the PIN.
-
-[Google’s TV sign-in flow](https://developers.google.com/identity/protocols/oauth2/limited-input-device) supplies the permissions you approve for Simply TV. Other apps on the device keep their own sessions. Follow the [Plex setup](PERSONALISE.md) to connect your server.
-
-
-## If it stops working
-
-- **Account blocked** — Check the project’s test users and that you downloaded the TV client type.
-- **Reconnect YouTube** — An external app in testing can have [refresh tokens that expire in seven days](https://developers.google.com/identity/protocols/oauth2#expiration). Reconnect on the TV if prompted. Do not publish an unverified consent screen simply to avoid a prompt.
-- **No YouTube row after a search** — Check that YouTube is installed and visible, the key belongs to the right project, the API is enabled, the package and certificate match and there is quota remaining. Search only shows sources with matches.
-- **No YouTube history** — Google’s API [doesn’t expose the live watch-history playlist](https://developers.google.com/youtube/v3/docs/playlistItems/list) or [the YouTube Home feed](https://developers.google.com/youtube/v3/docs/activities/list). Simply TV uses local opens and recent uploads from your subscriptions.
+A project in testing can issue [refresh tokens that expire after seven days](https://developers.google.com/identity/protocols/oauth2#expiration). If prompted, reconnect on the TV. Review publishing and verification requirements before distributing a client.
 
 [Your controls](PERSONALISE.md) · [Privacy and removal](../PRIVACY.md) · [Install guide](INSTALL.md)

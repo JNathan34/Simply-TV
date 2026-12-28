@@ -1,10 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="uk.plexpoint.tvhome" android:versionCode="11" android:versionName="1.2.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="uk.plexpoint.tvhome" android:versionCode="24" android:versionName="1.3.0">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -36,12 +37,16 @@
         </intent>
         <package android:name="com.amazon.tv.settings.v2"/>
     </queries>
-    <application android:label="Simply TV" android:icon="@drawable/icon" android:banner="@drawable/tile"
-        android:usesCleartextTraffic="false" android:allowBackup="false" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+    <application android:label="@string/app_name" android:icon="@drawable/launcher_art" android:banner="@drawable/tile" android:logo="@drawable/tile"
+        android:usesCleartextTraffic="false" android:allowBackup="false" android:hardwareAccelerated="true" android:theme="@style/SimplyTV">
         <provider android:name=".UpdateFile" android:authorities="uk.plexpoint.tvhome.updates"
             android:exported="false" android:grantUriPermissions="true"/>
         <receiver android:name=".Home$ReturnHome" android:exported="true" android:permission="uk.plexpoint.homekey.READY"/>
-        <activity android:name=".Home" android:screenOrientation="landscape" android:launchMode="singleTask" android:exported="true">
+        <activity android:name=".QuickOverlay" android:exported="true" android:permission="uk.plexpoint.homekey.READY"
+            android:theme="@style/QuickOverlay" android:launchMode="singleTask" android:excludeFromRecents="true"
+            android:taskAffinity="uk.plexpoint.tvhome.dashboard" android:finishOnTaskLaunch="true"/>
+        <activity android:name=".Home" android:screenOrientation="landscape" android:launchMode="singleTask" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/launcher_art" android:banner="@drawable/tile" android:logo="@drawable/tile">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>

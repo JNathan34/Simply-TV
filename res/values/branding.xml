@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name" translatable="false">Simply TV</string>
+    <!-- Fire TV can request the package icon instead of the Leanback banner. -->
+    <item type="drawable" name="launcher_art">@drawable/tile</item>
+    <style name="SimplyTV" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">#060811</item>
+        <item name="android:colorBackground">#060811</item>
+        <item name="android:windowContentTransitions">false</item>
+    </style>
+    <style name="QuickOverlay" parent="SimplyTV">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

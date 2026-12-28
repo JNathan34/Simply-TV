@@ -6,8 +6,20 @@ import java.util.*;
 final class SearchRows {
     static final String PLEX="Plex",YOUTUBE="YouTube",CHANNELS="YouTube channels",
         PRIME="Prime Video",NETFLIX="Netflix",BBC="BBC iPlayer",ITV="ITVX",FOUR="Channel 4",
-        LIVE="Live TV",APPS="Apps",SPOTIFY="Spotify";
-    static final List<String> ORDER=Arrays.asList(PLEX,YOUTUBE,CHANNELS,PRIME,NETFLIX,BBC,ITV,FOUR,LIVE,SPOTIFY,APPS);
+        FIVE="5",LIVE="Live TV",APPS="Apps",SPOTIFY="Spotify";
+    static final List<String> ORDER=Arrays.asList(PLEX,YOUTUBE,CHANNELS,PRIME,NETFLIX,BBC,ITV,FOUR,FIVE,LIVE,SPOTIFY,APPS);
+    // Exact commands only. Don't redirect a title just because it contains a service name.
+    static String command(String phrase){
+        String q=query(phrase).toLowerCase(Locale.UK).replace("’","").replace("'","")
+            .replaceFirst("[?.!]$","").replaceFirst("^what is ","whats ").replaceFirst("^show me ","");
+        switch(q){
+            case "whats new on plex":case "new on plex":case "recently added on plex":return "Recently added";
+            case "whats new on youtube":case "new on youtube":return YOUTUBE;
+            case "continue watching":case "continue watching on plex":return "Continue watching";
+            case "my apps":case "open my apps":return "Your apps";
+            default:return "";
+        }
+    }
 
     static String group(Title t){
         switch(t.origin){
@@ -23,6 +35,7 @@ final class SearchRows {
                 if(name.startsWith("bbc"))return BBC;
                 if(name.startsWith("itv"))return ITV;
                 if(name.equals("channel 4")||name.equals("e4")||name.equals("more4")||name.equals("film4"))return FOUR;
+                if(ServiceData.service(name).equals(FIVE))return FIVE;
                 return LIVE;
             default:return "";
         }

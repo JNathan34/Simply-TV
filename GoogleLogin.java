@@ -16,7 +16,7 @@ import java.util.Locale;
 import okhttp3.*;
 import org.json.JSONObject;
 
-/** Google device sign-in with explicit profile-only, combined and reconnect choices. */
+/** Google sign-in with granular consent. Existing profiles may add permissions later. */
 final class GoogleLogin {
     private final Home home;
     private final OkHttpClient client=new OkHttpClient.Builder().followRedirects(false)
@@ -24,8 +24,8 @@ final class GoogleLogin {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     enum Step { OFF, CONNECTING, SCAN, FAILED }
     Step step=Step.OFF;
-    boolean withYouTube,combined;
-    static final String YT_SCOPE="https://www.googleapis.com/auth/youtube.readonly";
+    boolean withYouTube,withDrive,driveOnly,secure;
+    static final String YT_SCOPE=GoogleAuth.YOUTUBE;
     String code="",url="",why="",status="idle";
     Bitmap qr;
     long expires;
@@ -36,7 +36,8 @@ final class GoogleLogin {
         serial++;
         if(work!=null)work.cancel(true);
         client.dispatcher().cancelAll();
-        step=Step.OFF;combined=withYouTube=false;code=url=why="";qr=null;expires=0;status="idle";
+        if(secure)home.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        secure=false;step=Step.OFF;driveOnly=withDrive=withYouTube=false;code=url=why="";qr=null;expires=0;status="idle";
         home.refresh();
     }
     void destroy(){stop();worker.shutdownNow();}
@@ -67,13 +68,23 @@ final class GoogleLogin {
             return out.toByteArray();
         }
     }
-    JSONObject post(String path,FormBody body)throws Exception{
-        Request request=new Request.Builder().url("https://oauth2.googleapis.com/"+path).post(body).build();
+    JSONObject post(Request request)throws Exception{
         try(Response res=client.newCall(request).execute()){
             return new JSONObject(new String(read(res,65536),StandardCharsets.UTF_8));
         }
     }
     private String portrait(String address){
+        try{
+            URL original=new URL(address);
+            if(original.getQuery()==null&&original.getRef()==null&&original.getHost().endsWith(".googleusercontent.com")){
+                String bigger=address.replaceFirst("=(?:s|w|h)[0-9]+(?:-[A-Za-z0-9]+)*$","")+"=s384-c";
+                String hd=downloadPortrait(bigger);
+                if(!hd.isEmpty()||bigger.equals(address))return hd;
+            }
+        }catch(Exception invalid){return "";}
+        return downloadPortrait(address);
+    }
+    private String downloadPortrait(String address){
         try{
             URL url=new URL(address);
             if(!"https".equals(url.getProtocol())||!url.getHost().endsWith(".googleusercontent.com")
@@ -85,14 +96,19 @@ final class GoogleLogin {
                 BitmapFactory.decodeByteArray(b,0,b.length,opt);
                 if(opt.outWidth<=0||opt.outHeight<=0||opt.outWidth>2048||opt.outHeight>2048)return "";
                 opt.inJustDecodeBounds=false;opt.inSampleSize=1;
-                while(Math.max(opt.outWidth,opt.outHeight)>320*opt.inSampleSize)opt.inSampleSize*=2;
+                while(Math.min(opt.outWidth,opt.outHeight)>=768*opt.inSampleSize)opt.inSampleSize*=2;
                 Bitmap pic=BitmapFactory.decodeByteArray(b,0,b.length,opt);
                 if(pic==null)return "";
                 int side=Math.min(pic.getWidth(),pic.getHeight());
                 pic=Bitmap.createBitmap(pic,(pic.getWidth()-side)/2,(pic.getHeight()-side)/2,side,side);
+                if(side>384)pic=Bitmap.createScaledBitmap(pic,384,384,true);
                 ByteArrayOutputStream out=new ByteArrayOutputStream();
-                Bitmap.createScaledBitmap(pic,160,160,true).compress(Bitmap.CompressFormat.JPEG,88,out);
-                return Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
+                for(int quality:new int[]{94,89,80,70,60}){
+                    out.reset();
+                    if(pic.compress(Bitmap.CompressFormat.JPEG,quality,out)&&out.size()<=75000)
+                        return Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
+                }
+                return "";
             }
         }catch(Exception ignored){return "";}
     }
@@ -113,57 +129,91 @@ final class GoogleLogin {
         return new JSONObject().put("id",subject.toString()).put("name",name.substring(0,Math.min(100,name.length())))
             .put("photo",portrait(info.optString("picture")));
     }
-    void start(){home.panels.push(Panels.SIGN_IN);}
-    void combined(){begin(false,true);}
-    void retry(){begin(withYouTube&&!combined,combined);}
-    void start(boolean youtube){begin(youtube,false);}
-    private void begin(boolean youtube,boolean both){
+    // Opportunistically replace a legacy thumbnail during an authorised sync.
+    // Never request wider scopes, retain a bearer, or overwrite a different account.
+    private final java.util.Set<String> checkedPhotos=new java.util.HashSet<>();
+    void upgradePhoto(String owner,String bearer,String source){
+        home.handler.post(()->{
+            if(home.isDestroyed()||!owner.equals(home.accounts.active)||step!=Step.OFF||
+                home.accounts.photo!=null&&home.accounts.photo.getWidth()>=384||!checkedPhotos.add(owner+source))return;
+            worker.execute(()->{
+                try{
+                    JSONObject profile=identity(bearer,true);
+                    if(!owner.equals(profile.optString("id")))return;
+                    String data=profile.optString("photo");
+                    if(data.isEmpty())return;
+                    byte[] bytes=Base64.decode(data,Base64.NO_WRAP);
+                    Bitmap pic=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                    if(pic==null)return;
+                    home.handler.post(()->{
+                        if(home.isDestroyed()||!owner.equals(home.accounts.active)||!home.accounts.ids().contains(owner)
+                            ||home.accounts.photo!=null&&home.accounts.photo.getWidth()>=pic.getWidth())return;
+                        home.pref.edit().putString("identity.image."+owner,data).apply();
+                        home.accounts.photo=pic;home.refresh();
+                    });
+                }catch(Exception ignored){ /* Keep the current picture when offline or permission is absent. */ }
+            });
+        });
+    }
+    void start(){home.welcome.open(true);}
+    void profile(boolean drive){begin(false,drive,false);}
+    void retry(){begin(withYouTube,withDrive,driveOnly);}
+    void start(boolean youtube){begin(youtube,false,false);}
+    void drive(){begin(false,true,true);}
+    private void begin(boolean youtube,boolean drive,boolean existing){
         stop();
-        if(youtube&&!home.accounts.linked()){home.toast("Choose a Google profile first");return;}
+        if((youtube||existing)&&!home.accounts.linked()){home.toast("Choose a Google profile first");return;}
         final String profileId=home.accounts.active;
-        withYouTube=youtube||both;combined=both;
+        final boolean combined=drive&&!existing&&!youtube&&home.all.containsKey(Home.YOUTUBE);
+        withYouTube=youtube;withDrive=drive;driveOnly=existing;
         step=Step.CONNECTING;status="connecting";final int job=serial;
+        int flag=android.view.WindowManager.LayoutParams.FLAG_SECURE;
+        secure=(home.getWindow().getAttributes().flags&flag)==0;
+        if(secure)home.getWindow().addFlags(flag);
         work=worker.submit(()->{
             try{
-                String stored=home.pref.getString("deviceAuth","");
-                if(stored.isEmpty()){fail(job,"Open Simply TV Setup on your PC and choose Google setup.");return;}
-                JSONObject config=new JSONObject(home.lib.unprotect(stored));
-                String id=config.getString("client_id");
-                String scopes=youtube?"openid "+YT_SCOPE:both?"openid profile "+YT_SCOPE:"openid profile";
-                JSONObject r=post("device/code",new FormBody.Builder().add("client_id",id).add("scope",scopes).build());
+                if(!GoogleAuth.available(home)){fail(job,"Google sign-in is unavailable on this build. You can continue as a guest.");return;}
+                GoogleAuth auth=GoogleAuth.signIn(home);
+                String feature=youtube?"youtube":combined?"home":drive?"layout":"profile";
+                JSONObject r=post(auth.start(feature));
+                if(combined&&!r.has("device_code")&&
+                    ("invalid_scope".equals(r.optString("error"))||"invalid_request".equals(r.optString("error")))){
+                    feature="layout";r=post(auth.start(feature));
+                }
+                String scopes=GoogleAuth.scopes(feature);
                 if(!r.has("device_code")){
-                    fail(job,both?"Google couldn’t start combined sign-in. Press Back to try profile only.":"Google couldn’t start sign-in. Try again in a moment.");return;
+                    fail(job,"Google couldn’t start sign-in. Try again in a moment.");return;
                 }
                 String verification=r.getString("verification_url"),userCode=r.getString("user_code");
                 URL dest=new URL(verification);
                 if(!"https".equals(dest.getProtocol())||!(dest.getHost().equals("google.com")||
-                        dest.getHost().endsWith(".google.com"))||dest.getUserInfo()!=null)throw new IOException();
+                        dest.getHost().endsWith(".google.com"))||dest.getUserInfo()!=null||dest.getPort()!=-1||
+                        !userCode.matches("[A-Za-z0-9 -]{4,24}"))throw new IOException();
                 Bitmap bits=makeQR(verification);
                 final long until=SystemClock.elapsedRealtime()+r.getLong("expires_in")*1000L;
                 int wait=Math.max(5,r.optInt("interval",5));
                 update(job,()->{step=Step.SCAN;qr=bits;code=userCode;url=verification;expires=until;status="scan";});
-                FormBody poll=new FormBody.Builder().add("client_id",id).add("client_secret",config.getString("client_secret"))
-                    .add("device_code",r.getString("device_code")).add("grant_type","urn:ietf:params:oauth:grant-type:device_code").build();
+                Request poll=auth.poll(r.getString("device_code"));
                 while(job==serial&&SystemClock.elapsedRealtime()<until){
                     Thread.sleep(wait*1000L);
                     if(job!=serial)return;
                     if(SystemClock.elapsedRealtime()>=until)break;
                     JSONObject result;
-                    try{result=post("token",poll);}catch(IOException offline){wait=Math.min(60,wait+5);continue;}
+                    try{result=post(poll);}catch(IOException offline){wait=Math.min(60,wait+5);continue;}
                     if(result.has("access_token")){
                         update(job,()->{status="confirming";step=Step.CONNECTING;code=url="";qr=null;});
                         String bearer=result.getString("access_token");
-                        JSONObject who=identity(bearer,!youtube);
+                        JSONObject who=identity(bearer,!youtube&&!existing);
+                        if((youtube||existing)&&!profileId.equals(who.getString("id"))){
+                            fail(job,"Choose the same Google account as your TV profile. No changes were saved.");return;
+                        }
                         if(youtube){
-                            if(!profileId.equals(who.getString("id"))){
-                                fail(job,"Choose the same Google account as your TV profile. No changes were saved.");return;
-                            }
                             String refresh=result.optString("refresh_token","");
                             if(!YouTubeData.readOnly(result.optString("scope",scopes))||refresh.isEmpty()){
                                 fail(job,"Allow read-only YouTube access on your phone to sync subscriptions.");return;
                             }
                             if(job!=serial)return;
-                            String sealed=home.lib.protect(new JSONObject().put("owner",profileId).put("refresh",refresh).toString());
+                            String sealed=auth.grant(home,profileId,refresh);
                             update(job,()->{
                                 if(!profileId.equals(home.accounts.active)){stop();return;}
                                 stop();
@@ -172,16 +222,27 @@ final class GoogleLogin {
                             return;
                         }
                         String refresh=result.optString("refresh_token","");
-                        boolean consent=both&&!refresh.isEmpty()&&YouTubeData.readOnly(result.optString("scope",scopes));
-                        String grant=consent?home.lib.protect(new JSONObject().put("owner",who.getString("id"))
-                            .put("refresh",refresh).toString()):"";
+                        // Store only features Google actually granted. Never infer YouTube from a profile token.
+                        String approved=result.optString("scope","home".equals(feature)?"":scopes);
+                        boolean consent=drive&&!refresh.isEmpty()&&GoogleAuth.hasScope(approved,GoogleAuth.DRIVE);
+                        boolean videos="home".equals(feature)&&!refresh.isEmpty()&&YouTubeData.readOnly(approved);
+                        String grant=consent||videos?auth.grant(home,who.getString("id"),refresh):"";
+                        if(existing&&!consent){
+                            fail(job,"Allow access to the Simply TV layout file to back up your layout.");return;
+                        }
                         byte[] profile=who.toString().getBytes(StandardCharsets.UTF_8);
                         if(job!=serial)return;
                         update(job,()->{
                             try{
-                                String imported=home.accounts.accept(profile,grant);
+                                if(!profileId.equals(home.accounts.active)||home.guard.locked){stop();return;}
+                                if(existing){
+                                    stop();home.layouts.connect(profileId,grant);home.layouts.find(false);return;
+                                }
+                                String imported=home.accounts.accept(profile,videos?grant:"");
+                                if(consent)home.layouts.connect(imported,grant);
+                                home.welcome.signed(imported,consent);
                                 stop();
-                                String note=consent?"Google and YouTube connected":both?"Google connected · No new YouTube access":"Signed in with Google";
+                                String note=drive&&!consent?"Signed in · Backup permission wasn’t granted":"Signed in with Google";
                                 home.guard.imported(imported,note);
                             }catch(Exception error){fail(job,"Couldn’t save your profile. Please try again.");}
                         });

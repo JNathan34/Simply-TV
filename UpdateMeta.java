@@ -38,11 +38,15 @@ final class UpdateMeta {
         return "release-assets.githubusercontent.com".equals(next.getHost())||"objects.githubusercontent.com".equals(next.getHost());
     }
     void copy(InputStream in,OutputStream out)throws Exception{
+        copy(in,out,null);
+    }
+    void copy(InputStream in,OutputStream out,java.util.function.IntConsumer progress)throws Exception{
         MessageDigest hash=MessageDigest.getInstance("SHA-256");
         byte[] block=new byte[32768];int total=0;
         for(int n;(n=in.read(block))!=-1;){
             if(n>bytes-total||Thread.interrupted())throw new IOException("Interrupted or oversized");
             hash.update(block,0,n);out.write(block,0,n);total+=n;
+            if(progress!=null)progress.accept(total);
         }
         StringBuilder hex=new StringBuilder();
         for(byte b:hash.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));

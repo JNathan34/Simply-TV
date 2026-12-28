@@ -19,11 +19,19 @@
 !/checks/
 /checks/*
 !/checks/*Check.java
+!/checks/signin.test.mjs
+!/signin/
+/signin/*
+!/signin/worker.mjs
+!/signin/pages.mjs
+!/signin/wrangler.jsonc
+!/signin/README.md
 !/checks/Test*.ps1
 !/checks/Test*.sh
 !/checks/frames.py
 !/checks/RenderSounds.py
 !/checks/preview/
+!/checks/remote/
 # Local device tools, private snapshots and all build products stay outside Git.
 /build/
 /local/

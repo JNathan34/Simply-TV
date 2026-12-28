@@ -3,5 +3,6 @@
     android:packageNames="com.amazon.tv.launcher"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canRetrieveWindowContent="false"
-    android:canRequestFilterKeyEvents="false"
+    android:canRequestFilterKeyEvents="true"
+    android:accessibilityFlags="flagRequestFilterKeyEvents"
     android:notificationTimeout="0"/>

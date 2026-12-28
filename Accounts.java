@@ -79,10 +79,12 @@ final class Accounts {
             byte[] raw=Base64.decode(picture,Base64.NO_WRAP);
             BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
             BitmapFactory.decodeByteArray(raw,0,raw.length,bounds);
-            if(bounds.outWidth<1||bounds.outHeight<1||bounds.outWidth>256||bounds.outHeight>256)
+            if(bounds.outWidth<1||bounds.outHeight<1||bounds.outWidth>384||bounds.outHeight>384)
                 throw new IOException("Invalid portrait");
         }
-        Set<String> ids=ids();ids.add(id);
+        Set<String> ids=ids();
+        if(picture.isEmpty()&&ids.contains(id))picture=pref.getString("identity.image."+id,"");
+        ids.add(id);
         SharedPreferences.Editor edit=pref.edit().putStringSet(IDS,ids).putString("identity.name."+id,display)
             .putString("identity.image."+id,picture);
         if(!youtube.isEmpty())edit.putString("local."+id+".yt.grant",youtube).remove("local."+id+".yt.expired");
@@ -142,7 +144,7 @@ final class Accounts {
                             String encrypted=home.lib.protect(setup.toString());
                             if(!new JSONObject(home.lib.unprotect(encrypted)).getString("client_id").equals(setup.getString("client_id")))
                                 throw new IOException("Cannot save setup");
-                            changes.putString("deviceAuth",encrypted);fields++;
+                            changes.putString("deviceAuth",encrypted).putBoolean("privateGoogleClient",true);fields++;
                         }
                         if(payload.has("search_key")){
                             String keyText=payload.getString("search_key");

@@ -1,0 +1,38 @@
+<!-- Unplated Simply TV ribbon, using the geometry of docs/brand/mark.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt" android:width="96dp" android:height="96dp"
+    android:viewportWidth="96" android:viewportHeight="96">
+    <path android:pathData="M11.3,17.4 L40,30 L36.9,38.071 L11.3,52.85 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="11" android:startY="17" android:endX="37" android:endY="48"
+                android:startColor="#98fff5" android:endColor="#06ccdf"/>
+        </aapt:attr>
+    </path>
+    <group>
+        <clip-path android:pathData="M26.6,8.566 L79.6,39.166 A10.2,10.2 0,0 1,79.6 56.834 L26.6,87.434 A10.2,10.2 0,0 1,16.4 69.766 L54.1,48 L16.4,26.234 A10.2,10.2 0,1 1,26.6 8.566 Z"/>
+        <path android:pathData="M0,0 H96 V96 H0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="20" android:startY="59" android:endX="82" android:endY="33">
+                    <item android:offset="0" android:color="#ad86fa"/>
+                    <item android:offset="0.28" android:color="#6479fc"/>
+                    <item android:offset="1" android:color="#7cedff"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M7,4 H68 V49 H7 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="7" android:startY="0" android:endX="63" android:endY="0">
+                    <item android:offset="0" android:color="#4775f5"/>
+                    <item android:offset="0.55" android:color="#5ca9fa"/>
+                    <item android:offset="1" android:color="#0071dbff"/>
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M16.4,69.766 Q21.5,66.82 26.6,69.766 L45.45,80.65 L29,96 H5 V76.35 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:startX="5" android:startY="91" android:endX="42" android:endY="77"
+                    android:startColor="#3972f5" android:endColor="#85f6ff"/>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

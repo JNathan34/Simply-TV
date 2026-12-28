@@ -5,97 +5,108 @@ import static uk.plexpoint.tvhome.Home.*;
 import static uk.plexpoint.tvhome.Screen.*;
 import static uk.plexpoint.tvhome.Catalog.*;
 
-/** Home rows, optional feeds, tabs and visual preferences each have a short view. */
+/** One choice at a time. Home and Library share the same row controls. */
 final class HomeEditor {
-    static final String[] GROUPS={"Home rows","Add rows","Top tabs","Appearance"};
-    static final String[] LIBRARY_GROUPS={"Library rows","Add rows"};
-    String[] groups=GROUPS;
+    private static final String ADD="Add a row",SOURCES="More services",RESET="Reset Library rows";
     boolean library;
     static final String[] STYLE={"Wallpapers","Accent colour","App size","Spotlight","Slideshow",
-        "Show clock","Reduce motion","Reset layout"};
+        "Show clock","Show weather","Reduce motion","Reset layout"};
     static final String[] SIZES={"Small","Medium","Large"};
-    static final String[] SPOT={"For you","Continue watching","Recently added","YouTube"};
+    static final String[] SPOT={"Plex picks","Continue watching","Recently added","Highly rated"};
     final Panels panels;
     final Home h;
     final ArrayList<String> labels=new ArrayList<>();
     int group,index;
-    boolean onBar=true;
+    int action=-1;
     String moving;
     float slide;
     HomeEditor(Panels p){panels=p;h=p.h;}
-    void open(boolean library){
-        this.library=library;groups=library?LIBRARY_GROUPS:GROUPS;
+    void open(int mode){
+        library=mode==Panels.LIBRARY_LAYOUT;
         int page=library?LIBRARY:FOR_YOU;
-        if(h.page!=page||h.nav!=page)h.selectPage(page);
-        labels.clear();
+        if((mode==Panels.LAYOUT||library)&&(h.page!=page||h.nav!=page))h.selectPage(page);
         h.row=0;h.screen.reconcile();
-        group=0;onBar=true;reset();
+        start(mode==Panels.TOP_TABS?2:mode==Panels.APPEARANCE?3:0);
     }
-    String diagnostic(){return group+"/"+index+"/"+onBar+"/"+(moving!=null);}
-    void reset(){moving=null;index=0;slide=0;reload();}
+    String diagnostic(){return group+"/"+index+"/"+action+"/"+(moving!=null);}
+    void start(int next){
+        group=next;moving=null;action=-1;index=0;slide=0;labels.clear();reload();
+        if(group==0&&labels.size()>1)index=1;
+    }
     void reload(){
         if(moving!=null)return;
         String current=label();labels.clear();
         if(group<2){
-            for(String name:h.catalog.choices(library).keySet())if(h.catalog.hiddenRows(library).contains(name)==(group==1))labels.add(name);
-            if(group==1){labels.add("More services");if(library)labels.add("Reset Library rows");}
+            if(group==0)labels.add(ADD);
+            for(String name:h.catalog.choices(library).keySet())
+                if(h.catalog.hiddenRows(library).contains(name)==(group==1))labels.add(name);
+            if(group==1){labels.add(SOURCES);if(library)labels.add(RESET);}
         }else if(group==2)for(int id:Navigation.OPTIONAL)labels.add(Navigation.NAMES[id]);
         else Collections.addAll(labels,STYLE);
         if(labels.contains(current))index=labels.indexOf(current);
+        else action=-1;
         index=clamp(index,labels.size());
-        if(labels.isEmpty())onBar=true;
     }
     String label(){return labels.isEmpty()?"":labels.get(clamp(index,labels.size()));}
-    boolean moreServices(){return group==1&&label().equals("More services");}
-    boolean resetLibrary(){return library&&group==1&&label().equals("Reset Library rows");}
+    private boolean moreServices(){return group==1&&label().equals(SOURCES);}
+    private boolean resetLibrary(){return library&&group==1&&label().equals(RESET);}
     void key(int k){
         reload();
         if(moving!=null){
             if(k==UP||k==DOWN){
-                int next=clamp(index+(k==DOWN?1:-1),labels.size());
+                int next=Math.max(1,clamp(index+(k==DOWN?1:-1),labels.size()));
                 Collections.swap(labels,index,next);index=next;
             }else if(k==OK||k==BACK||k==MENU){
                 String name=moving;moving=null;
-                if(k==OK)h.catalog.commitOrder(library,labels);
+                if(k==OK)h.catalog.commitOrder(library,new ArrayList<>(labels.subList(1,labels.size())));
                 reload();index=Math.max(0,labels.indexOf(name));
             }
             return;
         }
-        if(k==BACK){if(!onBar)onBar=true;else panels.previous();return;}
-        if(onBar){
-            if(k==MENU){panels.close();return;}
-            if(k==LEFT||k==RIGHT){
-                int next=clamp(group+(k==RIGHT?1:-1),groups.length);
-                if(next!=group){group=next;labels.clear();reset();}
-            }else if((k==OK||k==DOWN)&&!labels.isEmpty())onBar=false;
+        if(action>=0){
+            if(k==BACK||k==MENU||k==LEFT&&action==0)action=-1;
+            else if(k==LEFT||k==RIGHT)action=k==LEFT?0:1;
+            else if(k==OK){
+                int chosen=action;action=-1;
+                if(chosen==0){
+                    if(labels.size()>2)moving=label();else h.toast("Add another row to move this one");
+                }else if(label().equals(APPS_ROW))panels.push(Panels.PINS);
+                else{
+                    String hidden=label();h.catalog.setRow(library,hidden,false);reload();
+                    h.toast("Hidden. Use Add a row to bring it back.");
+                }
+            }else if(k==UP||k==DOWN){action=-1;index=clamp(index+(k==UP?-1:1),labels.size());}
             return;
         }
-        if(k==UP||k==DOWN){
-            if(k==UP&&index==0)onBar=true;
-            else index=clamp(index+(k==UP?-1:1),labels.size());
+        if(k==BACK||k==MENU){
+            if(group==1){start(0);index=0;}else panels.previous();
             return;
         }
+        if(k==UP||k==DOWN){index=clamp(index+(k==UP?-1:1),labels.size());return;}
         if(group==0){
-            if(k==LEFT){onBar=true;return;}
-            if(k==OK){if(labels.size()>1)moving=label();else h.toast("Add another row to rearrange");}
-            if(k==RIGHT||k==MENU){
-                if(label().equals(APPS_ROW)){panels.push(Panels.PINS);return;}
-                h.catalog.setRow(library,label(),false);reload();
+            if(k==LEFT){panels.previous();return;}
+            if(k==OK||k==RIGHT){
+                if(index==0)start(1);else action=label().equals(APPS_ROW)&&labels.size()==2?1:0;
             }
         }else if(group==1){
-            if(k==LEFT){onBar=true;return;}
+            if(k==LEFT){start(0);index=0;return;}
             if(k==RIGHT||k==OK){
                 if(moreServices()){panels.push(Panels.SOURCES);return;}
                 if(resetLibrary()){panels.push(Panels.RESET_LIBRARY);return;}
-                String name=label();h.catalog.setRow(library,name,true);reload();h.toast(library?"Added to Library":"Added to For you");
+                String added=label();h.catalog.setRow(library,added,true);start(0);
+                index=Math.max(0,labels.indexOf(added));h.toast(library?"Added to Library":"Added to For you");
             }
         }else if(group==2&&(k==OK||k==LEFT||k==RIGHT)){
             int id=Navigation.OPTIONAL[index];
-            h.tabs.set(id,k==OK?!h.tabs.visible(id):k==RIGHT);h.save();
+            if(!h.tabs.set(id,k==OK?!h.tabs.visible(id):k==RIGHT)){
+                h.toast("Keep For you or Apps on");return;
+            }
+            if(!h.tabs.visible(h.page))h.selectPage(h.tabs.landing(h.landing));
+            h.save();
         }else if(group==3&&(k==OK||k==LEFT||k==RIGHT)){
             int direction=k==LEFT?-1:1;
-            if(index==0||index==7){
-                if(k==LEFT)onBar=true;else panels.push(index==0?Panels.WALLPAPERS:Panels.RESET);
+            if(index==0||index==8){
+                if(k==LEFT)panels.previous();else panels.push(index==0?Panels.WALLPAPERS:Panels.RESET);
                 return;
             }
             switch(index){
@@ -104,10 +115,11 @@ final class HomeEditor {
                 case 3:h.spotlight=(h.spotlight+direction+4)%4;h.hero=0;break;
                 case 4:h.rotate=k==OK?!h.rotate:k==RIGHT;break;
                 case 5:h.showClock=k==OK?!h.showClock:k==RIGHT;break;
-                case 6:h.reduceMotion=k==OK?!h.reduceMotion:k==RIGHT;break;
+                case 6:h.weather.set(k==OK?!h.weather.enabled():k==RIGHT);break;
+                case 7:h.reduceMotion=k==OK?!h.reduceMotion:k==RIGHT;break;
             }
             h.save();
-        }else if(k==MENU)panels.close();
+        }
     }
     String value(int i){
         if(group==3){
@@ -117,46 +129,42 @@ final class HomeEditor {
         }
         return "";
     }
+
     void draw(Screen s){
         reload();s.softBackground();
-        s.text(library?"Customise Library":"Customise home",80,90,41,WHITE,s.regular);
-        s.portrait(1170,72,28,false);
-        float x=78;
-        for(int i=0;i<groups.length;i++){
-            float w=s.measure(groups[i],21,s.medium)+46;
-            s.tab(groups[i],x+w/2,154,w,i==group,i==group&&onBar,false);
-            x+=w+10;
-        }
-        s.glass(78,214,538,434,30,true);
-        float target=Math.max(0,Math.min(index-2,labels.size()-6));
-        slide=s.ease(slide,target,54,.002f);
-        s.c.save();s.c.clipRect(87,226,606,636);
+        String title=group==2?"Top tabs":group==3?"Appearance":group==1?ADD:library?"Customise Library":"Customise home";
+        s.text(title,80,94,41,WHITE,s.regular);
+        s.portrait(1170,79,28,false);
+        s.glass(78,146,528,512,30,true);
+        float target=Math.max(0,Math.min(index-3,labels.size()-7));
+        slide=s.ease(slide,target,62,.002f);
+        s.c.save();s.c.clipRect(86,158,598,646);
         for(int i=0;i<labels.size();i++){
-            float cy=261+(i-slide)*68;
-            if(cy<198||cy>674)continue;
-            boolean here=index==i,focus=here&&!onBar;
+            float cy=192+(i-slide)*70;
+            if(cy<122||cy>683)continue;
+            boolean here=index==i,focus=here&&action<0;
             int fg=focus?INK:WHITE;
-            if(here)s.box(93,cy-30,507,60,18,focus?s.accent:0x1ef0f7ff);
-            float from=117,right=575;
+            if(here)s.box(93,cy-31,498,62,18,focus?s.accent:0x34ffffff);
+            float from=117,right=566;
             if(group==0){
-                if(moving!=null&&here)s.glyph("move",125,cy,fg);
-                else for(int j=-1;j<=1;j++)for(int col=0;col<2;col++)s.disc(120+7*col,cy+7*j,1.9f,focus?0xb5152027:0x9bdae4ef);
-                from=151;
+                if(i==0)s.glyph("add",125,cy,fg);
+                else if(moving!=null&&here)s.glyph("move",125,cy,fg);
+                else for(int j=-1;j<=1;j++)for(int col=0;col<2;col++)s.disc(120+7*col,cy+7*j,1.9f,focus?0xad17191a:0x99ffffff);
+                from=154;
             }
             String val=value(i);
-            boolean toggle=group==2||group==3&&i>=4&&i<=6;
+            boolean toggle=group==2||group==3&&i>=4&&i<=7;
             float room=right-from-(toggle?69:val.isEmpty()?47:s.measure(val,17,s.medium)+27);
-            s.text(s.fit(shortName(labels.get(i)),room,20,s.medium),from,cy+7,20,fg,s.medium);
+            s.text(s.fit(shortName(labels.get(i)),room,21,s.medium),from,cy+7,21,fg,s.medium);
             if(toggle){
-                boolean enabled=group==2?h.tabs.visible(Navigation.OPTIONAL[i]):i==4?h.rotate:i==5?h.showClock:h.reduceMotion;
+                boolean enabled=group==2?h.tabs.visible(Navigation.OPTIONAL[i]):i==4?h.rotate:i==5?h.showClock:i==6?h.weather.enabled():h.reduceMotion;
                 s.toggle(right-44,cy,enabled,focus);
             }else if(!val.isEmpty())s.right(val,right,cy+6,17,focus?0xff394c60:MUTED,s.medium);
             else if(group==1&&h.catalog.choices(library).containsKey(labels.get(i)))s.glyph("add",right-9,cy,fg);
-            else if(group!=0)s.chevron(right-8,cy,fg);
-            else if(here&&moving==null)s.glyph(labels.get(i).equals(APPS_ROW)?"appearance":"hide",right-8,cy,fg);
+            else if(moving==null)s.chevron(right-8,cy,fg);
         }
         s.c.restore();
-        if(labels.size()>6)s.box(607,238+slide*382/labels.size(),3,382*6/labels.size(),2,0x77ffffff);
+        if(labels.size()>7)s.box(597,162+slide*480/labels.size(),3,480*7/labels.size(),2,0x77ffffff);
         preview(s);
     }
     static String shortName(String label){
@@ -164,8 +172,16 @@ final class HomeEditor {
         if(label.startsWith("Recently opened on this TV"))return "Recently opened on YouTube";
         return label;
     }
+    private void button(Screen s,float x,float w,String icon,String name,int slot){
+        boolean selected=slot==action;
+        int ink=selected?INK:WHITE;
+        s.box(x,478,w,62,31,selected?s.accent:0x36ffffff);
+        float begin=x+(w-s.measure(name,20,s.medium)-36)/2;
+        s.glyph(icon,begin+12,509,ink);
+        s.text(name,begin+36,516,20,ink,s.medium);
+    }
     void preview(Screen s){
-        float x=666,w=531;
+        float x=659,w=537;
         String name=shortName(label()),description="",hint="";
         Rail r=group<2?h.catalog.choices(library).get(label()):null;
         if(r!=null&&!r.list.isEmpty()){
@@ -173,24 +189,33 @@ final class HomeEditor {
             int n=Math.min(visible,r.list.size());
             float card=(w-(visible-1)*14)/visible;
             float ht=card*.5625f;
-            for(int i=0;i<n;i++)s.card(r.list.get(i),x+i*(card+14),328-ht/2,card,ht,false,0,r.style);
+            s.text(s.fit(name,w,30,s.medium),x,236,30,WHITE,s.medium);
+            for(int i=0;i<n;i++)s.card(r.list.get(i),x+i*(card+14),346-ht/2,card,ht,false,0,r.style);
             if(group==0){
-                description=moving!=null?"Move up or down. Press Select to save the new order.":"Select to move this row up or down.";
-                hint=moving!=null?"Back cancels the move":r.apps()?"Right to edit favourite apps":"Right to hide this row";
-            }else{description=library?"Show this row in Library.":"Show this row on For you.";hint="Select to add";}
+                if(moving!=null){
+                    s.glyph("move",x+16,503,s.accent);s.text("Move up or down",x+50,511,24,WHITE,s.medium);
+                    hint="Select to save    ·    Back to cancel";
+                }else{
+                    button(s,x,175,"move","Move",0);
+                    button(s,x+189,212,r.apps()?"edit":"hide",r.apps()?"Choose apps":"Hide row",1);
+                    hint=action<0?"Select to choose an action":"Left or right to choose   ·   Select to confirm";
+                }
+            }else hint=library?"Select to add to Library":"Select to add to For you";
+            s.text(hint,x,600,18,MUTED,s.medium);
+            return;
+        }else if(group==0){
+            s.glyph("add",x+15,301,s.accent);
+            s.text("Add a row",x+47,311,30,WHITE,s.medium);
+            s.text("Choose from available and hidden rows.",x,363,20,WHITE,s.regular);return;
         }else if(group==2){
-            s.glass(x,248,w,146,28,false);
-            ArrayList<String> tabs=new ArrayList<>();
-            for(int i=SEARCH;i<PROFILE;i++)if(h.tabs.visible(i))tabs.add(Navigation.NAMES[i]);
-            float start=x+22,pitch=(w-44)/tabs.size();
-            for(String tab:tabs){
-                boolean show=tab.equals(label());
-                if(show)s.box(start+1,299,pitch-2,44,22,s.accent);
-                s.center(tab,start+pitch/2,327,16,show?INK:WHITE,s.medium);start+=pitch;
-            }
-            description=index==0?"Browse films, genres and recent releases.":index==1?
-                "Browse series and the programme guide.":"Find your watchlist, likes and unfinished titles in one place.";
-            hint="Select to show or hide this tab";
+            int page=Navigation.OPTIONAL[index];
+            s.headerPreview(x,203,w,h.tabs.visible(page)?page:h.tabs.landing(h.landing));
+            String[] text={"Search for titles with the keyboard or microphone.","Your apps, Plex and recommendations.",
+                "Browse films, genres and recent releases.","Browse series and the programme guide.",
+                "Browse your installed apps.","Find your watchlist, likes and unfinished titles."};
+            description=text[index];
+            hint=(page==APPS&&!h.tabs.visible(FOR_YOU)||page==FOR_YOU&&!h.tabs.visible(APPS))?
+                "Keep For you or Apps on":"Select to show or hide this tab";
         }else if(group==3){
             s.photo(x,226,w,201,24,true);
             s.gradient(x,226,w,201,0x28050911,0xba050911,false,24);
@@ -200,24 +225,24 @@ final class HomeEditor {
                 for(int i=0;i<Math.min(2,apps.size());i++)
                     s.card(apps.get(i),x+w/2+(i-1)*tile+(i==0?-9:9),329-tile*.28125f,tile,tile*.5625f,false,0,Rail.APPS);
             }else if(index==5&&h.showClock)s.right(s.clockTime(),x+w-31,286,26,WHITE,s.medium);
+            else if(index==6&&h.weather.ready())h.weather.draw(s,x+w-31,281);
             else s.tab("For you",x+101,292,120,true,true,false);
             String[] descriptions={"Choose a photo for ambient mode or your home screen.",
                 "Choose the colour used by focused buttons and cards.","Set the tile size for Home and Apps.",
                 "Choose which titles appear at the top of For you.","Change the background every 12 seconds while the tabs are selected.",
-                "Show the time beside your profile.","Skip transitions and focus animations.",
+                "Show the time beside your profile.",h.weather.note(),"Skip transitions and focus animations.",
                 "Restore the original layout and favourite apps."};
             description=descriptions[index];
-            hint=index==0||index==7?"Select to open":index<4?"Left or Right to change":"Select to switch";
+            hint=index==0||index==8?"Select to open":index<4?"Left or Right to change":"Select to switch";
         }else{
             s.photo(x,226,w,201,24,true);
-            description=resetLibrary()?"Restore all available rows in the original order.":moreServices()?"Connect a service or choose a YouTube channel to add more rows.":"Use Add rows to choose what appears here.";
+            description=resetLibrary()?"Restore all available rows in the original order.":moreServices()?"Connect a service or choose a YouTube channel to add more rows.":"Choose another row.";
             hint=resetLibrary()?"Select to review":moreServices()?"Select to browse services":"";
         }
         s.shadow(true);
         s.text(s.fit(name,w,30,s.medium),x,490,30,WHITE,s.medium);
         s.paragraph(description,x,534,w,20,0xffe9edf5,s.regular,2,27);
         s.shadow(false);
-        if(onBar)hint="Down to edit";
         if(!hint.isEmpty())s.text(hint,x,621,18,s.accent,s.medium);
     }
 }

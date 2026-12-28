@@ -24,7 +24,7 @@ final class AppMove {
     AppMove(Home owner){h=owner;}
     void start(String id){
         grid=h.page==APPS||!h.fav.contains(id);
-        app=id;order=grid?h.catalog.gridOrder():new ArrayList<>(h.fav);
+        app=id;order=grid?h.catalog.gridOrder():h.homeApps();
         index=order.indexOf(id);
         if(index<0){h.panels.close();return;}
         int cols=Navigation.gridColumns(h.size);
@@ -41,14 +41,16 @@ final class AppMove {
             ArrayList<String> visible=h.catalog.gridOrder();
             ArrayList<String> favourites=new ArrayList<>();
             if(grid){
-                visible=Navigation.order(order,visible,h.hiddenApps);
+                visible=Navigation.order(order,visible,Collections.emptySet());
                 for(String pkg:visible)if(h.fav.contains(pkg))favourites.add(pkg);
             }else{
-                favourites=Navigation.order(order,h.fav,h.hiddenApps);
+                favourites=Navigation.order(order,h.fav,Collections.emptySet());
                 Iterator<String> next=favourites.iterator();
                 for(int i=0;i<visible.size();i++)if(h.fav.contains(visible.get(i))&&next.hasNext())visible.set(i,next.next());
             }
-            h.pref.edit().putString("appOrder",String.join(",",visible)).apply();
+            android.content.SharedPreferences.Editor saved=h.pref.edit().putString("appOrder",String.join(",",visible));
+            if((!grid||h.simple)&&h.recentApps())saved.remove(h.accounts.prefix()+"recentApps").remove(h.accounts.prefix()+"appLaunches");
+            saved.apply();
             h.fav.clear();h.fav.addAll(favourites);
             h.panels.close();h.save();
             for(int i=0;i<h.catalog.rails.size();i++){
@@ -73,6 +75,7 @@ final class AppMove {
         float y=140,pitch=ht+30;
         offset=s.ease(offset,Math.max(0,index/cols-visible+1)*pitch,55);
         s.text("Move app",82,88,35,WHITE,s.medium);
+        if((!grid||h.simple)&&h.recentApps())s.right("Saving switches to manual order",1196,86,19,MUTED,s.medium);
         s.c.save();s.c.clipRect(0,112,1280,610);
         // Draw the lifted tile last. Its focus ring travels with it, even across rows.
         for(int pass=0;pass<=order.size();pass++){
@@ -88,12 +91,18 @@ final class AppMove {
             s.card(tile.tile,x,top,w,ht,on,on?1:0,Catalog.Rail.GRID);
             s.global=prev;
             if(on){
-                s.disc(x+w-19,top+17,20,s.accent);
-                s.c.save();s.c.translate(x+w-19,top+17);s.c.scale(.8f,.8f);
-                s.glyph("reorder",0,0,INK);s.c.restore();
+                lifted(s,x+w-19,top+17);
             }
         }
         s.c.restore();
+        help(s);
+    }
+    static void lifted(Screen s,float x,float y){
+        s.disc(x,y,20,s.accent);
+        s.c.save();s.c.translate(x,y);s.c.scale(.8f,.8f);
+        s.glyph("reorder",0,0,INK);s.c.restore();
+    }
+    static void help(Screen s){
         s.box(353,630,574,61,31,0xd4202020);
         s.glyph("reorder",397,661,WHITE);s.text("Move",422,668,20,WHITE,s.medium);
         s.disc(555,661,15,s.accent);s.check(555,661,8,INK);

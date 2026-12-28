@@ -8,6 +8,7 @@ For everyday installation, use the [setup guide](INSTALL.md). The source build i
 - [Android Studio](https://developer.android.com/studio) with Android SDK Platform 36, Build Tools 36.0.0 and Platform Tools. The scripts use `ANDROID_HOME` or `%LOCALAPPDATA%\Android\Sdk`.
 - The scripts use the JDK in Android Studio's default installation, with `JAVA_HOME` as a fallback. The release build used the bundled JetBrains Runtime 25. Java sources target Java 8 bytecode and Android API 26 or later.
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows Setup. A self-contained Windows runtime is included when publishing.
+- Node 22 or later for the sign-in service checks. Node is not needed on the TV.
 - Optional Git Bash or a POSIX shell for the portable installer checks. Python 3 is optional for frame timing and regenerating the navigation sounds.
 
 ## Build and test
@@ -25,6 +26,7 @@ For individual steps, use the following commands.
 ```powershell
 ./checks/TestHome.ps1
 ./checks/TestSearch.ps1
+./checks/TestDrive.ps1
 ./Build.ps1
 ./BuildHelper.ps1
 dotnet publish installer/Simply-TV-Setup.csproj -c Release -r win-x64 -o build/installer
@@ -35,6 +37,7 @@ The launcher is `build/Simply-TV.apk` and the helper is `build/key/Simply-TV-Hom
 
 - [Dependencies.ps1](../Dependencies.ps1) pins the Java components and verifies SHA-256 on downloads and cache hits. Failed checks stop the build.
 - [TestHome.ps1](../checks/TestHome.ps1) covers keyboard actions, channel navigation, YouTube snapshots, metadata, optional tabs, row layouts, detail pages, the quick panel, app movement, library filters, profile timing and PIN retry rules, Home destinations, service grouping, query limits, package aliases and release metadata. [TestSearch.ps1](../checks/TestSearch.ps1) exercises text handling.
+- [TestDrive.ps1](../checks/TestDrive.ps1) runs the in-process Drive fixture and the sign-in service tests. They check combined and partial grants, tile movement, app change notices, weather responses, tagged private files, restore, duplicate and sharing protection, redirects and limits using synthetic credentials. See the [service guide](../signin/README.md) for deployment. Use your own client and endpoint for a fork or set `GoogleAuth.RELAY` to an empty string to use private clients only.
 - Run `sh checks/TestPortable.sh` in a POSIX shell. The test uses a simulated ADB executable and has no connection to a device.
 - Run `build/installer/Simply-TV-Setup.exe --self-test` from a shell that waits for GUI applications or use the package command above. The self-test covers address validation, preserving other accessibility services, pairing inputs and payload integrity.
 - [frames.py](../checks/frames.py) reads a text dump of Android's `dumpsys gfxinfo PACKAGE framestats` and reports timing percentiles. Use the OS summary too. Buffer and input times can span multiple display frames.
@@ -73,6 +76,8 @@ Run `python checks/RenderSounds.py` to regenerate the three short UI sounds from
 
 ## Real device verification
 
-Use [Setup](INSTALL.md) against a compatible Fire TV you control. Verify return from another app, the system Settings path, Back navigation, profile persistence and recovery with Restore Home. The emulator is useful for layout checks. Only Fire OS can exercise Amazon Home window events, model-specific settings and the physical remote. Test **Settings → Home screen → Home button** with a different visible tab, cold start and Home from another app. Restore your preferred choice afterwards. Test Search with a known title, including Up from the keyboard, Enter, Back, and Left and Right between cards. Hold Menu on a device with speech recognition and check the spoken query reaches the service rows. On devices without a recogniser, check that Menu focuses Search and Select opens the Simply TV keyboard. Verify that the Amazon keyboard stays closed.
+Use [Setup](INSTALL.md) against a compatible Fire TV you control. Verify return from another app, the system Settings path, Back navigation, profile persistence and recovery with Restore Home. The emulator is useful for layout checks. Only Fire OS can exercise Amazon Home window events, model-specific settings and the physical remote. Test **Settings → Home screen → Home button** with a different visible tab, cold start and Home from another app. Restore your preferred choice afterwards. Test Search with a known title, including Up from the keyboard, Enter, Back, and Left and Right between cards. Select the microphone in Search on a device with speech recognition and check the spoken query reaches the service rows. On a device without a recogniser, verify the QR fallback. Select the text field to open the Simply TV keyboard. Verify that the Amazon keyboard stays closed.
 
-Before publishing, inspect the Git index and the release directory separately. Keep device identifiers, personal libraries, logs, credentials, local scripts and signing material out of public files. Never publish live pairing codes or screenshots from a personal profile.
+Use the [remote fixture](../checks/remote/README.md) to check short Menu, hold-Menu over another app, return focus and install/update notifications. In Settings, move a quick tile across rows, cancel and repeat with Save. Pin an app, switch to square, move notifications first, then check that Clear all greys out when empty.
+
+Before publishing, inspect the Git index and the release directory separately. Keep device identifiers, personal libraries, logs, credentials, local scripts and signing material out of public files. Never publish pairing codes, user photos, account names, private searches, Wi-Fi names, watch progress or unreviewed screenshots. Use sample profiles for account screens.

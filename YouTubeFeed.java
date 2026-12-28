@@ -16,7 +16,8 @@ final class YouTubeFeed {
     final Map<String,Long> openedAt=new HashMap<>();
     String state="off",cacheState="idle";
     boolean busy,limited;
-    int scanTotal,scanned;
+    int scanTotal,scanned,unavailable;
+    private static final String MISSING_LIST="missing-list";
     long next,updated;
     private final ExecutorService control=Executors.newFixedThreadPool(2),pages=Executors.newFixedThreadPool(3);
     private final ExecutorService disk=Executors.newSingleThreadExecutor();
@@ -55,14 +56,15 @@ final class YouTubeFeed {
             case "channel":return "Choose a YouTube channel";
             case "offline":return "Offline · Try again";
             case "partial":return "Some uploads unavailable";
-            case "ready":return subscriptions.size()+(limited?"+":"")+(subscriptions.size()==1?" subscription":" subscriptions");
+            case "ready":return subscriptions.size()+(limited?"+":"")+(subscriptions.size()==1?" subscription":" subscriptions")+
+                (unavailable==0?"":" · "+unavailable+" without a public feed");
             default:return hasSetup()?"Connected":"Connect YouTube";
         }
     }
     void profile(){
         generation++;writes++;session=null;web.dispatcher().cancelAll();
         subscriptions=new ArrayList<>();uploads=new ArrayList<>();recent=new ArrayList<>();openedAt.clear();
-        next=updated=0;busy=limited=false;state="off";cacheState="idle";
+        next=updated=0;unavailable=0;busy=limited=false;state="off";cacheState="idle";
     }
     void close(){profile();control.shutdownNow();pages.shutdownNow();disk.shutdown();}
     private void post(Session current,Runnable r){
@@ -233,6 +235,8 @@ final class YouTubeFeed {
             if(res.code()==401||auth&&cause.contains("invalid_grant")||cause.contains("insufficientpermissions"))throw new Failed("expired");
             if(res.code()==429||cause.contains("quotaexceeded")||cause.contains("dailylimitexceeded"))throw new Failed("quota");
             if(cause.contains("youtubesignuprequired")||cause.contains("channelnotfound"))throw new Failed("channel");
+            if(!auth&&req.url().encodedPath().endsWith("/playlistItems")&&YouTubeData.unavailablePlaylist(res.code(),cause))
+                throw new Failed(MISSING_LIST);
             if(res.code()==403||res.code()==400)throw new Failed("api");
             throw new IOException();
         }
@@ -244,13 +248,11 @@ final class YouTubeFeed {
             JSONObject access;
             try{access=new JSONObject(h.lib.unprotect(s.sealed));}catch(Exception bad){throw new Failed("expired");}
             if(!s.owner.equals(access.optString("owner")))throw new Failed("expired");
-            JSONObject cfg=new JSONObject(h.lib.unprotect(h.pref.getString("deviceAuth","")));
-            FormBody form=new FormBody.Builder().add("client_id",cfg.getString("client_id"))
-                .add("client_secret",cfg.getString("client_secret")).add("grant_type","refresh_token")
-                .add("refresh_token",access.getString("refresh")).build();
-            JSONObject value=request(s,new Request.Builder().url("https://oauth2.googleapis.com/token").post(form).build(),true);
+            JSONObject value=request(s,GoogleAuth.refresh(h,access),true);
             if(!YouTubeData.readOnly(value.optString("scope",GoogleLogin.YT_SCOPE)))throw new Failed("expired");
-            s.access(value.getString("access_token"),value.optLong("expires_in",3600));return s.token;
+            s.access(value.getString("access_token"),value.optLong("expires_in",3600));
+            h.google.upgradePhoto(s.owner,s.token,"subscriptions");
+            return s.token;
         }
     }
     private JSONObject api(Session s,String resource,String... args)throws Exception{
@@ -322,6 +324,8 @@ final class YouTubeFeed {
         if(!force&&now<next)return;
         busy=true;state="sync";scanTotal=full?subscriptions.size():0;scanned=0;
         ArrayList<Title> opened=new ArrayList<>(recent);
+        for(Collection<Title> signal:Arrays.asList(h.catalog.likes.values(),h.catalog.saved.values()))
+            for(Title item:signal)if(item.origin==Title.VIDEO)opened.add(item);
         control.execute(()->{
             try{
                 LinkedHashMap<String,Title> channels=new LinkedHashMap<>();
@@ -349,7 +353,8 @@ final class YouTubeFeed {
                 ArrayList<Title> wanted=full?all:YouTubeData.sample(all,opened,System.currentTimeMillis()/3600000);
                 resolve(s,wanted);
                 ArrayList<Title> items=new ArrayList<>();
-                int failures=0;
+                int failures=0,missing=0;
+                java.util.concurrent.atomic.AtomicInteger retries=new java.util.concurrent.atomic.AtomicInteger(3);
                 // Start a few at a time. A quota or account error stops further requests.
                 for(int base=0;base<wanted.size();base+=3){
                     check(s);
@@ -362,23 +367,34 @@ final class YouTubeFeed {
                     }
                     List<Future<ArrayList<Title>>> batch=new ArrayList<>();
                     for(int at=base;at<Math.min(wanted.size(),base+3);at++){
-                        Title channel=wanted.get(at);batch.add(pages.submit(()->videos(s,channel,full?4:5)));
+                        Title channel=wanted.get(at);
+                        batch.add(pages.submit(()->{
+                            try{return videos(s,channel,full?4:5);}
+                            catch(Failed known){throw known;}
+                            catch(IOException network){
+                                check(s);
+                                if(retries.getAndDecrement()<=0)throw network;
+                                return videos(s,channel,full?4:5);
+                            }
+                        }));
                     }
                     for(Future<ArrayList<Title>> f:batch)try{items.addAll(f.get());}catch(ExecutionException bad){
                         String reason=reason(bad);
                         if(reason.equals("quota")||reason.equals("expired")||reason.equals("api"))throw bad;
-                        failures++;
+                        if(reason.equals(MISSING_LIST))missing++;
+                        else failures++;
                     }
                     if(base==3&&!items.isEmpty()){
                         ArrayList<Title> first=YouTubeData.latest(items,channels.keySet());
                         post(s,()->{if(uploads.isEmpty()){uploads=first;changed();}});
                     }
                 }
-                if(!wanted.isEmpty()&&failures==wanted.size())throw new IOException();
+                if(failures>0&&failures+missing==wanted.size())throw new IOException();
                 ArrayList<Title> feed=YouTubeData.latest(items,channels.keySet());
                 boolean partial=failures>0;
+                final int noList=missing;
                 post(s,()->{
-                    uploads=feed;busy=false;state=partial?"partial":"ready";
+                    uploads=feed;unavailable=noList;busy=false;state=partial?"partial":"ready";
                     updated=SystemClock.elapsedRealtime();next=updated+YouTubeSnapshot.REFRESH;
                     if(!partial)saveSnapshot(s);
                     changed();

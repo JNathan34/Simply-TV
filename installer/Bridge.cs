@@ -136,6 +136,8 @@ internal sealed partial class Bridge
     {
         string before=await ReadServices(), after=Services(before,enable);
         if(!enable && Same(before,after))return;
+        string detached=Services(before,false);
+        bool rebind=enable&&!Same(before,detached);
         string wasOn=await Shell("settings get secure accessibility_enabled");
         if(wasOn is not ("0" or "1" or "null"))
             throw new SetupError("Couldn’t check accessibility settings. No services were changed.");
@@ -145,16 +147,25 @@ internal sealed partial class Bridge
         if(await ReadServices()!=before)
             throw new SetupError("Accessibility settings just changed. Please retry.");
         try {
-            if(!Same(before,after))await SetServices(after);
-            if(wantOn!=wasOn)await Shell("settings put secure accessibility_enabled "+wantOn);
+            // A live Fire OS 7 binding can retain an older helper's capability list.
+            // Rebind this service only, with a fresh read before each change.
+            if(rebind){
+                await SetServices(detached);
+                await Task.Delay(800);
+                if(!Same(await ReadServices(),detached))
+                    throw new SetupError("Accessibility settings changed while updating the helper. Please retry.");
+            }
+            if(rebind||!Same(before,after))await SetServices(after);
+            if(rebind||wantOn!=wasOn)await Shell("settings put secure accessibility_enabled "+wantOn);
             await Task.Delay(1300);
             if(!Same(await ReadServices(),after)||await Shell("settings get secure accessibility_enabled")!=wantOn)
                 throw new SetupError("Fire OS declined the Home shortcut. See the manual guide.");
         } catch(SetupError){
             try {
-                if(Same(await ReadServices(),after)) {
+                var live=await ReadServices();
+                if(Same(live,after)||rebind&&Same(live,detached)) {
                     await SetServices(before);
-                    if(wasOn!=wantOn && await Shell("settings get secure accessibility_enabled")==wantOn)
+                    if(rebind||wasOn!=wantOn && await Shell("settings get secure accessibility_enabled")==wantOn)
                         await Shell(wasOn=="null"?"settings delete secure accessibility_enabled":"settings put secure accessibility_enabled "+wasOn);
                 }
             } catch(SetupError){throw new SetupError("The Home change could not be verified. Reconnect and choose Restore Home.");}
@@ -187,7 +198,7 @@ internal sealed partial class Bridge
         await Task.Delay(1050);
         for(int i=0;i<9;i++){
             var window=await Run(12,true,"-s",serial,"shell","dumpsys window windows | grep -m 1 mCurrentFocus");
-            if(window.Contains(App+"/"))return "Home opened Simply TV. Press Menu for Settings. Turn off ADB debugging when ready.";
+            if(window.Contains(App+"/"))return "Home opened Simply TV. Hold Menu for quick settings. Turn off ADB debugging when ready.";
             await Task.Delay(700);
         }
         await Shell("am start -n "+Launcher);

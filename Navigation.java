@@ -6,21 +6,33 @@ import java.util.*;
 final class Navigation {
     static final int SEARCH=1,FOR_YOU=2,MOVIES=3,SHOWS=4,APPS=5,LIBRARY=6,PROFILE=7;
     static final String[] NAMES={"","Search","For you","Movies","Shows","Apps","Library","Profile"};
-    static final int[] OPTIONAL={MOVIES,SHOWS,LIBRARY};
+    static final int[] OPTIONAL={SEARCH,FOR_YOU,MOVIES,SHOWS,APPS,LIBRARY};
+    // Older layouts stored only the optional tabs. Store the three formerly
+    // fixed tabs as hidden bits so those layouts keep their navigation.
+    static final int FIXED_BEFORE=(1<<SEARCH)|(1<<FOR_YOU)|(1<<APPS);
+    static final int MASK=FIXED_BEFORE|(1<<MOVIES)|(1<<SHOWS)|(1<<LIBRARY);
+    private static final int REQUIRED=(1<<FOR_YOU)|(1<<APPS);
     static final int DEFAULT=1<<LIBRARY;
     static final float[] WIDTH={0,140,120,118,108,96,116,56};
     int flags=DEFAULT;
+    static boolean valid(int flags){return (flags&~MASK)==0&&(flags&REQUIRED)!=REQUIRED;}
+    void restore(int raw){flags=valid(raw)?raw:DEFAULT;}
     boolean visible(int i){
         switch(i){
+            case SEARCH:case FOR_YOU:case APPS:return (flags&(1<<i))==0;
             case MOVIES:case SHOWS:case LIBRARY:return (flags&(1<<i))!=0;
             default:return i>=SEARCH&&i<=PROFILE;
         }
     }
-    void set(int i,boolean on){
-        for(int page:OPTIONAL)if(i==page)flags=on?flags|1<<i:flags&~(1<<i);
+    boolean set(int i,boolean on){
+        if(i<SEARCH||i>=PROFILE)return false;
+        int bit=1<<i;
+        int next=(on!=((bit&FIXED_BEFORE)!=0))?flags|bit:flags&~bit;
+        if(!valid(next))return false;
+        flags=next;return true;
     }
     int landing(int saved){
-        return saved>=SEARCH&&saved<PROFILE&&visible(saved)?saved:FOR_YOU;
+        return saved>=SEARCH&&saved<PROFILE&&visible(saved)?saved:visible(FOR_YOU)?FOR_YOU:APPS;
     }
     int next(int from,int direction){
         int step=direction<0?-1:1;
@@ -32,6 +44,10 @@ final class Navigation {
         float x=60;
         for(int i=SEARCH;i<page;i++)if(visible(i))x+=WIDTH[i]+8;
         return x+WIDTH[page]/2;
+    }
+    static final int SETTINGS_ROWS=7;
+    static int settingsOffset(int count,int selected){
+        return Math.max(0,Math.min(selected-SETTINGS_ROWS/2,count-SETTINGS_ROWS));
     }
     /** Two-column tiles, full-width notification cards, then two footer buttons. */
     static int quick(int index,int count,int dx,int dy,int lastColumn){
@@ -64,12 +80,23 @@ final class Navigation {
         if(dy>0&&(row+1)*cols<n)return Math.min(index+cols,n-1);
         return index;
     }
+    static String recentOpen(String existing,Collection<String> installed,String id){
+        LinkedHashSet<String> opened=new LinkedHashSet<>();
+        if(installed.contains(id))opened.add(id);
+        for(String saved:existing.split(",")){
+            if(opened.size()>=64)break;
+            if(installed.contains(saved))opened.add(saved);
+        }
+        return String.join(",",opened);
+    }
     static ArrayList<String> order(List<String> preferred,Collection<String> installed,Set<String> hidden){
         LinkedHashSet<String> visible=new LinkedHashSet<>(preferred);
         visible.retainAll(installed);visible.addAll(installed);visible.removeAll(hidden);
         return new ArrayList<>(visible);
     }
-    // At rest on the tabs, leave a safe lower margin under the second row.
+    // Rest the first shelf at the bottom of the spotlight while For you
+    // has focus. A manually chosen first shelf can be any size.
+    static float featuredTop(float cardHeight){return 646-cardHeight;}
     static float revealLift(int size){return size==0?46:size==2?25:36;}
     static int columns(int size){return size==0?7:size==2?5:6;}
     static float tileWidth(int size){return across(columns(size));}

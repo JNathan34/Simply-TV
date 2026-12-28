@@ -6,7 +6,24 @@ import org.json.*;
 
 /** Public schedule classification and local Library ordering. */
 final class ServiceData {
-    static final List<String> CORE=Arrays.asList("Continue watching","Top picks for you","Recently added","Your apps");
+    static final List<String> CORE=Arrays.asList("Your apps","Continue watching","Top picks for you","Recently added");
+    // Verified landscape art for recurring shows with no background or
+    // episode still in the guide. These are public series images, never a
+    // URL supplied by a search result. Keep the downloader allowlist exact.
+    private static final String NEWS="https://api-images.channel5.com/otis/images/episode/C5340360001/768x432.jpg",
+        STEPBACK="https://m.media-amazon.com/images/S/pv-target-images/9cf1c544ccd4ac779335d3ee335e882f21f9bcb98762771e4978f2b63081858a._SX1080_FMjpg_.jpg",
+        FOOTBALL="https://assets.aboutamazon.com/cf/d7/59f9605f41c29e343b961cc96053/about-amazon-hero-c1n00320.jpg";
+    static String programmeImage(String show){
+        switch(show){
+            case "79168":case "79169":case "10330":case "10333":return NEWS;
+            case "59591":return FOOTBALL;
+            case "95317":return STEPBACK;
+            default:return "";
+        }
+    }
+    static boolean publisherImage(String url){
+        return NEWS.equals(url)||STEPBACK.equals(url)||FOOTBALL.equals(url);
+    }
     static final Pattern NETFLIX=Pattern.compile("https://(?:www\\.)?netflix\\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?title/([0-9]{5,12})/?(?:[?#].*)?");
     static String netflixId(String url){
         Matcher match=NETFLIX.matcher(url);
@@ -43,15 +60,18 @@ final class ServiceData {
         double quality=-Double.MAX_VALUE;
         for(int i=0;i<images.length();i++){
             JSONObject img=images.optJSONObject(i);
-            if(img==null||!(logo?"typography":"background").equals(img.optString("type")))continue;
+            if(img==null)continue;
+            String type=img.optString("type");
+            if(logo?!"typography".equals(type):!("background".equals(type)||"banner".equals(type)))continue;
             JSONObject resolutions=img.optJSONObject("resolutions");
             JSONObject original=resolutions==null?null:resolutions.optJSONObject("original");
             if(original==null)continue;
             int w=original.optInt("width"),h=original.optInt("height");
             String url=logo?guideLogo(original.optString("url")):image(original.optString("url"));
-            if(url.isEmpty()||!landscape(w,h))continue;
+            if(url.isEmpty()||!landscape(w,h)||!logo&&w<360)continue;
             double score=Math.min(1920,w)-800*Math.abs(w/(double)h-16.0/9)-(w>2800?350:0);
             if(img.optBoolean("main"))score+=25;
+            if(!logo&&!"background".equals(type))score-=2100;
             if(score>quality){best=url;quality=score;}
         }
         return best;
@@ -80,6 +100,7 @@ final class ServiceData {
         if(name.equals("BBC")||name.startsWith("BBC "))return "BBC iPlayer";
         if(name.startsWith("ITV"))return "ITVX";
         if(Arrays.asList("Channel 4","E4","More4","Film4").contains(name))return "Channel 4";
+        if(service(name).equals("5"))return "5";
         return "";
     }
     static String rowName(String name){
@@ -97,7 +118,35 @@ final class ServiceData {
         String name=channel.optString("name");
         if("Netflix".equals(name))return "Netflix";
         if("Prime Video".equals(name)||"Amazon Prime Video".equals(name))return "Prime Video";
+        if("Apple TV+".equals(name)||"Apple TV".equals(name))return "Apple TV";
+        if("Disney+".equals(name)||"Paramount+".equals(name)||"Crunchyroll".equals(name)||
+            "Tubi".equals(name)||"NOW".equals(name))return name;
         return "";
+    }
+    static String service(String station){
+        if(station==null)return "";
+        String n=station.trim().toLowerCase(Locale.ROOT);
+        if(n.startsWith("bbc ")||n.equals("bbc"))return "BBC iPlayer";
+        if(n.equals("itv")||n.startsWith("itv ")||n.equals("itvx")||
+            n.equals("itv1")||n.equals("itv2")||n.equals("itv3")||n.equals("itv4")||n.equals("itvbe"))return "ITVX";
+        switch(n){
+            case "channel 4":case "more4":case "e4":case "film4":case "4seven":return "Channel 4";
+            case "channel 5":case "5":case "5usa":case "5star":case "5action":return "5";
+            case "amazon":case "amazon prime video":case "prime video":return "Prime Video";
+            case "apple tv+":case "apple tv":return "Apple TV";
+        }
+        return station.trim();
+    }
+    static List<Title> programmes(String brand,Collection<Title> today,Collection<Title> recent,Set<String> hidden){
+        ArrayList<Title> titles=new ArrayList<>();
+        HashSet<String> ids=new HashSet<>();
+        for(Collection<Title> source:Arrays.asList(today,recent)){
+            for(Title t:source)if(t.origin==Title.GUIDE&&brand.equalsIgnoreCase(service(t.provider))&&
+                    !hidden.contains(t.key())&&ids.add(t.key())){
+                titles.add(t);if(titles.size()>=20)return titles;
+            }
+        }
+        return titles;
     }
     static ArrayList<Title> newest(Collection<Title> titles,Set<String> hidden){
         ArrayList<Title> out=new ArrayList<>();

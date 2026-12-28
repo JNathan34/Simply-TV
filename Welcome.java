@@ -1,0 +1,308 @@
+package uk.plexpoint.tvhome;
+
+import android.graphics.*;
+import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
+import java.io.InputStream;
+import java.util.*;
+import static uk.plexpoint.tvhome.Home.*;
+import static uk.plexpoint.tvhome.Screen.*;
+
+/** The first-run flow is a TV surface. Back never destroys an existing profile or layout. */
+final class Welcome {
+    static final int ACCOUNT=0, CHECKING=1, RESTORE=2, START=3, READY=4, OFFLINE=5, INSTALL=6;
+    private final Home h;
+    private final SetupApps apps=new SetupApps();
+    private final SetupStore store;
+    private String installing="";
+    private boolean tried;
+    private final Rect bounds=new Rect();
+    private Bitmap light,dark;
+    private Drawable logo;
+    boolean visible;
+    int step,choice;
+    private boolean adding,restored,connected,appsOnly;
+    private long entered;
+    private String incoming="";
+    private boolean awaitingLayout;
+    Welcome(Home home){
+        h=home;store=new SetupStore(h);
+        if(h.floating())return;
+        String pending=h.pref.getString(draft(),"");
+        if(!pending.isEmpty()&&!h.guard.pinned(h.accounts.active)){
+            open(false);connected=h.accounts.linked();
+            apps.load(new ArrayList<>(apps.items),Arrays.asList(pending.split(",")));
+            advance();
+            if(step==INSTALL)tried=true;
+        }else if(h.pref.getBoolean("welcome.pending",false)&&h.accounts.ids().isEmpty())open(false);
+    }
+    private Bitmap asset(String name){
+        try(InputStream in=h.getAssets().open(name)){return BitmapFactory.decodeStream(in);}
+        catch(Exception absent){return null;}
+    }
+    void open(boolean add){
+        if(h.guard.locked||h.guard.entering())return;
+        adding=add;appsOnly=false;visible=true;restored=false;connected=false;incoming="";awaitingLayout=false;
+        if(!add)apps.load(store.open(),h.fav);
+        if(light==null){
+            light=asset("google-sign-in-light.png");dark=asset("google-sign-in-dark.png");
+            try{
+                int id=h.getResources().getIdentifier("setup_mark","drawable",h.getPackageName());
+                if(id!=0)logo=h.getDrawable(id);
+            }catch(RuntimeException ignored){}
+        }
+        h.screen.quick.endSwitch();h.screen.quick.cancel();
+        show(ACCOUNT);
+    }
+    void catalogue(){
+        open(false);
+        if(!visible)return;
+        appsOnly=true;
+        show(START);
+    }
+    private void show(int scene){
+        step=scene;choice=0;
+        store.listen(scene==INSTALL);
+        store.detail(scene==INSTALL?installing:"");
+        entered=SystemClock.uptimeMillis();h.interacted();h.refresh();
+    }
+    void signed(String id,boolean granted){
+        incoming=id;awaitingLayout=granted;
+        // A PIN challenge must take precedence over this setup view.
+        if(h.guard.pinned(id))visible=false;
+    }
+    void activated(){
+        if(incoming.isEmpty())return;
+        boolean same=incoming.equals(h.accounts.active);incoming="";
+        if(!same||h.guard.locked||h.guard.entering())return;
+        visible=true;connected=true;
+        if(awaitingLayout){
+            show(CHECKING);
+            h.layouts.find(true);
+        }else next();
+    }
+    void result(boolean found,boolean failed){
+        if(!visible||step!=CHECKING)return;
+        if(failed)show(OFFLINE);
+        else if(found)show(RESTORE);
+        else next();
+    }
+    private void next(){
+        if(adding)finish();else show(START);
+    }
+    private String draft(){return h.accounts.prefix()+"welcome.install";}
+    private void advance(){
+        installing=apps.missing(h.all.keySet());
+        tried=false;
+        if(!installing.isEmpty()||h.pref.contains(draft()))
+            h.pref.edit().putString(draft(),String.join(",",apps.picked)).apply();
+        show(installing.isEmpty()?READY:INSTALL);
+    }
+    void resume(){
+        if(visible&&step==INSTALL){
+            if(h.scan())h.loaded();
+            installed();
+        }
+    }
+    void installed(){
+        if(visible&&step==INSTALL&&h.all.containsKey(installing))advance();
+    }
+    void destroy(){store.close();}
+    private void leave(){
+        store.close();
+        visible=false;incoming="";light=dark=null;logo=null;h.interacted();h.refresh();
+    }
+    void cancelForLock(){
+        leave();
+        h.layouts.cancelLookup();
+    }
+    private void finish(){
+        if(!adding&&!restored&&step==READY&&!apps.picked.isEmpty()){
+            List<String> pins=apps.pins(h.fav,h.catalog.gridOrder());
+            if(!pins.isEmpty()&&!pins.equals(h.fav)){
+                h.fav.clear();h.fav.addAll(pins);
+                for(String pkg:h.all.keySet()){
+                    if(pins.contains(pkg))h.unpinned.remove(pkg);else h.unpinned.add(pkg);
+                }
+                h.pref.edit().putString("fav",String.join(",",pins))
+                    .putStringSet("homeUnpinned",new LinkedHashSet<>(h.unpinned)).apply();
+            }
+        }
+        h.pref.edit().putBoolean("welcome.pending",false).remove(draft()).apply();
+        leave();h.resetHome();
+        if(h.accounts.linked())h.layouts.resume();
+    }
+    void key(int k){
+        if(k==BACK){
+            if(step==CHECKING){h.layouts.cancelLookup();next();return;}
+            if(step==RESTORE||step==OFFLINE){next();return;}
+            if((step==READY&&!restored)||step==INSTALL){h.pref.edit().remove(draft()).apply();show(START);return;}
+            if(step==READY){finish();return;}
+            if(step==START&&appsOnly){leave();return;}
+            if(step==START&&connected){finish();return;}
+            if(step==START){show(ACCOUNT);return;}
+            if(adding){leave();return;}
+            choice=1;h.refresh();return;
+        }
+        if(step==CHECKING)return;
+        if(step==START){
+            if(k==OK&&!apps.ready())apps.toggle();
+            else if(k==OK||k==android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)advance();
+            else apps.move(k==LEFT?-1:k==RIGHT?1:0,k==UP?-1:k==DOWN?1:0);
+            h.refresh();return;
+        }
+        if(step==INSTALL){
+            if(k==OK){
+                if(choice==1){apps.picked.remove(installing);advance();}
+                else{
+                    String target=installing;
+                    resume();
+                    if(step==INSTALL&&installing.equals(target)){
+                        boolean opened=store.launch(target,choice==2);
+                        tried=true;choice=0;
+                        if(!opened)h.toast("Couldn’t open "+store.name()+". Try search or skip this app.");
+                    }
+                }
+            }else if(k==UP||k==DOWN||k==LEFT||k==RIGHT)choice=clamp(choice+(k==UP||k==LEFT?-1:1),tried?3:2);
+            h.refresh();return;
+        }
+        int count=step==READY?1:2;
+        if(k==UP||k==LEFT||k==DOWN||k==RIGHT){
+            choice=clamp(choice+(k==UP||k==LEFT?-1:1),count);
+            h.refresh();return;
+        }
+        if(k!=OK)return;
+        switch(step){
+            case ACCOUNT:
+                if(choice==1){if(adding)leave();else show(START);}
+                else h.google.profile(true);
+                break;
+            case RESTORE:
+                if(choice==1){next();return;}
+                if(h.layouts.restore()){
+                    restored=true;
+                    if(adding)finish();else show(READY);
+                }else show(OFFLINE);
+                break;
+            case OFFLINE:
+                if(choice==0){show(CHECKING);h.layouts.find(true);}else next();
+                break;
+            case READY:finish();break;
+        }
+        h.refresh();
+    }
+    private void button(Screen s,String label,String icon,float y,float w,int i){
+        boolean on=step==START?apps.ready():choice==i;
+        int ink=on?INK:WHITE;
+        s.box(86,y,w,58,29,on?WHITE:0x32ffffff);
+        float text=s.measure(label,20,s.medium),cx=86+w/2,cy=y+29;
+        s.letters.getTextBounds(label,0,label.length(),bounds);
+        float gap=icon.isEmpty()?0:32,left=cx-(text+gap)*.5f;
+        if(gap>0)s.symbols.draw(icon,left+10,cy,26,ink);
+        s.text(label,left+gap,cy-bounds.exactCenterY(),20,ink,s.medium);
+    }
+    private void tip(Screen s,String icon,String title,String caption,float y){
+        s.disc(817,y,24,0x20ffffff);s.symbols.draw(icon,817,y,26,WHITE);
+        s.text(title,862,y-2,21,WHITE,s.medium);s.text(caption,862,y+23,16,MUTED,s.regular);
+    }
+    private void picker(Screen s){
+        s.text("Choose your apps",84,173,43,WHITE,s.medium);
+        s.text(store.intro(),87,213,20,0xffe5e6e8,s.regular);
+        final int first=apps.start(),size=apps.items.size(),cols=SetupApps.COLS;
+        final float w=204,ht=w*.5625f;
+        for(int i=first;i<Math.min(size,first+2*cols);i++){
+            String pkg=apps.items.get(i);
+            boolean focused=apps.focus==i,pinned=apps.picked.contains(pkg);
+            float x=86+226*((i-first)%cols),y=247+141*((i-first)/cols);
+            store.draw(s,pkg,x,y,w,ht,14);
+            if(!pinned&&!focused)s.box(x,y,w,ht,14,0x1d000000);
+            if(focused)s.outline(x-5,y-5,w+10,ht+10,18,4,WHITE);
+            float cx=x+w-21,cy=y+ht-21;
+            s.disc(cx,cy,14,0x99000000);
+            s.disc(cx,cy,12,pinned?WHITE:0xbe121212);
+            if(pinned){
+                s.stroke(cx-5,cy,cx-1.6f,cy+3.6f,2.3f,INK);
+                s.stroke(cx-1.6f,cy+3.6f,cx+5.4f,cy-4,2.3f,INK);
+            }else s.symbols.draw(h.all.containsKey(pkg)?"add":"download",cx,cy,18,WHITE);
+        }
+        if(size==0)s.text("You can pin apps after you install them.",87,321,21,MUTED,s.regular);
+        if(size>2*cols){
+            int rows=(size+cols-1)/cols;
+            float total=141+ht;
+            s.box(1217,247,4,total,2,0x30ffffff);
+            s.box(1217,247+total*(first/cols)/rows,4,2*total/rows,2,0xbfffffff);
+        }
+        float y=size<=cols?411:551;
+        button(s,apps.picked.isEmpty()?"Skip":"Continue","",y,205,0);
+    }
+    void draw(Screen s){
+        s.softBackground();
+        s.gradient(0,0,1280,720,0xd50b0b0c,0x00000000,true);
+        if(logo!=null){logo.setBounds(80,56,128,104);logo.draw(s.c);}
+        s.text("Simply TV",logo==null?86:141,89,26,WHITE,s.medium);
+        int stage=step==START||step==INSTALL?1:step==READY?2:0;
+        if(!adding&&!appsOnly)for(int i=0;i<3;i++)s.box(1092+36*i,76,28,5,3,i==stage?WHITE:0x56ffffff);
+        float a=h.reduceMotion?1:Navigation.smooth(Math.max(0,Math.min(1,(s.now-entered)/270f)));
+        if(a<1)s.more=true;
+        s.c.save();s.c.translate(0,16*(1-a));s.global=Math.round(255*a);
+        if(step==START){picker(s);s.c.restore();s.global=255;return;}
+        String title,body;
+        switch(step){
+            case ACCOUNT:
+                title=adding?"Add your account":"Welcome to Simply TV";
+                body=h.all.containsKey(YOUTUBE)?"Save your layout to Google Drive and see videos from your YouTube subscriptions.":
+                    "Sign in to save your Home screen, wallpaper and favourite apps to Google Drive.";
+                break;
+            case CHECKING:title="Finding your layout";body="Checking Google Drive for a saved Home screen…";break;
+            case RESTORE:title="Welcome back";body="A layout from "+h.layouts.date()+" is ready. Restore your pinned apps, rows and appearance on this TV.";break;
+            case OFFLINE:title="Layout unavailable";body=h.layouts.message;break;
+            case INSTALL:
+                StoreData.Entry entry=StoreData.brand(installing);
+                title="Get "+("channel5".equals(entry.mark)?"Channel 5":entry.label);
+                body=tried?"This step will finish when the app is installed. You can reopen the listing or skip it.":
+                    "Confirm the download "+store.inStore()+". Then press Back to return here.";
+                break;
+            default:title=restored?"Your layout is ready":"You’re all set";
+                body=restored?"Your Home screen, wallpaper and favourites are ready on this TV.":
+                    apps.picked.isEmpty()?"Choose apps any time in Settings under Apps.":"Your favourite apps are ready on Home. You can change them any time from Apps.";
+        }
+        float size=53;
+        s.text(title,84,208,size,WHITE,s.medium);
+        s.paragraph(body,87,261,548,23,0xffe5e6e8,s.regular,3,31);
+        if(step==ACCOUNT){
+            Bitmap mark=choice==0?light:dark;
+            if(mark!=null)s.contain(mark,221,388,270,60);
+            else button(s,"Sign in with Google","",359,270,0);
+            button(s,adding?"Cancel":h.accounts.linked()?"Keep current profile":"Continue as guest","",435,270,1);
+            s.text("Manage backups later in Accounts & sign-in.",87,643,17,MUTED,s.regular);
+        }else if(step==INSTALL){
+            store.draw(s,installing,727,191,467,263,31);
+            button(s,"Open "+store.name(),"download",369,336,0);
+            button(s,"Skip this app","",445,336,1);
+            if(tried)button(s,"Search "+store.name(),"search-apps",521,336,2);
+        }else if(step==CHECKING){
+            s.paint(WHITE);s.p.setStyle(Paint.Style.STROKE);s.p.setStrokeWidth(4);
+            s.c.drawArc(91,369,139,417,h.reduceMotion?0:(s.now%1600)*.225f,100,false,s.p);
+            if(!h.reduceMotion)s.more=true;
+            s.text("Back to skip",88,643,18,MUTED,s.regular);
+        }else if(step==RESTORE||step==OFFLINE){
+            button(s,step==RESTORE?"Restore layout":"Try again",step==RESTORE?"history":"refresh",357,300,0);
+            button(s,adding?"Keep current layout":"Continue without it","",432,300,1);
+            s.text("App installs, PINs and service sign-ins stay separate.",87,639,17,MUTED,s.regular);
+        }else{
+            button(s,"Start watching","play",366,257,0);
+            if(h.highContrast)s.box(765,183,430,329,34,0xea101010);
+            else{
+                s.frost(765,183,430,329,34,38);
+                s.gradient(765,183,430,329,0x15ffffff,0x24100c12,false,34);
+                s.outline(765,183,430,329,34,1,0x35ffffff);
+            }
+            s.shadow(true);
+            tip(s,"remote","Select","Open an app or a title",247);
+            tip(s,"reorder","Menu","Reorder rows and pin apps",345);
+            tip(s,"settings","Quick settings","Select the profile picture",443);
+            s.shadow(false);
+        }
+        s.c.restore();s.global=255;
+    }
+}

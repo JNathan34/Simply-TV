@@ -3,99 +3,97 @@
 </p>
 
 <p align="center">
-  <strong>Your favourite apps and shows, together on Fire TV.</strong><br>
-  A Google TV–inspired home screen with no sponsored rows.
+  <strong>A home screen for Fire TV with your apps, your library and no sponsored rows.</strong><br>
+  Browse films from Plex, jump straight into an app or keep just the clock and your favourite tiles.
 </p>
 
 <p align="center">
-  <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe"><strong>Download for Windows</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk"><strong>Download for TV</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe"><strong>Windows setup</strong></a> &nbsp; · &nbsp;
   <a href="docs/INSTALL.md">Install guide</a> &nbsp; · &nbsp;
-  <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-tour.mp4">Watch the quick tour</a> &nbsp; · &nbsp;
-  <a href="https://github.com/JNathan34/Simply-TV/releases/latest">All downloads</a>
+  <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-tour.mp4">Watch the tour</a> &nbsp; · &nbsp;
+  <a href="https://github.com/JNathan34/Simply-TV/releases/latest">Latest release</a>
 </p>
 
-[![Simply TV on Fire TV with an example film, recommendations and rectangular app shortcuts](docs/images/home.png)](docs/images/home.png)
+[![For you on a Fire TV Stick, with a Plex spotlight above a row of app shortcuts](docs/images/home.webp)](docs/images/home.webp)
 
-## Set up in three steps
+## Set up on the TV
 
-1. **On your Fire TV**, open **Settings → My Fire TV → Developer Options** and turn on **ADB Debugging**. If Developer Options is hidden, go to **About**, highlight the device name, press **Select seven times**, then press Back.
-2. **Find your TV’s IP address** under **My Fire TV → About → Network**. Connect your PC to the same home network.
-3. **On Windows**, open [Simply TV Setup](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe), enter the IP and click **Install Simply TV**. Choose **Allow** on your TV. Keep the Home option ticked to install, enable and test the shortcut.
+1. Install the [signed TV app](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk) using your TV’s installer. [Step-by-step instructions](docs/INSTALL.md#just-the-tv)
+2. Choose **Sign in with Google** and scan the QR code on your phone, or **Continue as guest**. If you have a saved layout, you can restore it now.
+3. Pick your apps. Confirm any new downloads in the TV’s store, press **Back** to return, then choose **Start watching**.
 
-Start in **Guest**. No account is required. Once setup is finished, turn ADB Debugging off. Use **Restore Home** in Setup to go back to Amazon’s Home screen.
+<p align="center">
+  <a href="docs/images/sign-in.webp"><img src="docs/images/sign-in.webp" width="32%" alt="Google sign-in and Guest options"></a>
+  <a href="docs/images/choose-apps.webp"><img src="docs/images/choose-apps.webp" width="32%" alt="Pick apps such as YouTube, Plex and BBC iPlayer"></a>
+  <a href="docs/images/setup-ready.webp"><img src="docs/images/setup-ready.webp" width="32%" alt="Remote shortcuts and Start watching"></a>
+</p>
 
-**Compatibility** · Android-based Fire OS 7 and later with ADB access. Tested on a Fire TV Stick 4K Max (AFTKA) running Fire OS 7.7.1.3. Fire OS updates can limit the Home shortcut. Vega OS cannot run these APKs. The Windows x64 installer is unsigned. Both Android apps are signed.
+## Make the remote open Simply TV
 
-**Android TV or an old phone?** Install the [launcher APK](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk) on a compatible Android 8+ device. Leave out the Fire TV Home helper. Try the [touch and controller guide](docs/INSTALL.md#other-android-devices).
+The optional Fire TV helper makes **Home** return to Simply TV. **Hold Menu (☰)** for half a second to bring up quick settings over another app. Press **Back** to return. Inside Simply TV, hold-Menu works with the launcher alone.
 
-[Mac and Linux setup](docs/INSTALL.md#mac-and-linux) · [Manual installation](docs/INSTALL.md#manual-installation) · [Home button help](docs/INSTALL.md#home-button-help) · [Verify a download](docs/INSTALL.md#verify-a-download)
+1. On Fire TV, turn on **Settings → My Fire TV → Developer Options → ADB Debugging**. If hidden, open **About**, highlight your device and press **Select seven times**. Press Back.
+2. Find the TV’s IP address in **About → Network**. On a Windows PC on the same network, open [Simply TV Setup](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe) and enter that address.
+3. Tick **Use Home and hold-Menu shortcuts**, then choose **Install Simply TV**. Approve your PC on the TV. Test both buttons from another app, then turn off ADB Debugging.
 
-## Make it yours
+**Already using Simply TV?** The in-app updater upgrades the launcher. To add hold-Menu over other apps, run Setup once with the box ticked to upgrade the helper too. **Restore Home** disables both shortcuts and keeps your layout.
 
-Highlight **For you**, press **Menu**, select the **cog** and choose **Home screen → Customise home**. Pick up a row with Select, move it with Up or Down and press Select to put it down. Add hidden rows back whenever you like. Switch **Movies**, **Shows** or **Library** on or off under **Top tabs**. Pick **Home screen → Home button** to make Home open Apps, Search, Library or another visible tab.
+The helper is an optional offline accessibility service. Android sends it remote and keyboard events across apps. It checks only Menu, forwards every key and saves none. It detects the Amazon Home window without reading what’s on screen. Fire OS may briefly show Amazon or restrict the shortcut. Some apps may pause or respond to Menu as well. [How it works](docs/INSTALL.md#home-button-help) · [Privacy](PRIVACY.md)
 
-**For you** starts with Continue watching, Top picks for you, Recently added and Your apps. Empty rows stay out of the way. A slim marker at the left shows your position. In **Settings → Home screen**, choose the Plex libraries for Continue watching and switch the little service badges on or off.
+[Mac and Linux](docs/INSTALL.md#mac-and-linux) · [Portable kit](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Portable.zip) · [Manual install](docs/INSTALL.md#manual-installation) · [Verify your download](docs/INSTALL.md#verify-a-download)
 
-Keep the spotlight still, let it rotate or switch it off for more space. Down takes you straight to your first row.
+## Quick settings in 1.3
 
-| Browse | Discover |
+Hold **Menu** to see the connection status, audio output, remote battery when available and recent app installs and updates. Select a notice to open the app’s details. **Clear all** stays at the top right and dims when there’s nothing to clear.
+
+| Quick settings | Your layout |
 |---|---|
-| [![Installed app grid with nine rectangular tiles](docs/images/apps.png)](docs/images/apps.png) | [![Search before opening the keyboard](docs/images/search.png)](docs/images/search.png) |
-| **Your apps** · Pin, reorder or hide the apps installed on your TV. | **Search** · Select the field to type. Voice input appears on devices with speech recognition. |
-| [![A film, playback controls and related titles](docs/images/details.png)](docs/images/details.png) | [![Watchlist and continue watching](docs/images/library.png)](docs/images/library.png) |
-| **Title details** · Watch, save, like or explore extras, related films and more with the cast when available. | **Library** · Go straight to your watchlist, service rows and subscriptions. Press Menu on the Library tab to rearrange them. |
-| [![Rearranging the home screen](docs/images/moving.png)](docs/images/moving.png) | [![Settings with display and sound controls](docs/images/settings.png)](docs/images/settings.png) |
-| **Home rows** · Keep your apps first or give your favourite service the top spot. | **Settings** · Open Connections, display, audio and accessibility controls inside the launcher. Find Fire TV settings under System. |
-| [![Gallery of eight landscapes](docs/images/wallpapers.png)](docs/images/wallpapers.png) | [![Landscape with ambient clock](docs/images/ambient.png)](docs/images/ambient.png) |
-| **Wallpapers** · Pick one of eight offline 4K photos or rotate them. | **Ambient mode** · Open the Screensaver tile for a full-screen gallery. |
+| [![A glass panel with six tiles, Notifications and remote battery](docs/images/quick-settings.webp)](docs/images/quick-settings.webp) | [![Notifications above the tiles with Plex pinned as a shortcut](docs/images/quick-app.webp)](docs/images/quick-app.webp) |
 
-| [![Quick settings panel](docs/images/quick-settings.png)](docs/images/quick-settings.png) | [![Rearranging an app with the remote](docs/images/app-move.png)](docs/images/app-move.png) |
+To change the panel, select the **cog → Home screen → Quick settings**. Choose a tile, select **Move** and use the arrows. **Select** saves the position and **Back** cancels. You can pin an app, swap a control, make a tile square or turn on **Notifications first**. [See the editor](docs/PERSONALISE.md#quick-settings)
+
+| Choose a tile | Move it with the remote |
 |---|---|
-| **Quick settings** · Select a tile or open the cog for all settings. | **Move** · Press Menu on a tile, choose Move, use the arrows and press Select. |
+| [![Quick settings editor under Home screen](docs/images/quick-editor.webp)](docs/images/quick-editor.webp) | [![Moving the Wi-Fi shortcut with the D-pad](docs/images/move-shortcut.webp)](docs/images/move-shortcut.webp) |
 
-| [![Search results grouped by service](docs/images/results.png)](docs/images/results.png) | [![Choose a Simply TV profile](docs/images/profiles.png)](docs/images/profiles.png) |
+## Choose your Home screen
+
+**For you** puts your apps below a spotlight drawn from movies on your linked Plex server. Press Down for your personal rows. Choose which libraries feed **Continue watching**, rearrange the rows or turn off the slideshow. Use **Top tabs** to keep only the pages you want.
+
+**Simple mode** shows the app grid, clock and profile picture. Find it in **Settings → Home screen**. Turn on **Recently used apps first** for a row that follows what you launch. Switch back at any time to find your full layout.
+
+| Simple mode | Your apps |
 |---|---|
-| **TV results** · See matching programmes, videos and apps, grouped by service. Enter stays in Simply TV. | **Profiles** · Set a local PIN, hide Guest or ask who’s watching when the launcher opens or after inactivity. |
+| [![Apps, clock and a profile shortcut](docs/images/simple.webp)](docs/images/simple.webp) | [![Large landscape tiles on the Apps tab](docs/images/apps.webp)](docs/images/apps.webp) |
 
-[![Choose which tab the Home button opens](docs/images/home-button.png)](docs/images/home-button.png)
-
-Want a quieter TV? Choose **Settings → Display & sound** to turn the new navigation sounds off. In **Screensaver**, set the idle time and brightness from 0 (black) to 10 (full). [Set up profiles and a PIN](docs/PERSONALISE.md#profiles-and-pin).
-
-The launcher screenshots were captured on a Fire TV Stick and an Android TV emulator. The profile, service states and library use [offline sample data](checks/preview) with original illustrative artwork. Your screen uses your own installed apps and services. No films, streaming subscriptions or third-party apps are bundled.
-
-## Everyday controls
-
-| Remote | What happens |
+| Films and shows | Library |
 |---|---|
-| Home | Opens your chosen tab with the optional helper. The default is **For you**. |
-| Tap Menu on For you | Opens the profile and settings panel. |
-| Open Appstore in Apps | Opens the Amazon Appstore on Fire TV. On devices with Google Play, open its store tile. |
-| Tap Menu on Library | Press Down into the rows. Select moves a row and Right hides it for this profile. |
-| Down on the profile picture | Moves into the current page. Press Select on the picture for quick settings. |
-| Tap Menu on Search | Choose whether to include additional TVmaze programme listings. |
-| Tap Menu on an app or title | Shows actions for that item. |
-| Hold Menu | Opens Search. On a compatible Android device, starts voice input. On a Fire Stick without a speech service, Select opens Simply TV’s keyboard. |
-| Hold a top-row letter | Enters the small number shown on that key. Hold Delete to clear the search. |
-| Enter or the search key on the keyboard | Hides the keyboard and shows matching rows. Press Up from the first row of letters for previews. |
-| Play/Pause | Opens the highlighted title in its player. The spotlight itself is decorative. |
-| Back | Returns through the previous panel or row. Cancels a move before saving. |
+| [![Watch now, watchlist and related films on a Plex title](docs/images/details.webp)](docs/images/details.webp) | [![Prime Video, BBC iPlayer and Netflix rows](docs/images/provider-library.webp)](docs/images/provider-library.webp) |
 
-[Set up your apps, Plex and YouTube](docs/PERSONALISE.md) · [Google QR sign-in](docs/GOOGLE.md) · [Wallpaper gallery and credits](docs/WALLPAPERS.md)
+| Search | Who’s watching? |
+|---|---|
+| [![On-screen keyboard with matching titles still visible](docs/images/keyboard.webp)](docs/images/keyboard.webp) | [![Profile picker with sample accounts](docs/images/profiles.webp)](docs/images/profiles.webp) |
 
-## Keep Simply TV up to date
+## Find your way around
 
-Opening Simply TV checks the [latest GitHub release](https://github.com/JNathan34/Simply-TV/releases/latest). The **Update available** prompt offers **Install now** and **Later**. Downloads start only when you ask. Confirm the installation on the TV. For a manual check, select **Simply TV** at the bottom of quick settings or open **Settings → System → Software update**. If you’re running 1.0, use [Setup once to get the updater](docs/INSTALL.md#updates-and-removal).
+| On the remote | What it does |
+|---|---|
+| Press **Select** on your picture | Opens quick settings. Select the picture again to switch profiles. |
+| Tap **Menu** on an app | Open it, move it, change its Home pin or check for an update. |
+| Tap **Menu** on Library | Move, hide or bring back rows for this profile. |
+| Select the Search field | Type on the TV keyboard. Enter or Play/Pause shows matches by service. |
+| Select the Search microphone | Use a compatible Android speech service or scan the phone link on Fire TV. |
+| Select **Simply TV** at the foot of the quick panel | Check GitHub for a launcher update. You choose when to install it. |
 
-## What the Home helper does
+## Guides
 
-The optional offline accessibility service recognises Amazon Home and brings Simply TV forward. Amazon Home and Fire TV Settings stay installed. There may be a brief transition, especially after a restart. The helper can affect all TV profiles. It has no network permission and cannot read screen contents or filter keystrokes.
+- [Personalise Home, apps and Library](docs/PERSONALISE.md) · [Manage app updates](docs/INSTALL.md#updates-and-removal) · [4K wallpapers and screensaver](docs/WALLPAPERS.md)
+- [Google sign-in, Drive backup and YouTube](docs/GOOGLE.md) · [Connect Plex](docs/PERSONALISE.md#watch-films-and-series) · [Voice and phone search](docs/PERSONALISE.md#voice-input)
+- [Profiles and PINs](docs/PERSONALISE.md#profiles-and-pin) · [Connections and permissions](docs/PERSONALISE.md#device-settings) · [Troubleshooting](docs/INSTALL.md#troubleshooting)
 
-Simply TV is an independent Android launcher. It does not install Google's operating system, Google Assistant or Play services. Optional Google features require your own Google Cloud configuration. Choose one QR sign-in for Google and read-only YouTube access, or add a profile alone. Recent uploads from connected channels appear in Library. Add them to For you if you like. YouTube's own recommendations stay in its app. Ads served by streaming apps and their stores are outside the launcher's control.
+**Compatibility** · Tested on a Fire TV Stick 4K Max and a Fire TV Stick (3rd Gen) with Android-based Fire OS 7. The helper needs ADB for setup. Vega OS cannot run Android APKs. For other Android 8+ devices, [try the launcher on its own](docs/INSTALL.md#other-android-devices). Both APKs are signed. The Windows x64 installer is unsigned.
 
-The [store tile](docs/PERSONALISE.md#choose-your-apps) opens the store already on your device. The store and app publisher decide which versions work on your hardware. Installing Simply TV on a phone leaves the phone’s apps and display capabilities unchanged.
-
-To look beyond the recent schedules, highlight **Search**, tap **Menu** and switch on **Search TVmaze**. This choice is per profile. It sends the submitted title to TVmaze and groups supported listings by app. Returning to Search keeps the results you already have.
-
-The [Library guide](docs/PERSONALISE.md#browse-by-service) explains which rows use signed-in data. BBC iPlayer, Prime Video and Netflix rows use public listings. Spotify links open its app. [Search and voice controls](docs/PERSONALISE.md#search) depend on the services available on each device.
+**About the gallery** · The main Home, Apps, Library and settings pictures come from a signed-in Fire TV Stick with personal details hidden. Profile, notification and update examples use sample data. The product includes no films, subscriptions or streaming apps. Plex requires a separate link. YouTube uses authorised subscriptions and recent uploads. The exact YouTube Home feed is available in YouTube. Other service rows use public listings or shortcuts where supported.
 
 [Privacy](PRIVACY.md) · [Build and test](docs/BUILD.md) · [Notices](NOTICE.md) · [Release history](https://github.com/JNathan34/Simply-TV/releases)
