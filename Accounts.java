@@ -87,7 +87,8 @@ final class Accounts {
         ids.add(id);
         SharedPreferences.Editor edit=pref.edit().putStringSet(IDS,ids).putString("identity.name."+id,display)
             .putString("identity.image."+id,picture);
-        if(!youtube.isEmpty())edit.putString("local."+id+".yt.grant",youtube).remove("local."+id+".yt.expired");
+        if(!youtube.isEmpty())edit.putString("local."+id+".yt.grant",youtube).remove("local."+id+".yt.expired")
+            .remove("local."+id+".yt.off");
         if(!edit.commit())
             throw new IOException("Storage unavailable");
         return id;

@@ -8,22 +8,21 @@ import static uk.plexpoint.tvhome.DriveLayoutCheck.check;
 public final class DashboardCheck {
     private static Set<String> set(String... entries){return new HashSet<>(Arrays.asList(entries));}
     private static void directions(){
-        for(boolean first:new boolean[]{false,true})for(int n=0;n<=14;n++)for(int col=0;col<=1;col++){
+        for(int n=0;n<=14;n++)for(int col=0;col<=1;col++){
             int count=10+(n==0?0:n+1);
             ArrayList<Integer> path=new ArrayList<>(),alerts=new ArrayList<>();
             if(n>0)for(int i=0;i<=n;i++)alerts.add(8+i); // Clear all, then each notification
             path.add(col);
-            if(first)path.addAll(alerts);
             for(int r=1;r<=3;r++)path.add(r*2+col);
-            if(!first)path.addAll(alerts);
+            path.addAll(alerts);
             path.add(count-2+col);
             for(int i=0;i<path.size();i++){
                 int at=path.get(i);
                 for(int d:new int[]{1,-1}){
-                    int next=QuickLayout.navigate(at,count,0,d,col,first);
+                    int next=Navigation.quick(at,count,0,d,col);
                     int target=path.get(Math.max(0,Math.min(path.size()-1,i+d)));
                     check(next==target,"vertical movement "+n+"/"+i+"/"+d);
-                    int edge=QuickLayout.navigate(at,count,d,0,col,first);
+                    int edge=Navigation.quick(at,count,d,0,col);
                     check(edge==(alerts.contains(at)?at:at-col+(d>0?1:0)),"horizontal controls");
                 }
             }
@@ -35,20 +34,19 @@ public final class DashboardCheck {
         check(new QuickLayout(false,"live,live,live,live,live,live,0,1").encode().equals(fallback),"reject duplicates");
         check(new QuickLayout(false,"x,y,z,1,2,3,0,0").encode().equals(fallback),"reject unknown actions");
         for(int mask=0;mask<64;mask++)for(int from=0;from<6;from++)for(int to=0;to<6;to++){
-            QuickLayout layout=new QuickLayout(true,"");
-            layout.above=mask%2==1;
-            for(int j=0;j<6;j++)if((mask&(1<<j))!=0)layout.resize(j);
+            String old="ambient,app:com.test.tv,live,bluetooth,access,sound,"+mask+","+(mask%2);
+            QuickLayout layout=new QuickLayout(true,old);
             String original=layout.encode();
-            boolean size=layout.square(from);
+            check(original.equals("ambient,app:com.test.tv,live,bluetooth,access,sound,0,0"),"keep legacy order, pin and fixed sizes");
             String item=layout.get(from);
             layout.move(from,to);
             QuickLayout copy=new QuickLayout(false,layout.encode());
-            check(item.equals(copy.get(to))&&size==copy.square(to),"tile keeps its size");
+            check(item.equals(copy.get(to)),"tile keeps its destination");
             copy.move(to,from);
             check(copy.encode().equals(original),"can undo drop");
             copy.replace(from,"app:com.example.video");
             copy.replace(to,"app:com.example.video");
-            check(Arrays.stream(copy.encode().split(",")).filter(s->s.startsWith("app:")).count()==1,"one pin per app");
+            check(Arrays.stream(copy.encode().split(",")).filter("app:com.example.video"::equals).count()==1,"one pin per app");
         }
         check(QuickLayout.place(1,1,0)==1&&QuickLayout.place(3,0,-1)==1&&QuickLayout.place(4,0,1)==4,"grid edges");
     }
@@ -87,6 +85,6 @@ public final class DashboardCheck {
     }
     public static void main(String[] args)throws Exception{
         directions();layouts();notifications();weather();archiveSigning();
-        System.out.println("Quick settings passed. Both notification positions, 2,304 tile layouts, app change events and weather.");
+        System.out.println("Quick settings passed. Fixed grid, 2,304 legacy tile moves, app change events and weather.");
     }
 }

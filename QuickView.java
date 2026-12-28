@@ -98,53 +98,49 @@ final class QuickView {
         }
         s.c.restore();
     }
+    private final java.util.Map<String,float[]> motion=new java.util.HashMap<>();
     void edit(Panels p,float speed){
         QuickSettings editor=p.dashboard;
+        if(p.rows.size()!=QuickLayout.COUNT)return;
         s.c.save();s.c.translate(115*(1-speed),0);
-        s.sheet(799,18,442,684,34);
-        s.text(p.heading,826,70,27,WHITE,s.medium);
-        boolean grid=p.index<6;
-        String hint=editor.moving?"Use arrows to move. Select saves. Back cancels.":
-            grid?"Select a tile to move, replace or resize it.":"Choose where notifications appear.";
-        if(!grid&&p.index!=6)hint=p.index==7?"Restore the original six buttons.":"Changes are saved on this TV.";
-        s.text(s.fit(hint,390,16,s.regular),826,100,16,0xffdedede,s.regular);
-        grid(p.rows,0,p.index,128,editor.moving);
-        s.center(grid?s.fit(p.rows.get(p.index).name,360,18,s.medium):"",1020,447,18,WHITE,s.medium);
-        boolean on=p.index==6;
-        s.box(819,472,402,74,22,on?s.accent:0x1bffffff);
-        s.symbols.draw("notifications",851,509,25,on?INK:WHITE);
-        s.text("Notifications first",879,516,19,on?INK:WHITE,s.medium);
-        s.toggle(1153,509,editor.layout.above,on);
-        for(int i=0;i<2;i++){
-            float l=819+206*i;
-            boolean active=p.index==7+i;
-            s.box(l,582,196,68,34,active?s.accent:0x21ffffff);
-            s.center(p.rows.get(7+i).name,l+98,623,20,active?INK:WHITE,s.medium);
+        if(s.settingsSurface)s.settingsPane(799,18,442,684,34);
+        else s.sheet(799,18,442,684,34);
+        s.text(p.heading,826,69,27,WHITE,s.medium);
+        String hint=editor.moving?"Choose a new position":
+            editor.action>=0?"Choose an action":"Select a shortcut to change it";
+        s.text(hint,826,100,16,0xffdedede,s.regular);
+        grid(p.rows,0,p.index,126,editor.moving);
+        s.box(799,429,442,273,34,0x10000000);
+        String label=p.rows.get(p.index).name;
+        s.text(s.fit(label,385,20,s.medium),826,470,20,WHITE,s.medium);
+        if(editor.moving){
+            s.glyph("reorder",845,519,WHITE);
+            s.text("Move with the arrows",874,526,19,WHITE,s.medium);
+            s.glyph("check",845,578,WHITE);
+            s.text("Select to save",874,585,19,WHITE,s.medium);
+            s.glyph("undo",845,637,WHITE);
+            s.text("Back to cancel",874,644,19,WHITE,s.medium);
+        }else for(int i=0;i<QuickSettings.ACTIONS.length;i++){
+            float y=490+i*63;
+            boolean on=i==editor.action;
+            int ink=on?INK:editor.action<0?0xcfffffff:WHITE;
+            s.box(819,y,402,55,24,on?s.accent:0x18ffffff);
+            s.symbols.draw(QuickSettings.ICONS[i],853,y+27.5f,25,ink);
+            s.text(QuickSettings.ACTIONS[i],885,y+34,18.5f,ink,s.medium);
         }
         s.c.restore();
-    }
-    private final java.util.Map<String,float[]> motion=new java.util.HashMap<>();
-    void move(Panels m){
-        s.softBackground();s.box(0,0,1280,720,0,0x55090909);
-        s.text("Move shortcut",82,88,35,WHITE,s.medium);
-        s.right(s.fit(m.rows.get(m.index).name,520,22,s.medium),1196,86,22,MUTED,s.medium);
-        s.c.save();s.c.translate(640,348);s.c.scale(1.54f,1.54f);s.c.translate(-1020,-142);
-        grid(m.rows,0,m.index,0,true);s.c.restore();
-        AppMove.help(s);
     }
     private void grid(ArrayList<Panels.Option> rows,int offset,int selected,float top,boolean moving){
         if(!moving)motion.clear();
         // Draw the lifted shortcut last. Track by identity so rapid D-pad input
-        // redirects the current animation and paired widths ease into place.
+        // redirects the current animation within the same fixed two-column grid.
         for(int step=0;step<(moving?7:6);step++){
             if(moving&&step==selected)continue;
             int i=step==6?selected:step;
             Panels.Option o=rows.get(offset+i);
-            boolean pair=rows.get(offset+(i^1)).square;
-            float w=o.square?88:pair?304:196;
-            float x=(i%2==0?819:1221-w),y=top+i/2*98;
-            if(o.square&&pair)x=927+(i%2)*98;
-            boolean on=selected==i;
+            float w=196,x=819+206*(i%2),y=top+i/2*98;
+            boolean anchored=selected==i&&h.panels.mode==Panels.QUICK_EDIT&&h.panels.dashboard.action>=0;
+            boolean on=selected==i&&!anchored;
             int previous=s.global;
             if(moving){
                 String id=h.panels.dashboard.layout.get(i);
@@ -162,15 +158,12 @@ final class QuickView {
                 if(moving)s.outline(x-4,y-4,w+8,96,28,2.5f,WHITE);
             }
             s.box(x,y,w,88,24,on?s.accent:o.enabled?0x39ffffff:0x19ffffff);
+            if(anchored)s.outline(x,y,w,88,24,2,0xafffffff);
             if(!o.pkg.isEmpty()){
-                float width=o.square?74:Math.min(w-20,127);
-                s.miniApp(o.pkg,x+(w-width)/2,y+44-width*9/32,width,width*9/16);
+                s.shortcutMark(o.pkg,o.name,x+w/2,y+44,on);
             }else if(o.icon.equals("ambient")){
                 landscape(x,y,w,88,on);
-                if(o.square)s.symbols.draw(o.icon,x+w/2,y+40,31,ink);
-                else s.center(o.name,x+w/2,y+49,18.5f,ink,s.medium);
-            }else if(o.square){
-                s.symbols.draw(o.icon,x+44,y+44,33,ink);
+                s.center(o.name,x+w/2,y+49,18.5f,ink,s.medium);
             }else{
                 s.symbols.draw(o.icon,x+33,y+44,26,ink);
                 boolean note=!o.value.isEmpty();
@@ -237,9 +230,7 @@ final class QuickView {
         if(rows.size()<10)return;
         final int light=WHITE,muted=0xffe6e6e6,focus=s.accent;
         s.c.save();s.c.translate(488*(1-speed),0);
-        // Use the very same sheet, blur, edge highlight and tint as Remote shortcuts.
-        if(h.highContrast)s.box(799,18,442,684,34,0xff171717);
-        else s.sheet(799,18,442,684,34);
+        s.sheet(799,18,442,684,34);
         long t=System.currentTimeMillis()/60000;
         if(t!=minute){date=android.text.format.DateFormat.format("EEE, MMM d",new Date()).toString();minute=t;}
         s.text(date,827,59,19,muted,s.medium);
@@ -247,12 +238,9 @@ final class QuickView {
         if(selected==0){s.disc(1097,72,29,0x23000000);s.disc(1097,70,28,focus);}
         s.symbols.draw("settings",1097,70,32,selected==0?INK:light);
         s.portrait(h.tabs.middle(Home.PROFILE),70,28,selected==1);
-        boolean first=h.panels.dashboard.layout.above;
-        grid(rows,2,selected-2,first?351:126,false);
+        grid(rows,2,selected-2,126,false);
         s.c.save();
-        if(first)s.c.translate(0,-317);
-        s.box(799,429,442,first?224:273,34,0x10000000);
-
+        s.box(799,429,442,273,34,0x10000000);
         boolean clear=count>0&&selected==8;
         s.text("Notifications",824,465,19.5f,light,s.medium);
         int clearInk=clear?INK:count>0?light:0x7fffffff;
@@ -266,7 +254,6 @@ final class QuickView {
             noticeScroll=0;
         }else{
             int firstNotice=Math.max(0,Math.min(count-2,chosen-1));
-            if(first&&chosen<0&&selected!=8)firstNotice=0;
             noticeScroll=s.ease(noticeScroll,firstNotice*77,47);
             s.c.save();s.c.clipRect(809,482,1231,633);
             for(int i=0;i<count;i++){
@@ -285,18 +272,14 @@ final class QuickView {
             }
             s.c.restore();
             if(count>2){
-                s.box(1228,485,3,146,2,0x2fffffff);
-                s.box(1228,485+noticeScroll*146/(77*count),3,292f/count,2,0xafffffff);
+                s.scrollBar(1228,485,3,146,2,0x2fffffff);
+                s.scrollBar(1228,485+noticeScroll*146/(77*count),3,292f/count,2,0xafffffff);
             }
         }
         s.c.restore();
         boolean update=selected==rows.size()-2,remote=selected==rows.size()-1;
         if(update)s.box(819,650,120,43,22,focus);
         s.text("Simply TV",839,678,17.5f,update?INK:light,s.medium);
-        if(selected>=2&&selected<8&&rows.get(selected).square){
-            String label=rows.get(selected).name;
-            s.center(s.fit(label,158,16,s.medium),1025,677,16,light,s.medium);
-        }
         String battery=h.remoteBattery.label();
         // Reserve room for three digits so a live reading never moves the icon.
         float left=battery.isEmpty()?1171:1119;

@@ -120,6 +120,11 @@ final class Navigation {
     static float smooth(float t){
         t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);
     }
+    static final int SCROLL_VISIBLE_MS=2000,SCROLL_FADE_MS=180;
+    static float scrollOpacity(long age,boolean reduceMotion){
+        if(age<0||age>=SCROLL_VISIBLE_MS)return 0;
+        return reduceMotion?1:smooth((SCROLL_VISIBLE_MS-age)/(float)SCROLL_FADE_MS);
+    }
     /** Adjust only occupied slots. A hidden row or a late feed keeps its place. */
     static List<String> arrange(Collection<String> loaded,List<String> oldOrder,
                                 List<String> visible,Set<String> muted){

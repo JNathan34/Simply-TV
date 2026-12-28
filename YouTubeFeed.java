@@ -34,6 +34,8 @@ final class YouTubeFeed {
         }
     }
     private volatile Session session;
+    private boolean checkingProfile;
+    private long retryProfile;
     private volatile int generation;
     private int writes;
     private static final class Failed extends IOException {
@@ -63,6 +65,7 @@ final class YouTubeFeed {
     }
     void profile(){
         generation++;writes++;session=null;web.dispatcher().cancelAll();
+        checkingProfile=false;retryProfile=0;
         subscriptions=new ArrayList<>();uploads=new ArrayList<>();recent=new ArrayList<>();openedAt.clear();
         next=updated=0;unavailable=0;busy=limited=false;state="off";cacheState="idle";
     }
@@ -171,17 +174,65 @@ final class YouTubeFeed {
             loadSnapshot(session);
         }else if(relink())state="expired";
     }
+    // A previous Google sign-in may already include explicitly granted read-only
+    // access. Never treat an ID token, a Drive scope or the presence of an app
+    // as permission. A deliberate disconnect stays disconnected.
+    boolean mayReuse(){
+        return h.accounts.linked()&&!hasSetup()&&!relink()&&!h.pref.getBoolean(key("off"),false)
+            &&!h.pref.getBoolean(key("checked"),false)&&h.all.containsKey(Home.YOUTUBE);
+    }
+    void checkProfile(){
+        if(checkingProfile||!h.active||h.floating()||h.guard.inaccessible()||h.welcome.visible||
+            h.google.step!=GoogleLogin.Step.OFF||SystemClock.elapsedRealtime()<retryProfile||!mayReuse())return;
+        final String owner=h.accounts.active,grant=h.layouts.profileGrant();
+        if(grant.isEmpty())return;
+        final int job=generation;
+        checkingProfile=true;
+        control.execute(()->{
+            JSONObject result=null;
+            try{
+                JSONObject sealed=new JSONObject(h.lib.unprotect(grant));
+                // The Home shortcut cancels the interactive sign-in client.
+                // Keep this scoped to the feed client so returning Home cannot
+                // abort the check. Switching profiles still cancels it.
+                if(owner.equals(sealed.optString("owner"))&&job==generation){
+                    try(Response response=web.newCall(GoogleAuth.refresh(h,sealed)).execute()){
+                        if(response.isSuccessful())result=new JSONObject(new String(Artwork.read(response,65536),StandardCharsets.UTF_8));
+                    }
+                }
+            }catch(Exception unavailable){ /* Retry only while this profile is active. */ }
+            final JSONObject reply=result;
+            h.handler.post(()->{
+                if(job!=generation||h.isDestroyed())return;
+                checkingProfile=false;
+                if(!h.active||h.guard.inaccessible()||!owner.equals(h.accounts.active)||!mayReuse()||
+                    !grant.equals(h.layouts.profileGrant())||h.google.step!=GoogleLogin.Step.OFF)return;
+                if(reply==null||reply.optString("access_token").isEmpty()){
+                    retryProfile=SystemClock.elapsedRealtime()+120_000L;return;
+                }
+                if(!YouTubeData.readOnly(reply.optString("scope"))){
+                    h.pref.edit().putBoolean(key("checked"),true).apply();return;
+                }
+                attach(grant,reply.optString("access_token"),reply.optLong("expires_in",3600),false);
+            });
+        });
+    }
     void connected(String grant,String token,long seconds){
+        attach(grant,token,seconds,true);
+    }
+    private void attach(String grant,String token,long seconds,boolean manual){
         if(!h.accounts.linked()||grant.isEmpty()||token.isEmpty())return;
         web.dispatcher().cancelAll();
-        h.pref.edit().putString(key("grant"),grant).remove(key("expired")).apply();
+        h.pref.edit().putString(key("grant"),grant).remove(key("expired")).remove(key("off")).apply();
         Session s=new Session(h.accounts.active,grant);s.access(token,seconds);session=s;
-        busy=false;next=0;h.panels.close();h.loaded();sync(true);
-        h.toast("YouTube connected · Syncing subscriptions");
+        busy=false;next=0;
+        if(manual){h.panels.close();h.toast("Syncing YouTube subscriptions");}
+        changed();sync(true);
     }
     void disconnect(){
         purge(h.accounts.active);
-        h.pref.edit().remove(key("grant")).remove(key("expired")).remove(key("opened")).remove(key("remember")).apply();
+        h.pref.edit().remove(key("grant")).remove(key("expired")).remove(key("opened")).remove(key("remember"))
+            .putBoolean(key("off"),true).apply();
         profile();h.resultsScreen.clear();h.discover.sync(true);h.loaded();
         h.toast("YouTube disconnected from this profile");
     }
@@ -316,7 +367,8 @@ final class YouTubeFeed {
     void sync(boolean force,boolean full){
         prune();
         Session s=session;
-        if(s==null||busy)return;
+        if(s==null){checkProfile();return;}
+        if(busy)return;
         long now=SystemClock.elapsedRealtime();
         if(updated!=0&&now-updated>YouTubeData.SNAPSHOT_TTL){
             subscriptions=new ArrayList<>();uploads=new ArrayList<>();updated=0;changed();

@@ -229,8 +229,8 @@ final class Welcome {
         if(size>2*cols){
             int rows=(size+cols-1)/cols;
             float total=141+ht;
-            s.box(1217,247,4,total,2,0x30ffffff);
-            s.box(1217,247+total*(first/cols)/rows,4,2*total/rows,2,0xbfffffff);
+            s.scrollBar(1217,247,4,total,2,0x30ffffff);
+            s.scrollBar(1217,247+total*(first/cols)/rows,4,2*total/rows,2,0xbfffffff);
         }
         float y=size<=cols?411:551;
         button(s,apps.picked.isEmpty()?"Skip":"Continue","",y,205,0);
@@ -250,7 +250,7 @@ final class Welcome {
         switch(step){
             case ACCOUNT:
                 title=adding?"Add your account":"Welcome to Simply TV";
-                body=h.all.containsKey(YOUTUBE)?"Save your layout to Google Drive and see videos from your YouTube subscriptions.":
+                body=h.tvDisplay||h.all.containsKey(YOUTUBE)?"Save your layout to Google Drive and see videos from your YouTube subscriptions.":
                     "Sign in to save your Home screen, wallpaper and favourite apps to Google Drive.";
                 break;
             case CHECKING:title="Finding your layout";body="Checking Google Drive for a saved Home screen…";break;

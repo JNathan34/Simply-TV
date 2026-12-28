@@ -179,7 +179,18 @@ final class ReleaseCheck {
                 check(Math.abs(Navigation.fade(82-dx,width)-Navigation.fade(1198-width+dx,width))<.001f,"equal edge fade");
         }
         check(Navigation.smooth(-.5f)==0&&Navigation.smooth(.5f)==.5f&&Navigation.smooth(2)==1,"motion endpoints");
-        check(ServiceData.CORE.equals(Arrays.asList("Your apps","Continue watching","Top picks for you","Recently added")),"apps above recommendations");
+        List<String> standard=Arrays.asList("Your apps","Continue watching","Recently added","Plex","Top picks for you");
+        check(ServiceData.homeOrder(Collections.emptyList()).equals(standard),"continue and recently added before Plex");
+        List<String> beforeLink=Arrays.asList("YouTube","Your apps","Spotify","Top picks for you");
+        check(ServiceData.homeOrder(beforeLink).equals(Arrays.asList("YouTube","Your apps","Continue watching",
+            "Recently added","Plex","Spotify","Top picks for you")),"fill missing rows on first link");
+        check(beforeLink.size()==4,"leave the stored layout untouched");
+        List<String> moved=Arrays.asList("Plex","Your apps","Recently added","YouTube","Continue watching");
+        check(ServiceData.homeOrder(moved).equals(moved),"honour a manually moved Plex row");
+        check(Navigation.scrollOpacity(-1,false)==0&&Navigation.scrollOpacity(0,false)==1,"scroll starts on the key press");
+        check(Navigation.scrollOpacity(1819,false)==1&&Navigation.scrollOpacity(1910,false)==.5f,"scroll fades near two seconds");
+        check(Navigation.scrollOpacity(1999,true)==1&&Navigation.scrollOpacity(2000,true)==0,"less motion skips the fade");
+        check(Navigation.scrollOpacity(2000,false)==0&&Navigation.scrollOpacity(Long.MAX_VALUE,false)==0,"no lingering indicator");
         for(String id:new String[]{"79168","79169","10330","10333","59591","95317"}){
             String pub=ServiceData.programmeImage(id);
             check(!pub.isEmpty()&&ServiceData.publisherImage(pub)&&!ServiceData.publisherImage(pub+"?other"),"publisher whitelist");
@@ -260,6 +271,16 @@ final class ReleaseCheck {
         check(Navigation.controller(false,true,false,false),"Fire TV remote D-pad");
         check(Navigation.controller(false,false,true,false),"gamepad without keyboard");
         check(Navigation.controller(false,false,false,true),"hardware keyboard");
+        String qr=PlexLink.auth("Ab12");
+        check(qr.equals("https://plex.tv/link/?pin=Ab12"),"Short Plex codes use the prefilled TV link page");
+        for(String bad:new String[]{null,"","ABC","ABCDE","AB&L","ABCD&code=other","ABCD#unsafe","http://example.org"}){
+            boolean rejected=false;
+            try{PlexLink.auth(bad);}catch(IllegalArgumentException ok){rejected=true;}
+            check(rejected,"reject malformed Plex code");
+        }
+        check(SessionPolicy.bootIntro(9,10,35000),"one animation at power on");
+        check(!SessionPolicy.bootIntro(-1,10,35000)&&!SessionPolicy.bootIntro(10,10,35001),"install and Home stay instant");
+        check(!SessionPolicy.bootIntro(9,10,180000)&&!SessionPolicy.bootIntro(9,-1,1000),"late start or inaccessible boot marker");
         check(SessionPolicy.includeGuest(true,0),"prevent an empty profile picker");
         check(!SessionPolicy.includeGuest(true,1)&&SessionPolicy.includeGuest(false,2),"hide and restore Guest");
         check(!SessionPolicy.due(0,1,Long.MAX_VALUE),"disabled timer");

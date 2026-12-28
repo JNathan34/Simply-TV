@@ -27,6 +27,7 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
         h.pref.registerOnSharedPreferenceChangeListener(this);
     }
     private String key(String n){return h.accounts.prefix()+"layout."+n;}
+    String profileGrant(){return h.pref.getString(key("grant"),"");}
     private boolean linked(){return h.accounts.linked()&&h.pref.contains(key("grant"));}
     private boolean automatic(){return linked()&&h.pref.getBoolean(key("auto"),false);}
     private boolean unlocked(){return !h.guard.locked&&!h.guard.entering();}
@@ -51,6 +52,7 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
         if(grant.isEmpty()||!h.accounts.ids().contains(id))throw new IllegalArgumentException();
         String prefix="local."+id+".layout.";
         h.pref.edit().putString(prefix+"grant",grant).putBoolean(prefix+"auto",false).putBoolean(prefix+"fresh",true)
+            .remove("local."+id+".yt.checked")
             .remove(prefix+"dirty").remove(prefix+"revision").remove(prefix+"last").apply();
     }
     private void disconnect(){

@@ -6,7 +6,7 @@ const home = `
 <a class="action" href="${repo}/releases/latest">Get Simply TV</a>
 <h2>Sign in on your TV</h2>
 <p>Open Simply TV and choose <strong>Sign in with Google</strong>. Scan the QR code with your phone and enter the code on Google’s own page. Only enter a code you requested on a TV you control.</p>
-<p>Google supplies your name and photo. With your permission, Simply TV backs up your layout to <strong>Simply TV layout.json</strong> in Google Drive. When YouTube is installed, you can approve read-only access to subscriptions during the same sign-in.</p>
+<p>Google supplies your name and photo. With your permission, Simply TV backs up your layout to <strong>Simply TV layout.json</strong> in Google Drive. You can also approve read-only YouTube access during sign-in to see uploads from your subscriptions.</p>
 <p>Prefer to keep things local? Choose <strong>Continue as guest</strong>. You can sign in later from your profile.</p>
 `
 const privacy = `
@@ -24,7 +24,7 @@ const privacy = `
 <p>Google handles your password. For the official TV client, Cloudflare runs our sign-in service and processes network information including your IP address to limit requests. The service passes codes and tokens between your TV and Google in memory over HTTPS. It does not store them. The TV contacts Google directly for your profile, Drive files and subscriptions. Saved access credentials are encrypted with Android Keystore. Profile information and preferences stay in the app’s private storage.</p>
 <p>Simply TV only uses this data to provide the features you choose. We do not sell Google user data, use it for advertising or train AI models with it. Our use and transfer of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
 <h2>Your controls</h2>
-<p>Under <strong>Settings → Accounts &amp; sign-in</strong>, disconnect YouTube, pause backup or disconnect Drive. Remove a profile to clear its local sign-in and data. Use <strong>System → Factory reset Simply TV</strong> to clear all local profiles and caches. To remove the backup, turn off automatic backup on your TVs and delete <strong>Simply TV layout.json</strong> in Google Drive. Revoke Google permissions in <a href="https://myaccount.google.com/connections">Google Account connections</a>.</p>
+<p>Under <strong>Settings → Accounts &amp; sign-in</strong>, use <strong>Your services → YouTube subscriptions</strong> to disconnect YouTube. Use <strong>Layout backup</strong> to pause backup or disconnect Drive. Remove a profile to clear its local sign-in and data. Use <strong>System → Factory reset Simply TV</strong> to clear all local profiles and caches. To remove the backup, turn off automatic backup on your TVs and delete <strong>Simply TV layout.json</strong> in Google Drive. Revoke Google permissions in <a href="https://myaccount.google.com/connections">Google Account connections</a>.</p>
 <p>Read the <a href="${repo}/blob/main/PRIVACY.md">full device privacy guide</a> for Plex, the Home helper, updates, other services and local controls. Contact Jacob Nathan using the support address on the Google consent screen. Never send a code, password or token.</p>
 `
 

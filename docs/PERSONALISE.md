@@ -8,20 +8,20 @@
 
 In Simply TV, you can also select the profile picture in the top right. Press **Down** on the picture to stay on the current page. Select the **cog** for Settings or the picture inside the panel for the profile picker.
 
-| Quick settings | Notifications first |
+| Quick settings | Pinned apps |
 |---|---|
-| [![The current time, six controls and a Notifications block](images/quick-settings.webp)](images/quick-settings.webp) | [![A pinned Plex app with notifications above the controls](images/quick-app.webp)](images/quick-app.webp) |
+| [![The current time, six controls and a Notifications block](images/quick-settings.webp)](images/quick-settings.webp) | [![Six app shortcuts above notifications](images/quick-app.webp)](images/quick-app.webp) |
 
 ### Arrange the buttons
 
-1. Open **Settings → Home screen → Quick settings**. The editor is available in full and Simple mode.
-2. Select the button you want to change. Choose **Move**, then use any of the four arrows. The other buttons move around it. Press **Select** to save or **Back** to undo the move.
+1. In quick settings, focus any of the six buttons and **hold Select** for half a second. You can also open **Settings → Home screen → Quick settings** in either full or Simple mode.
+2. Press **Select** to choose an action. **Move** shows a four-way arrow on the tile. Use the D-pad to slide it into place, then press **Select** to save or **Back** to undo.
 3. Choose **Pin an app** to replace a button with a shortcut to an installed app. **Choose a control** restores a settings button. Selecting a shortcut already on the panel swaps its position with the current one.
-4. Switch on **Square tile** for a compact button. **Notifications first** puts notices above the six buttons. Choose **Done** when you finish. **Reset** restores the original six buttons and puts alerts below them.
+4. Press **Back** to return to the panel or Settings. The six buttons keep their size. Notifications stay below the buttons. Your existing shortcuts keep their order when you update.
 
 | Open the editor | Choose an action |
 |---|---|
-| [![Select a shortcut in Settings](images/quick-editor.webp)](images/quick-editor.webp) | [![Move, pin an app, replace a control or switch shape](images/quick-action.webp)](images/quick-action.webp) |
+| [![Select a shortcut in Settings](images/quick-editor.webp)](images/quick-editor.webp) | [![Move, pin an app or choose a control](images/quick-action.webp)](images/quick-action.webp) |
 
 | Move a shortcut | Move an app |
 |---|---|
@@ -52,7 +52,7 @@ Start in **Settings → Home screen**.
 | **Customise home** | Choose a row, then **Move** or **Hide row**. Use Up and Down, Select to save or Back to cancel. **Your apps** offers **Choose apps** instead of Hide. |
 | **Add a row** | At the top of Customise home, bring back a hidden row or choose **More services**. Rows appear once they have content. |
 | **Recently used apps first** | Prioritise apps opened through Simply TV on this profile. Works in Your apps and Simple mode. Saving a manual move in either view returns to manual sorting. |
-| **Service badges** | Show or hide the small provider marks at the bottom right of title cards. |
+| **Service badges** | Small provider marks in the lower right of title cards. Off by default. Turn them on here if you want them. |
 
 | Home screen settings | Where Home opens |
 |---|---|
@@ -66,7 +66,9 @@ Start in **Settings → Home screen**.
 |---|---|
 | [![Bringing back the UK guide](images/add-rows.webp)](images/add-rows.webp) | [![Live tab preview with Search highlighted](images/top-tabs.webp)](images/top-tabs.webp) |
 
-**For you** opens with a movie spotlight and Your apps. The Plex row comes first among the service rows in a fresh layout. Move down for Continue watching, Top picks for you, Recently added, YouTube and supported services. Returning to a row from a different row starts at the first item. Coming back from title details keeps that title selected.
+**For you** opens with a movie spotlight and **Your apps**. The first content rows are **Continue watching**, **Recently added**, **Plex** and **Top picks for you**, followed by YouTube and other supported services. Empty or hidden rows are skipped. Returning to a different row starts at its first item. Coming back from title details keeps that title selected.
+
+On For you, Apps, Library and other long lists, the scrollbar appears as you move up or down. It fades after two seconds and hides immediately when you press Left or Right.
 
 The rotating spotlight uses movies from the linked Plex library. Leave it still by switching off **Slideshow**, or turn off **Show spotlight** to bring the rows up. Highlighting a title still shows its artwork. **Appearance** controls the wallpaper, accent colour, tile size, spotlight source, clock, weather and motion. **Show weather** is off until you enable it. It uses an approximate network location and [Open-Meteo](https://open-meteo.com/). A VPN can put the forecast in the wrong area.
 
@@ -116,12 +118,18 @@ The grid always includes supported installed apps. Unpinning only removes an app
 ## Watch films and series
 
 1. Install [Plezy](https://github.com/edde746/plezy/releases/latest) or Plex on the TV. Sign in to the player and make sure it can reach your Plex server.
-2. In Simply TV, open **Settings → Accounts & sign-in → Your services → Connect Plex**. Visit [plex.tv/link](https://plex.tv/link) on your phone and enter the TV code.
-3. Return to **For you**. Press Down once to browse the first row. Select a film or show for details.
+2. Open **Settings → Accounts & sign-in → Your services → Connect Plex**. Scan the QR with your phone and approve the TV on **plex.tv**. The link fills in the four-character code. You can also visit [plex.tv/link](https://plex.tv/link) and enter the code from the TV. If it expires, choose **Try again**.
+3. The sign-in screen closes when Plex confirms the link. Give the TV a moment to load your library. On **For you**, move down past **Your apps** to choose a title.
 
-[![Film details with playback controls and related titles](images/details.webp)](images/details.webp)
+[![Example Plex sign-in with a QR and a short code](images/plex-qr.webp)](images/plex-qr.webp)
 
-- Choose **Watch now** to send the title to your player. **Watchlist** saves it for later and **Like** helps personalise the launcher.
+Use the code on your own TV. The picture above is an example. Simply TV keeps the Plex link on the device, shared across its profiles.
+
+| Play a film | Resume a film |
+|---|---|
+| [![Film details and extras](images/details.webp)](images/details.webp) | [![Example of Resume, On watchlist and Liked](images/resume.webp)](images/resume.webp) |
+
+- Choose **Watch now** or **Resume** to open your player. **Watchlist** saves a title for later. **Like** helps personalise the launcher. A tick and a filled heart show what you’ve selected.
 - Press Down from the controls to browse related films or shows, trailers and extras, and other titles with a lead performer. The available sections depend on your server's metadata and library. Press Back to return to the same row.
 - If the server has no playable trailer, the Trailer action can search YouTube. The player needs its own sign-in. Playback prefers [Plezy deep links](https://github.com/edde746/plezy#deep-links), with a fallback to Plex. Some Plex versions may only open the app.
 
@@ -209,10 +217,10 @@ Use **Settings → Accounts & sign-in → Layout backup** to save now, switch au
 
 Quick settings buttons, weather and recent app use are local to this device. Installing a streaming app and linking it to your account are separate steps.
 
-With YouTube installed, new Google sign-ins can include read-only YouTube access. If the permission is missing, choose **Settings → Accounts & sign-in → YouTube → Connect YouTube**. Approve the same Google account. Simply TV does not import another app’s sign-in or reproduce YouTube’s private recommendations.
+Google sign-in can include permission to read subscriptions and uploads. Simply TV checks for permission already granted to the current profile. If you need to add it, choose **Settings → Accounts & sign-in → Your services → YouTube subscriptions → Allow with Google** and approve the same account. YouTube’s own Home feed stays in the YouTube app.
 
 - The subscriptions row starts with **All subscriptions**, followed by individual channels. **All subscriptions** has an A–Z index. Use Menu to jump to the letters and Rewind or Fast Forward to skip to the previous or next initial.
-- **New from your subscriptions** appears in Library. Look for **YouTube** on For you. To restore it if hidden, choose **Customise home → Add a row → YouTube**. Automatic refreshes check a rotating group of up to 32 channels. For a large account, choose **YouTube → Check every channel for uploads** to visit all synced channels, up to 1,000. This can take several minutes and uses more YouTube API quota. Up to 90 recent videos are retained. **YouTube in top picks** under **Your services** controls recommendations in the mixed row. **Open YouTube Home** opens YouTube for its own recommendations.
+- **New from your subscriptions** appears in Library. Look for **YouTube** on For you. To restore it if hidden, choose **Customise home → Add a row → YouTube**. Automatic refreshes check a rotating group of up to 32 channels. For a large account, choose **YouTube subscriptions → Check every channel for uploads** to visit all synced channels, up to 1,000. This can take several minutes and uses more YouTube API quota. Up to 90 recent videos are retained. **YouTube in top picks** under **Your services** controls recommendations in the mixed row. **Open YouTube Home** opens YouTube for its own recommendations.
 - **Remember videos I open** keeps up to 36 recent links opened from Simply TV for up to 29 days. Opening a video doesn't prove you watched it. Pause or clear the list in the YouTube panel.
 - Tap Menu on a video to add or remove its channel from Library. You can turn off preset channels and the UK programme guide in **Your services**.
 

@@ -10,7 +10,6 @@ import android.provider.Settings;
 import android.view.*;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.WindowManager.LayoutParams;
-import uk.plexpoint.tvhome.SimplyIntro;
 
 /** Amazon Home and a Menu hold. No screen content, keystroke history, polling or network. */
 public final class HomeRedirect extends AccessibilityService {
@@ -22,9 +21,8 @@ public final class HomeRedirect extends AccessibilityService {
     private final Runnable fallback=this::launch;
     private final Runnable resume=this::resumePending;
     private View splash;
-    private Typeface brand;
     private long started;
-    private boolean launched,pending,reduced;
+    private boolean launched,pending;
     private final BroadcastReceiver ready=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent intent){
             if(SHOW.equals(intent.getAction())){
@@ -33,7 +31,6 @@ public final class HomeRedirect extends AccessibilityService {
                     quickRequest=0;showQuick();
                 }
             }else if(READY.equals(intent.getAction())){
-                reduced=intent.getBooleanExtra("reducedMotion",false);
                 pending=false;dismiss();
             }else if(LAUNCH.equals(intent.getAction())&&started!=0&&intent.getLongExtra(START,0)==started)launch();
         }
@@ -47,7 +44,6 @@ public final class HomeRedirect extends AccessibilityService {
                 dismiss();
             }else if(Intent.ACTION_PACKAGE_REPLACED.equals(action)){
                 if(i.getData()==null||!APP.equals(i.getData().getSchemeSpecificPart()))return;
-                brand=null;
                 if(!interactive())pending=true;
             }else if(pending){
                 handler.removeCallbacks(resume);
@@ -100,37 +96,16 @@ public final class HomeRedirect extends AccessibilityService {
         catch(IllegalArgumentException ignored){}
         splash=null;
     }
-    private Typeface face(){
-        if(brand==null)try{
-            // Only public assets of our signature-matched companion. No code loading.
-            Context context=createPackageContext(APP,0);
-            brand=new Typeface.Builder(context.getAssets(),"GoogleSans.ttf")
-                .setFontVariationSettings("'wght' 525, 'opsz' 19").build();
-        }catch(Exception ignored){}
-        if(brand==null)brand=Typeface.create("sans-serif-medium",0);
-        return brand;
-    }
     private void show(){
         LayoutParams params=new LayoutParams(-1,-1,LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             LayoutParams.FLAG_NOT_TOUCHABLE | LayoutParams.FLAG_NOT_FOCUSABLE |
             LayoutParams.FLAG_HARDWARE_ACCELERATED | LayoutParams.FLAG_LAYOUT_IN_SCREEN |
             LayoutParams.FLAG_FULLSCREEN,PixelFormat.OPAQUE);
         params.setTitle("Simply TV transition");params.windowAnimations=0;
-        View view=new View(this){
-            SimplyIntro intro;
-            final boolean still=reduced||!android.animation.ValueAnimator.areAnimatorsEnabled();
-            @Override protected void onDraw(Canvas c){
-                if(started==0)return;
-                long age=SystemClock.uptimeMillis()-started;
-                // A warm handoff usually completes here without needing fonts or animation.
-                if(age<120){c.drawColor(0xff060811);postInvalidateDelayed(120-age);return;}
-                if(intro==null)intro=new SimplyIntro(face());
-                c.save();c.scale(getWidth()/1280f,getHeight()/720f);intro.draw(c,age,still);c.restore();
-                if(!still){
-                    if(age<SimplyIntro.END)postInvalidateOnAnimation();else postInvalidateDelayed(36);
-                }
-            }
-        };
+        // Keep Amazon Home covered only until the launcher presents its first frame.
+        // An ordinary Home press never plays the boot animation, even on a slow handoff.
+        View view=new View(this);
+        view.setBackgroundColor(0xff060811);
         getSystemService(WindowManager.class).addView(view,params);splash=view;
     }
     private long quickRequest;

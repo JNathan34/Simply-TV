@@ -164,7 +164,9 @@ final class GoogleLogin {
         stop();
         if((youtube||existing)&&!home.accounts.linked()){home.toast("Choose a Google profile first");return;}
         final String profileId=home.accounts.active;
-        final boolean combined=drive&&!existing&&!youtube&&home.all.containsKey(Home.YOUTUBE);
+        // On a new TV the app picker follows sign-in. Ask Google once even if
+        // YouTube will be installed during the next step of the same setup.
+        final boolean combined=drive&&!existing&&!youtube&&(home.tvDisplay||home.all.containsKey(Home.YOUTUBE));
         withYouTube=youtube;withDrive=drive;driveOnly=existing;
         step=Step.CONNECTING;status="connecting";final int job=serial;
         int flag=android.view.WindowManager.LayoutParams.FLAG_SECURE;

@@ -165,10 +165,23 @@ final class Artwork {
         try{return t.plex()?lib.picture(address,access,src,w,h,mode==LOGO):fromWeb(src);}
         catch(Exception unavailable){return null;}
     }
+    private byte[] localImage(android.net.Uri uri)throws IOException{
+        try(InputStream in=home.getContentResolver().openInputStream(uri);
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream()){
+            if(in==null)return null;
+            byte[] block=new byte[16384];
+            for(int n;(n=in.read(block))!=-1;){
+                if(bytes.size()+n>4500000)return null;
+                bytes.write(block,0,n);
+            }
+            return bytes.toByteArray();
+        }
+    }
     Bitmap get(Title t,int mode,int priority){
         if(t!=null&&t.origin==Title.GUIDE&&mode!=LOGO&&t.art.isEmpty()&&priority!=5)
             home.discover.artwork.request(t);
-        String src=source(t,mode);
+        android.net.Uri local=t!=null&&t.origin==Title.PREVIEW&&mode!=LOGO?home.services.shared.cover(t):null;
+        String src=local==null?source(t,mode):local.toString();
         if(src.isEmpty()||(t.plex()&&(!lib.linked()||!t.server.equals(lib.server))))return null;
         String key=t.imageKey(mode,src);
         Bitmap hit=memory.get(key);if(hit!=null)return hit;
@@ -187,14 +200,14 @@ final class Artwork {
             try{
                 String name=(t.plex()?"p":t.origin==Title.CHANNEL?"c":"d")+hash(key);
                 File f=new File(root,name);
-                if(f.isFile()&&f.length()<4500000){
+                if(local==null&&f.isFile()&&f.length()<4500000){
                     image=decodeFor(t,mode,Files.readAllBytes(f.toPath()),w,h);
                     if(image==null)f.delete();
                     if(image!=null&&t.plex()&&System.currentTimeMillis()-f.lastModified()>86400000)f.setLastModified(System.currentTimeMillis());
                 }
                 if(image==null&&!diskOnly&&epoch==e&&generation==gen){
                     if(t.plex()&&address==null)stale=true;
-                    byte[] data=stale?null:download(t,src,mode,address,access,w,h);
+                    byte[] data=stale?null:local!=null?localImage(local):download(t,src,mode,address,access,w,h);
                     image=decodeFor(t,mode,data,w,h);
                     if(image==null&&!stale&&mode!=LOGO&&(t.origin==Title.VIDEO||t.episode)){
                         String fallback=src.equals(t.thumb)?t.art:t.thumb;
@@ -203,7 +216,7 @@ final class Artwork {
                             image=decodeFor(t,mode,data,w,h);
                         }
                     }
-                    if(image!=null&&epoch==e){
+                    if(local==null&&image!=null&&epoch==e){
                         if(!root.isDirectory())root.mkdirs();
                         File tmp=new File(root,name+".tmp");Files.write(tmp.toPath(),data);
                         if(epoch!=e||!tmp.renameTo(f))tmp.delete();

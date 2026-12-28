@@ -91,7 +91,6 @@ final class TvSettings {
                 link("person",home.accounts.name,"Switch profile",Panels.PROFILES);
                 link("person","Manage accounts","Add, protect or remove a profile",Panels.MANAGE_ACCOUNTS);
                 link("history","Layout backup",home.layouts.summary(),Panels.DRIVE);
-                link("play","YouTube",home.tube.relink()?"Reconnect":home.tube.hasSetup()?"Connected":"Connect",Panels.YOUTUBE);
                 link("services","Your services","Channels and TV guide",Panels.SOURCES);
                 link("privacy","Profiles & PIN","PIN, idle time and Guest",Panels.ACCOUNT_LOCK);break;
             case 3:

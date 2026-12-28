@@ -25,11 +25,12 @@ final class SettingsView {
         lastMode=Panels.SETTINGS;
         categoryY=s.ease(categoryY,165+tv.section*65,39);
         int pane=tv.section;
-        s.softBackground();
-        s.gradient(0,0,1280,720,0xa8090909,0x49090909,true);
+        s.settingsBackground();
         s.text("Settings",81,90,39,WHITE,s.medium);
-        s.right(s.clockTime(),1114,78,21,WHITE,s.medium);
-        s.portrait(1170,70,28,false);
+        if(!s.settingsSurface){
+            s.right(s.clockTime(),1114,78,21,WHITE,s.medium);
+            s.portrait(1170,70,28,false);
+        }
         // The category rail has no enclosing card. Focus never moves the label or the icon.
         s.box(68,categoryY-29,415,58,29,inside?0x29ffffff:s.accent);
         for(int i=0;i<TvSettings.TITLES.length;i++){
@@ -39,9 +40,9 @@ final class SettingsView {
             s.text(TvSettings.TITLES[i],143,cy+7.6f,22,focus?INK:WHITE,s.medium);
             if(i==pane)s.symbols.draw("right",447,cy,27,focus?INK:WHITE);
         }
+        if(s.settingsSurface)return;
         // Ten percent white over the wallpaper. Keep the selected row opaque.
-        s.box(511,121,692,552,33,0x1affffff);
-        s.outline(511.5f,121.5f,691,551,32.5f,1,0x28ffffff);
+        s.settingsPane(511,121,692,552,33);
         s.shadow(true);
         s.text(TvSettings.TITLES[pane],550,182,30,WHITE,s.medium);
         s.shadow(false);
@@ -76,8 +77,8 @@ final class SettingsView {
         s.c.restore();
         if(count>Navigation.SETTINGS_ROWS){
             float track=bottom-top-12;
-            s.box(1191,top+6,3,track,1.5f,0x2effffff);
-            s.box(1191,top+6+track*scrollY/(dy*count),3,track*Navigation.SETTINGS_ROWS/count,1.5f,0xcaffffff);
+            s.scrollBar(1191,top+6,3,track,1.5f,0x2effffff);
+            s.scrollBar(1191,top+6+track*scrollY/(dy*count),3,track*Navigation.SETTINGS_ROWS/count,1.5f,0xcaffffff);
         }
     }
     void person(float cx,float cy,float factor,int color,boolean add){

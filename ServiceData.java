@@ -6,7 +6,19 @@ import org.json.*;
 
 /** Public schedule classification and local Library ordering. */
 final class ServiceData {
-    static final List<String> CORE=Arrays.asList("Your apps","Continue watching","Top picks for you","Recently added");
+    static final List<String> CORE=Collections.unmodifiableList(Arrays.asList(
+        "Your apps","Continue watching","Recently added","Plex","Top picks for you"));
+    // A layout made before linking Plex can be missing some or all of its rows.
+    // Fill those gaps without changing the relative order of any saved rows.
+    static List<String> homeOrder(List<String> saved){
+        if(saved.isEmpty())return CORE;
+        List<String> order=new ArrayList<>(saved);
+        for(int i=1;i<=3;i++){
+            String row=CORE.get(i);
+            if(!order.contains(row))order.add(order.indexOf(CORE.get(i-1))+1,row);
+        }
+        return order;
+    }
     // Verified landscape art for recurring shows with no background or
     // episode still in the guide. These are public series images, never a
     // URL supplied by a search result. Keep the downloader allowlist exact.

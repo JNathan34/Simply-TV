@@ -131,11 +131,11 @@ final class HomeEditor {
     }
 
     void draw(Screen s){
-        reload();s.softBackground();
+        reload();s.settingsBackground();
         String title=group==2?"Top tabs":group==3?"Appearance":group==1?ADD:library?"Customise Library":"Customise home";
         s.text(title,80,94,41,WHITE,s.regular);
         s.portrait(1170,79,28,false);
-        s.glass(78,146,528,512,30,true);
+        s.settingsPane(78,146,528,512,30);
         float target=Math.max(0,Math.min(index-3,labels.size()-7));
         slide=s.ease(slide,target,62,.002f);
         s.c.save();s.c.clipRect(86,158,598,646);
@@ -164,7 +164,7 @@ final class HomeEditor {
             else if(moving==null)s.chevron(right-8,cy,fg);
         }
         s.c.restore();
-        if(labels.size()>7)s.box(597,162+slide*480/labels.size(),3,480*7/labels.size(),2,0x77ffffff);
+        if(labels.size()>7)s.scrollBar(597,162+slide*480/labels.size(),3,480*7/labels.size(),2,0x77ffffff);
         preview(s);
     }
     static String shortName(String label){

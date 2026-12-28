@@ -15,6 +15,7 @@ final class ServiceRows {
     static final String[] PATHS={"collection","collection/tracks","playlist/37i9dQZEVXbLnolsZ8PSNw",
         "playlist/37i9dQZF1DX4W3aJJYCDfV","playlist/37i9dQZF1DWY4lFlS4Pnso","playlist/37i9dQZF1DX4WYpdgoIcn6"};
     final Home h;
+    final SharedChannels shared;
     final ArrayList<Title> chart=new ArrayList<>(),netflix=new ArrayList<>(),prime=new ArrayList<>();
     final Map<String,List<Title>> other=new LinkedHashMap<>();
     static final String ITV="uk.co.freeview.itv";
@@ -42,8 +43,9 @@ final class ServiceRows {
     volatile int generation;
     long nextChart,nextSchedule;
     boolean chartBusy,loading;
-    ServiceRows(Home home){h=home;}
+    ServiceRows(Home home){h=home;shared=new SharedChannels(home);}
     void clear(){
+        shared.clear();
         generation++;chart.clear();netflix.clear();prime.clear();other.clear();requestKey="";
         nextChart=nextSchedule=0;loading=chartBusy=false;
     }
@@ -103,6 +105,7 @@ final class ServiceRows {
     boolean showing(){return h.page==LIBRARY||h.page==SEARCH||h.page==FOR_YOU;}
     void refresh(){
         if(!h.updates.production()||!showing()||!h.active||h.discover.io.isShutdown())return;
+        if(h.page==FOR_YOU)shared.refresh(false);
         Set<String> streams=new LinkedHashSet<>(),catchUp=new LinkedHashSet<>();
         for(String pkg:providers()){
             if(!enabled(pkg))continue;

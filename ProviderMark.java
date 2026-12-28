@@ -8,6 +8,19 @@ import java.io.InputStream;
 /** Transparent service headings, prepared once on the app icon worker. */
 final class ProviderMark {
     private ProviderMark(){}
+    static Bitmap onLight(Bitmap original){
+        int w=original.getWidth(),h=original.getHeight();
+        int[] ink=new int[w*h];
+        original.getPixels(ink,0,w,0,0,w,h);
+        for(int i=0;i<ink.length;i++){
+            int v=ink[i],a=v>>>24;
+            if(a==0)continue;
+            int r=Color.red(v),g=Color.green(v),b=Color.blue(v);
+            if(Math.min(r,Math.min(g,b))>215)ink[i]=a<<24|0x181818;
+            else if(g>177)ink[i]=Color.argb(a,r*3/5,g*3/5,b*3/5);
+        }
+        return Bitmap.createBitmap(ink,w,h,Bitmap.Config.ARGB_8888);
+    }
     static Bitmap load(Context context,String pkg,Drawable banner,Drawable icon){
         StoreData.Entry entry=StoreData.brand(pkg);
         if(entry==null)return null;

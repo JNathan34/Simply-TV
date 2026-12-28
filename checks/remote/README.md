@@ -16,7 +16,7 @@ adb -s TEST_SERIAL shell am start -n tv.simply.remotetest/.RemoteFixture
 2. Hold Menu for about a second. Look for the quick panel over the dimmed activity. If the TV has just refreshed its app list, look for **Remote check** under Notifications.
 3. Press Back. Check that **2 / 3** is still selected. Press Right and check for **3 / 3**.
 4. Press Home. Wait for Simply TV to load. Install the second version with `adb -s TEST_SERIAL install -r build/remote-check/test2.apk`. Reopen the quick panel. The new app notice should say **App updated**. Select it to inspect the version.
-5. On a test profile with no important alerts, select **Clear all**. Check the header stays in place and the button greys out. Move Notifications above the tiles from **Settings → Home screen → Quick settings** and check navigation in both directions.
+5. On a test profile with no important alerts, select **Clear all**. Check the header stays in place and the button greys out. Hold Select on a shortcut, press Select and choose Move. Cross a row, cancel with Back and check the old order returns. Notifications stay below the six buttons.
 6. Remove the disposable app with `adb -s TEST_SERIAL uninstall tv.simply.remotetest`. Turn off debugging after testing.
 
 An injected `input keyevent --longpress` can produce an immediate repeat instead of a timed press. Use a real button or a correctly timed [Android HID test](https://android.googlesource.com/platform/frameworks/base/+/master/cmds/hid/README.md). Apps can respond to a Menu hold themselves because the helper passes keys through.

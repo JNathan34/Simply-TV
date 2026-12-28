@@ -28,14 +28,11 @@ final class Screen extends View {
     final Path path=new Path();
     final Typeface regular,medium,bold,light;
     private SimplyIntro opening;
+    boolean opening(){return opening!=null;}
     private long openingAt;
-    void beginIntro(long start){
+    void beginIntro(){
         if(h.reduceMotion||!android.animation.ValueAnimator.areAnimatorsEnabled())return;
-        long clock=SystemClock.uptimeMillis();
-        if(start>0&&start<=clock&&clock-start<7500){
-            if(clock-start>=SimplyIntro.END)return;
-            openingAt=start;
-        }else openingAt=0;
+        openingAt=0;
         opening=new SimplyIntro(medium);
     }
     void skipIntro(){
@@ -45,6 +42,28 @@ final class Screen extends View {
     final Map<String,Bitmap> badges=new HashMap<>();
     final ColorMatrixColorFilter frosted;
     float position;
+    private long scrollKeyAt=-1;
+    private int scrollLayer;
+    private final Runnable fadeScrollBar=()->invalidate();
+    void hideScrollBar(){
+        if(scrollKeyAt<0)return;
+        scrollKeyAt=-1;
+        removeCallbacks(fadeScrollBar);
+    }
+    void showScrollBar(){
+        scrollKeyAt=SystemClock.uptimeMillis();
+        scrollLayer=h.welcome.visible?-1:h.panels.mode;
+        // Let the renderer sleep while the marker is still. Only animate the fade.
+        removeCallbacks(fadeScrollBar);
+        postDelayed(fadeScrollBar,Navigation.SCROLL_VISIBLE_MS-(h.reduceMotion?0:Navigation.SCROLL_FADE_MS));
+    }
+    void scrollBar(float x,float y,float w,float height,float radius,int color){
+        if(scrollKeyAt<0||scrollLayer!=(h.welcome.visible?-1:h.panels.mode))return;
+        float opacity=Navigation.scrollOpacity(now-scrollKeyAt,h.reduceMotion);
+        if(opacity<=0)return;
+        if(now-scrollKeyAt>=Navigation.SCROLL_VISIBLE_MS-Navigation.SCROLL_FADE_MS)more=true;
+        box(x,y,w,height,radius,Math.round((color>>>24)*opacity)<<24|(color&0xffffff));
+    }
     // These fades repeat across almost every tile. Keep keys allocation-free while scrolling.
     private static final class Ramp {
         final int start,end;
@@ -109,6 +128,7 @@ final class Screen extends View {
     }
     private final Runnable checkArtwork;
     void enterPage(){
+        hideScrollBar();position=0;
         targetScroll=scroll=0;pageStart=SystemClock.uptimeMillis();featureStart=pageStart;focusTitle=null;
         reconcile();
     }
@@ -268,7 +288,7 @@ final class Screen extends View {
         c.drawRoundRect(left,top,left+w/scale,top+ht/scale,radius/scale,radius/scale,p);
         p.setShader(null);c.restore();
     }
-    boolean scenic;
+    boolean scenic,settingsSurface;
     void toggle(float x,float y,boolean value,boolean focused){
         box(x,y-12,44,24,12,value?(focused?INK:accent):(focused?0x4a101010:0x48ffffff));
         disc(x+(value?32:12),y,8.5f,value?(focused?WHITE:INK):(focused?INK:WHITE));
@@ -290,16 +310,32 @@ final class Screen extends View {
     // The same 85% neutral surface for every centred dialog, including scans.
     // The screen behind it is dimmed separately. Text and focus stay opaque.
     void modal(float x,float y,float w,float ht,float r){
+        if(settingsSurface){settingsPane(x,y,w,ht,r);return;}
         if(h.highContrast)box(x,y,w,ht,r,0xff111111);
         else gradient(x,y,w,ht,0xd9232323,0xd9111111,false,r);
         outline(x+.5f,y+.5f,w-1,ht-1,r-.5f,1,0x39ffffff);
     }
     void sheet(float x,float y,float w,float ht,float r){
-        box(x,y,w,ht,r,0xff282828);
-        frost(x,y,w,ht,r,247);
-        gradient(x,y,w,ht,0x99191919,0xc0090909,false,r);
-        gradient(x,y,w,ht,0x19ffffff,0x08ffffff,true,r);
+        // A live page or video can contain text. Let a little of it through
+        // the surface, keeping the controls and focus at full opacity.
+        if(h.highContrast)box(x,y,w,ht,r,0xff171717);
+        else{
+            boolean scene=(scenic?h.wallpapers.frost:mist)!=null;
+            if(scene)frost(x,y,w,ht,r,182);
+            else box(x,y,w,ht,r,0xb6444444);
+            gradient(x,y,w,ht,0xa6191919,0xc4090909,false,r);
+            gradient(x,y,w,ht,0x19ffffff,0x08ffffff,true,r);
+        }
         outline(x+.5f,y+.5f,w-1,ht-1,r,1,0x29ffffff);
+    }
+    // Full-page settings share the same wallpaper, shading and clear pane.
+    void settingsBackground(){
+        softBackground();
+        gradient(0,0,1280,720,0xa8090909,0x49090909,true);
+    }
+    void settingsPane(float x,float y,float w,float ht,float r){
+        box(x,y,w,ht,r,h.highContrast?0xff171717:0x1affffff);
+        outline(x+.5f,y+.5f,w-1,ht-1,r-.5f,1,0x28ffffff);
     }
     void glass(float x,float y,float w,float ht,float r,boolean strong){
         if(strong){sheet(x,y,w,ht,r);return;}
@@ -455,7 +491,7 @@ final class Screen extends View {
         if(t.origin==Title.VIDEO){
             if(videoMark==null)videoMark=stamp(true);
             contain(videoMark,cx-1,cy,26,26);
-        }else if(t.origin==Title.PLEX){
+        }else if(t.origin==Title.PLEX||t.origin==Title.PREVIEW){
             if(plexBadge==null)plexBadge=stamp(false);
             contain(plexBadge,cx,cy,26,26);
         }else if(t.origin==Title.GUIDE)appBadge(h.guideApp(t.provider),cx,cy);
@@ -470,6 +506,25 @@ final class Screen extends View {
             if(h.showBadges)serviceBadge(t,95,y-7);
             text(fit(t.sub,1050,19,regular),h.showBadges?119:82,y,19,MUTED,regular);
         }else text(fit(Title.words(t.provider,t.sub),1104,19,regular),82,y,19,MUTED,regular);
+    }
+    // Reuse the service lettering from For you, without the app's banner background.
+    // Only six marks can be visible here. Cache their alternate ink for white focus.
+    private final android.util.LruCache<Bitmap,Bitmap> focusMarks=new android.util.LruCache<>(6);
+    void shortcutMark(String id,String name,float x,float y,boolean focused){
+        Home.App app=h.all.get(id);
+        if(app!=null)app.prepare();
+        Bitmap mark=PLEX.equals(id)?plexMark():app==null?null:app.wordmark;
+        if(mark==null){
+            center(fit(name,168,20,medium),x,y+7,20,focused?INK:WHITE,medium);
+            return;
+        }
+        if(focused){
+            Bitmap variant=focusMarks.get(mark);
+            if(variant==null){variant=ProviderMark.onLight(mark);focusMarks.put(mark,variant);}
+            mark=variant;
+        }
+        float ratio=(float)mark.getWidth()/mark.getHeight();
+        contain(mark,x,y,132,ratio<1.6f?46:ratio<3f?40:34);
     }
     // Return the drawn width for compound headings such as YouTube channels.
     float wordmark(String id,float x,float baseline,float height){
@@ -487,7 +542,7 @@ final class Screen extends View {
                 youtubeMark(17,-8,1.30f);
                 text("YouTube",42,1,24,WHITE,bold);
             }
-        }else if(origin==Title.PLEX){
+        }else if(origin==Title.PLEX||origin==Title.PREVIEW){
             Bitmap mark=plexMark();
             if(mark!=null){float w=25f*mark.getWidth()/mark.getHeight();contain(mark,w*.5f,-9,w,25);}
             else{
@@ -602,7 +657,7 @@ final class Screen extends View {
         while(font>32&&measure(title,font,regular)>700)font-=2;
         text(fit(title,735,font,regular),80,249,font,WHITE,regular);
         String description=t==null?(h.lib.busy||h.discover.busy?"Finding something to watch…":
-            h.lib.linked()?"Browse your apps or refresh your services":"Choose an app or connect your library"):blurb(t);
+            "Explore your apps and services"):blurb(t);
         if(h.rail()!=null&&h.rail().style==Rail.MUSIC)description="Open in Spotify";
         text(fit(description,750,19,regular),82,286,19,0xffedf1f8,regular);
         global=old;shadow(false);
@@ -967,23 +1022,24 @@ final class Screen extends View {
             y+=ht;
         }
         if(grid||library)c.restore();
-        int n=h.catalog.rails.size();
-        if((h.page==FOR_YOU||library)&&n>1&&h.row>0){
-            position=ease(position,(h.row-1f)/(n-1),62,.002f);
-            float track=276,thumb=Math.max(27,track/n),start=246;
-            box(34,start,3,track,1.5f,0x35ffffff);
-            box(33.5f,start+position*(track-thumb),4,thumb,2,0xdeffffff);
-        }else position=0;
+        rowProgress(h.row-1,h.catalog.rails.size());
+    }
+    void rowProgress(int index,int count){
+        if(count<2||index<0){position=0;return;}
+        float target=Math.min(1,index/(count-1f));
+        if(scrollKeyAt<0||scrollLayer!=0||h.panels.mode!=0||now-scrollKeyAt>=Navigation.SCROLL_VISIBLE_MS){
+            position=target;return;
+        }
+        position=ease(position,target,62,.002f);
+        float track=276,thumb=Math.max(27,track/count),start=246;
+        scrollBar(34,start,3,track,1.5f,0x35ffffff);
+        scrollBar(33.5f,start+position*(track-thumb),4,thumb,2,0xdeffffff);
     }
     // A 24-unit icon box and the measured label are centred as a single group.
     // Selection affects the material only. The button and its neighbours never move.
     void detailAction(int id,String label,float x,float y,float w,boolean checked,boolean focus){
-        final float diameter=60,cy=y+diameter/2;
-        if(focus){
-            box(x-3,y-3,w+6,diameter+6,33,0x2adcefff);
-            box(x,y,w,diameter,30,accent);
-            outline(x+.6f,y+.6f,w-1.2f,diameter-1.2f,30,1.2f,0xb9ffffff);
-        }else glass(x,y,w,diameter,30,false);
+        final float cy=y+PILL_HEIGHT/2;
+        glassPill(x,y,w,focus);
         int color=focus?INK:WHITE;
         float textWidth=measure(label,20,medium);
         float cx=x+w*.5f-(label.isEmpty()?0:(textWidth+12)*.5f);
@@ -1033,8 +1089,8 @@ final class Screen extends View {
             float bx=82;
             for(int i=0;i<actions.length;i++){
                 String longest=i==1?"On watchlist":i==2?"Liked":actions[i];
-                float w=i==4?60:Math.round(measure(longest,20,medium))+84;
-                detailAction(i,actions[i],bx,373,w,i==1?saved:i==2&&liked,d.row==0&&d.button==i);
+                float w=i==4?PILL_HEIGHT:Math.round(measure(longest,20,medium))+84;
+                detailAction(i,actions[i],bx,375,w,i==1?saved:i==2&&liked,d.row==0&&d.button==i);
                 bx+=w+16;
             }
             if(t.progress>0){
@@ -1154,12 +1210,13 @@ final class Screen extends View {
         if(h.highContrast)box(x,y,width,height,radius,0xff111111);
         else gradient(x,y,width,height,0xe61c1c1c,0xe6121212,false,radius);
     }
-    void searchGlass(float x,float w,boolean focused){
-        if(focused){box(x,133,w,56,28,accent);return;}
-        if(h.highContrast){box(x,133,w,56,28,0xff222222);return;}
-        // Match the original translucent field. No border, even while typing.
-        frost(x,133,w,56,28,64);
-        gradient(x,133,w,56,0x38ffffff,0x21ffffff,false,28);
+    // Search, microphone and title actions share the same edge-free surface.
+    private static final float PILL_HEIGHT=56;
+    private void glassPill(float x,float y,float w,boolean focused){
+        final float r=PILL_HEIGHT/2;
+        if(focused||h.highContrast){box(x,y,w,PILL_HEIGHT,r,focused?accent:0xff222222);return;}
+        frost(x,y,w,PILL_HEIGHT,r,64);
+        gradient(x,y,w,PILL_HEIGHT,0x38ffffff,0x21ffffff,false,r);
     }
     void microphone(float cx,float cy,int color){
         box(cx-4.8f,cy-12,9.6f,15.3f,5,color);
@@ -1218,13 +1275,13 @@ final class Screen extends View {
         boolean voice=f.area==Finder.VOICE,clear=f.area==Finder.CLEAR;
         boolean mic=h.voice.available();
         boolean phone=!mic&&h.updates.production();
-        float x=82,y=133,w=mic||phone?1047:1116,ht=56,base=169;
+        float x=82,y=133,w=mic||phone?1047:1116,ht=PILL_HEIGHT,base=169;
         float end=x+w,clearAt=end-30;
-        searchGlass(x,w,field);
+        glassPill(x,y,w,field);
         int col=field?INK:WHITE,secondary=field?0xff383838:0xffeeeeee;
         symbols.draw("search-apps",117,161,26,col);
         if(mic||phone){
-            searchGlass(1142,56,voice);
+            glassPill(1142,y,PILL_HEIGHT,voice);
             microphone(1170,161,voice?INK:WHITE);
         }
         float start=148;
@@ -1289,6 +1346,7 @@ final class Screen extends View {
                 paragraph(blurb(t),82,startY+318,920,20,WHITE,regular,2,28);
             }
             c.restore();
+            if(f.area==Finder.RESULTS)rowProgress(f.shelf,f.browse.size());
         }else{
             boolean pending=f.waiting||f.youtubeBusy||f.listings.busy;
             String message=pending?"Searching…":f.query.isEmpty()?"Find something to watch":"No matches on this TV";
@@ -1457,7 +1515,7 @@ final class Screen extends View {
         }
         float height=408*Math.min(1,ChannelDirectory.CAPACITY/(float)d.channels.size());
         float y=200+(408-height)*begin/Math.max(1,d.channels.size()-ChannelDirectory.CAPACITY);
-        if(height<408)box(1234,Math.min(608-Math.max(8,height),y),4,Math.max(8,height),2,0x8edbe6f6);
+        if(height<408)scrollBar(1234,Math.min(608-Math.max(8,height),y),4,Math.max(8,height),2,0x8edbe6f6);
         if(d.current()!=null)text(fit(d.current().title,455,20,medium),82,666,20,WHITE,medium);
         right(d.letters?"Choose a letter, then press Select":"Menu for A–Z    ·    Rewind or Fast Forward to jump",1196,666,17,MUTED,regular);
     }
@@ -1465,7 +1523,6 @@ final class Screen extends View {
         String label=current.title,sub;
         if(current.origin==Title.CHANNEL)sub="Browse the latest uploads from this channel";
         else if(current.id.equals("youtube-channels"))sub="Browse "+h.tube.subscriptions.size()+" channels by name";
-        else if(current.id.equals("youtube-home"))sub="Open the YouTube app for your personal recommendations";
         else sub="Show videos from your subscriptions on this TV";
         float amount=phase(focusAt,185);
         int keep=global;global=(int)(keep*(.72f+.28f*amount));c.save();c.translate(0,(1-amount)*6);
@@ -1643,14 +1700,15 @@ final class Screen extends View {
     void panel(){
         Panels menu=h.panels;
         float speed=phase(drawerStart,240);
-        box(0,0,1280,720,0,((int)((menu.mode==Panels.ACCOUNT?92:121)*speed))<<24);
+        if(!settingsSurface)box(0,0,1280,720,0,((int)((menu.mode==Panels.ACCOUNT||menu.mode==Panels.QUICK_EDIT?92:121)*speed))<<24);
         if(menu.mode==Panels.ACCOUNT){quick.draw(menu,speed);return;}
         if(menu.mode==Panels.QUICK_EDIT){quick.edit(menu,speed);return;}
         if(menu.mode==Panels.PASSWORD){wifiEntry(menu);return;}
         if(menu.mode==Panels.PROMPT){updatePrompt(menu,speed);return;}
         if(DialogView.used(menu.mode)){dialogs.draw(speed);return;}
         float x=782+(1-speed)*115;
-        sheet(x,25,472,670,34);
+        if(settingsSurface)settingsPane(x,25,472,670,34);
+        else sheet(x,25,472,670,34);
         c.save();clip(x+1,26,470,668,33);
         boolean headIcon=(menu.mode==Panels.APP||menu.mode==Panels.APP_INFO)&&h.all.containsKey(menu.app);
         boolean hasMedia=h.showBadges&&menu.mode==Panels.TITLE&&menu.media!=null;
@@ -1694,7 +1752,7 @@ final class Screen extends View {
             float range=648-y;
             float hh=range*count/menu.rows.size();
             float py=y+(range-hh)*shift/Math.max(1,menu.rows.size()-count);
-            box(x+461,py,3,hh,2,0x73ffffff);
+            scrollBar(x+461,py,3,hh,2,0x73ffffff);
         }
         c.restore();
     }
@@ -1731,58 +1789,38 @@ final class Screen extends View {
 
         }else dialogs.waiting(904,360,22);
     }
-    private void googleCode(){
-        GoogleLogin g=h.google;
-        softBackground();
-        modal(176,163,928,394,40);
-        text("Sign in with Google",239,296,40,WHITE,medium);
-        String link=g.url.startsWith("https://")?g.url.substring(8):g.url;
-        if(link.startsWith("www."))link=link.substring(4);
-        float size=25;while(size>12&&measure(link,size,regular)>490)size--;
-        text(link,241,363,size,0xffdfdfdf,regular);
-        size=66;while(size>22&&measure(g.code,size,medium)>490)size--;
-        text(g.code,237,448,size,WHITE,medium);
-        qrPlate(g.qr,902,360,290);
-    }
+    // Every service uses the same frame. The QR and manual code always
+    // belong to the same live challenge. Keep both out of navigation menus.
     void pairing(){
-        boolean gl=h.google.step!=GoogleLogin.Step.OFF;
         GoogleLogin g=h.google;
-        box(0,0,1280,720,0,0x96040911);
-        glass(125,102,1030,516,40,true);
-        boolean yt=gl&&g.withYouTube;
-        String name=yt?"Connect YouTube":gl?"Sign in with Google":"Connect your Plex library";
-        text(name,187,207,43,WHITE,regular);
-        boolean failed=gl&&g.step==GoogleLogin.Step.FAILED;
-        String phrase=failed?g.why:gl?(g.qr==null?("confirming".equals(g.status)?"Connecting your profile…":"Getting a secure code…"):
-            "Scan and enter this code. Choose the same Google account to share your subscriptions."):"Go to plex.tv/link on your phone and enter the code below.";
-        paragraph(phrase,189,264,524,23,0xffd8e5f2,regular,3,30);
-        String code=gl?g.code:h.pin;
-        if(code!=null&&!code.isEmpty()){
-            float size=56;while(size>26&&measure(code,size,medium)>525)size--;
-            text(code,187,385,size,WHITE,medium);
+        boolean google=g.step!=GoogleLogin.Step.OFF;
+        Bitmap bits=google?g.qr:h.lib.pairingQR;
+        boolean failed=google?g.step==GoogleLogin.Step.FAILED:h.pin!=null&&h.pin.isEmpty();
+        String name=google?g.withYouTube?"Allow YouTube access":"Sign in with Google":"Sign in with Plex";
+        softBackground();
+        modal(164,143,952,434,40);
+        text(name,225,278,39,WHITE,medium);
+        if(bits!=null){
+            String link=google?g.url:"plex.tv/link";
+            if(link.startsWith("https://"))link=link.substring(8);
+            String code=google?g.code:h.pin;
+            float size=25;while(size>12&&measure(link,size,regular)>480)size--;
+            text(link,227,350,size,0xffe5e5e5,regular);
+            size=65;while(size>16&&measure(code,size,medium)>485)size--;
+            text(code,223,438,size,WHITE,medium);
+            qrPlate(bits,902,360,318);
+        }else if(failed){
+            paragraph(google?g.why:h.lib.status,227,335,720,21,0xffededed,regular,3,28);
+            box(225,438,179,56,28,accent);center("Try again",314.5f,473,20,INK,medium);
+        }else{
+            text(google&&"confirming".equals(g.status)?"Connecting your profile…":"Getting a secure code…",
+                227,364,23,0xffe5e5e5,regular);
+            dialogs.waiting(902,360,23);
         }
-        if(gl){
-            if(g.qr!=null){
-                qrPlate(g.qr,927,332,312);
-                int s=(int)Math.max(0,(g.expires-SystemClock.elapsedRealtime())/1000);
-                center("Expires in "+s/60+" min "+s%60+" sec",927,527,17,MUTED,regular);
-                float sz=18;while(sz>11&&measure(g.url,sz,medium)>527)sz-=.5f;
-                text(g.url,189,427,sz,MUTED,medium);
-            }else{
-                disc(927,332,97,0x23ffffff);
-                center(failed?"!":"G",927,360,80,WHITE,medium);
-                if(!h.reduceMotion&&!failed){
-                    paint(accent);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);
-                    c.drawArc(831,236,1023,428,(now%1800)*.2f,83,false,p);more=true;
-                }
-            }
-            if(yt)paragraph("Read-only access. Your connection is encrypted on this TV. People using this profile can see your subscriptions.",189,462,534,16.5f,MUTED,regular,2,22);
-        }
-        box(187,511,164,54,27,accent);center(failed?"Try again":"Cancel",269,545,19,INK,medium);
     }
     @Override protected void onDraw(Canvas canvas){
         now=SystemClock.uptimeMillis();dt=lastFrame==0?16.7f:Math.min(45,Math.max(1,now-lastFrame));lastFrame=now;
-        more=false;scenic=false;global=255;accent=accents[h.theme];
+        more=false;scenic=settingsSurface=false;global=255;accent=accents[h.theme];
         c=canvas;c.save();
         float fitScale=Math.min(getWidth()/1280f,getHeight()/720f);
         if(getWidth()*9!=getHeight()*16){
@@ -1816,16 +1854,12 @@ final class Screen extends View {
             if(h.panels.mode==Panels.PROFILES&&h.panels.rows.size()==h.panels.members.size())settingsView.profiles();
             else c.drawColor(0xff101010);
         }
-        else if(h.google.step==GoogleLogin.Step.SCAN&&!h.google.withYouTube&&h.google.qr!=null)googleCode();
-        else if(h.welcome.visible&&h.panels.mode!=Panels.AMBIENT){
-            h.welcome.draw(this);
-            if(h.google.step!=GoogleLogin.Step.OFF)pairing();
-        }
+        else if(h.pin!=null||h.google.step!=GoogleLogin.Step.OFF)pairing();
+        else if(h.welcome.visible&&h.panels.mode!=Panels.AMBIENT)h.welcome.draw(this);
         else if(h.panels.mode==Panels.PHONE)phoneSheet();
         else if(h.voice.showing())voiceSheet();
         else if(quick.transition()){ /* Both screens are painted together during the handoff. */ }
         else if(h.panels.mode==Panels.MOVE)h.panels.mover.draw(this);
-        else if(h.panels.mode==Panels.QUICK_EDIT&&h.panels.dashboard.moving)quick.move(h.panels);
         else if(h.panels.mode==Panels.AMBIENT)ambient();
         else if(h.panels.mode==Panels.WALLPAPERS)wallpaperPanel();
         else{
@@ -1833,14 +1867,18 @@ final class Screen extends View {
             if(h.panels.editing())h.panels.editor.draw(this);
             else if(showingDirectory)directory();
             else if(h.panels.mode==Panels.PROFILES)settingsView.profiles();
-            else if(h.panels.contains(Panels.SETTINGS))settingsView.settings();
+            else if(h.panels.contains(Panels.SETTINGS)){
+                settingsSurface=h.panels.mode!=Panels.SETTINGS&&h.pin==null&&h.google.step==GoogleLogin.Step.OFF;
+                // Reveal wallpaper through the pane, never a second layer of menu labels.
+                if(settingsSurface&&(DialogView.used(h.panels.mode)||h.panels.mode==Panels.PASSWORD))settingsBackground();
+                else settingsView.settings();
+            }
             else if(h.panels.contains(Panels.PROFILES))softBackground();
             else{
                 settingsView.lastMode=-1;
                 if(h.resultsScreen.showing)searchResults();else page();
             }
-            if(h.pin!=null||h.google.step!=GoogleLogin.Step.OFF)pairing();
-            else if(h.panels.mode!=0&&!h.panels.editing()&&h.panels.mode!=Panels.SETTINGS&&h.panels.mode!=Panels.PROFILES&&!showingDirectory)panel();
+            if(h.panels.mode!=0&&!h.panels.editing()&&h.panels.mode!=Panels.SETTINGS&&h.panels.mode!=Panels.PROFILES&&!showingDirectory)panel();
             quick.finish();
             String msg=h.notice();
             if(!msg.isEmpty()){

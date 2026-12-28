@@ -11,7 +11,10 @@ final class QuickSettings {
     private final Home h;
     QuickLayout layout;
     boolean moving;
-    private int slot,column,origin;
+    private int slot,origin;
+    int action=-1;
+    static final String[] ACTIONS={"Move","Pin an app","Choose a control"};
+    static final String[] ICONS={"reorder","pin","sliders"};
     private String original;
     QuickSettings(Panels panels){p=panels;h=p.h;}
     void load(){
@@ -19,7 +22,7 @@ final class QuickSettings {
         layout=new QuickLayout(h.all.containsKey(LIVE),h.pref.getString(PREF,""));
     }
     private void save(){h.pref.edit().putString(PREF,layout.encode()).apply();}
-    void begin(int at){load();p.index=at>=0&&at<6?at:0;column=p.index%2;}
+    void begin(int at){load();p.index=at>=0&&at<QuickLayout.COUNT?at:0;action=-1;}
     private void action(String text,String icon,int mode){p.option(text,()->p.push(mode));p.icon(icon);}
     private void tile(String key){
         switch(key){
@@ -61,29 +64,16 @@ final class QuickSettings {
     private Option last(){return p.rows.get(p.rows.size()-1);}
     void tiles(){
         if(layout==null)load();
-        for(int i=0;i<6;i++){
-            tile(layout.get(i));
-            last().square=layout.square(i);
-        }
+        for(int i=0;i<QuickLayout.COUNT;i++)tile(layout.get(i));
     }
     private void choose(String key){
-        layout.replace(slot,key);save();p.previous();p.previous();
+        layout.replace(slot,key);save();action=-1;p.previous();
     }
     void build(){
         if(layout==null)load();
         switch(p.mode){
             case QUICK_EDIT:
-                p.heading=moving?"Move shortcut":"Quick settings";tiles();
-                p.toggle("Notifications first",layout.above,()->{layout.above=!layout.above;save();});
-                p.option("Reset",()->p.push(QUICK_RESET));p.option("Done",p::previous);break;
-            case QUICK_ACTION:
-                tile(layout.get(slot));p.heading=last().name;p.rows.clear();
-                p.option("Move",()->{
-                    original=layout.encode();origin=slot;moving=true;p.previous();
-                });p.icon("move");
-                action("Pin an app","pin",QUICK_APPS);
-                action("Choose a control","sliders",QUICK_CONTROLS);
-                p.toggle("Square tile",layout.square(slot),()->{layout.resize(slot);save();});p.icon("appearance");break;
+                p.heading=moving?"Move shortcut":"Edit quick settings";tiles();break;
             case QUICK_APPS:
                 p.heading="Pin an app";
                 ArrayList<String> apps=h.catalog.gridOrder();
@@ -101,11 +91,6 @@ final class QuickSettings {
                     p.value(control.name,tag(key),()->choose(key));p.icon(control.icon);
                 }
                 break;
-            case QUICK_RESET:
-                p.heading="Reset quick settings?";
-                p.sub="Restore the original six buttons and show notifications underneath.";
-                p.option("Cancel",p::previous);
-                p.option("Reset",()->{layout=new QuickLayout(h.all.containsKey(LIVE),"");save();p.previous();});break;
         }
     }
     private String tag(String key){
@@ -118,25 +103,25 @@ final class QuickSettings {
             if(key==BACK||key==MENU){layout=new QuickLayout(h.all.containsKey(LIVE),original);p.index=origin;moving=false;}
             else if(key==OK){save();moving=false;}
             else{p.index=QuickLayout.place(i,dx,dy);layout.move(i,p.index);}
-            column=p.index%2;p.build();return;
+            p.build();return;
         }
-        if(key==BACK||key==MENU){p.previous();return;}
-        if(key==OK){
-            if(i<6){slot=i;p.push(QUICK_ACTION);}
-            else{p.rows.get(i).press.run();if(p.mode==QUICK_EDIT)p.build();}
+        if(action>=0){
+            if(key==BACK||key==LEFT||key==MENU||key==UP&&action==0)action=-1;
+            else if(dy!=0)action=Home.clamp(action+dy,ACTIONS.length);
+            else if(key==OK){
+                if(action==0){
+                    original=layout.encode();origin=i;moving=true;action=-1;p.build();
+                }else p.push(action==1?QUICK_APPS:QUICK_CONTROLS);
+            }
             return;
         }
-        if(i<6){
-            p.index=i>=4&&dy>0?6:QuickLayout.place(i,dx,dy);
-            column=p.index<6?p.index%2:i%2;
-        }else if(i==6){
-            if(dy<0)p.index=4+column;
-            if(dy>0)p.index=7+column;
-            if(dx!=0&&layout.above!=(dx>0)){layout.above=dx>0;save();p.build();}
-        }else{
-            if(dy<0)p.index=6;
-            if(dx!=0)p.index=dx<0?7:8;
-            column=p.index==6?i-7:p.index-7;
+        if(key==BACK||key==MENU){
+            if(!p.back.isEmpty()&&p.back.peek()[0]==ACCOUNT){
+                p.back.peek()[1]=i+2;p.quickTile=i%2;
+            }
+            p.previous();return;
         }
+        if(key==OK){slot=i;action=0;return;}
+        p.index=QuickLayout.place(i,dx,dy);
     }
 }

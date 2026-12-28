@@ -3,9 +3,15 @@
 ## Sign in on the TV
 
 1. Choose **Sign in with Google** on the welcome screen. On an existing installation, hold **Menu**, select the profile picture beside the cog, then **Add account**.
-2. Scan the QR code with your phone. Check you’re on Google’s site, enter the displayed code and choose your account. Only enter a code you just requested. Never send a code or screenshot to anyone.
-3. Review the request for your name, photo and access to the individual Drive files the app uses. If YouTube is installed, you may also be offered read-only access to subscriptions in the same request. With Drive permission, Simply TV checks for its own backup. Pick **Restore layout** to use it or skip to leave it untouched. You can use **Continue as guest** without Google.
+2. Scan the QR code with your phone. Check you’re on Google’s site, enter the TV code if prompted and choose your account. Only approve a code you just requested. Never share a live code or screenshot.
+3. Review the request for your name, photo and access to the individual Drive files the app uses. Google can also offer read-only access to your YouTube subscriptions in the same request. With Drive permission, Simply TV checks for its own backup. Pick **Restore layout** to use it or skip to leave it untouched. You can use **Continue as guest** without Google.
 4. Pick the apps you want and complete setup. Your Google profile stays separate from the sign-ins used by Plex, YouTube and other apps.
+
+| Google sign-in | Extra permission for an existing profile |
+|---|---|
+| [![Google device sign-in example](images/google-qr.webp)](images/google-qr.webp) | [![YouTube permission request example](images/youtube-qr.webp)](images/youtube-qr.webp) |
+
+These are sample codes. Use the QR on your TV. [Google’s TV sign-in flow](https://developers.google.com/identity/protocols/oauth2/limited-input-device) supplies the verification address. Simply TV displays that address and the code separately.
 
 The official download includes QR sign-in. You don’t need a PC, a developer project or a key for these steps. [How the sign-in service works](https://simply-tv-signin.jacobnathan1718.workers.dev/privacy)
 
@@ -19,7 +25,9 @@ Open **Settings → Accounts & sign-in → Layout backup** to back up now, resto
 
 ## Optional YouTube connection
 
-If you approved read-only YouTube access with Google sign-in, subscriptions and recent uploads sync automatically. If you have an older profile, installed YouTube later or skipped that permission, choose **Settings → Accounts & sign-in → YouTube → Connect YouTube**. Use the same Google account. It never takes a session from the YouTube app. Google may display a warning or limit access to this sensitive permission while verification is pending. You can cancel and keep using your profile.
+Simply TV reuses access you have already given this Google profile. If read-only access is missing, choose **Settings → Accounts & sign-in → Your services → YouTube subscriptions → Allow with Google**. Use the same Google account. You can decline and keep using the profile. Google may limit this permission while verification is pending.
+
+The YouTube row shows uploads from your subscriptions. For YouTube’s own recommendations, open the app. Its [Home timeline is unavailable through the YouTube Data API](https://developers.google.com/youtube/v3/docs/activities/list). Simply TV can display eligible channel previews that installed apps share with the TV. Signing into another app does not give Simply TV its credentials.
 
 ## If it stops working
 

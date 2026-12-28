@@ -18,6 +18,8 @@ final class Library {
     final Home home;
     final SharedPreferences prefs;
     final String client;
+    Bitmap pairingQR;
+    private boolean pairingSecure;
     final ExecutorService io=Executors.newFixedThreadPool(3);
     volatile int epoch;
     boolean busy;
@@ -279,7 +281,12 @@ final class Library {
         }
     }
 
-    void cancel(){epoch++;busy=false;home.pin=null;status="";}
+    private void finishPairing(){
+        home.pin=null;pairingQR=null;
+        if(pairingSecure)home.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        pairingSecure=false;
+    }
+    void cancel(){epoch++;busy=false;finishPairing();status="";}
     void disconnect(){
         cancel();prefs.edit().remove("account").remove("server").apply();
         recent.clear();watching.clear();sections.clear();resume.clear();movies.clear();shows.clear();rated.clear();browsing=false;
@@ -293,26 +300,35 @@ final class Library {
     }
     void pair(){
         if(busy)return;
+        finishPairing();
+        int flag=android.view.WindowManager.LayoutParams.FLAG_SECURE;
+        pairingSecure=(home.getWindow().getAttributes().flags&flag)==0;
+        if(pairingSecure)home.getWindow().addFlags(flag);
         int e=++epoch; busy=true; home.pin="…"; status="Connecting to Plex";
+        home.refresh();
         io.execute(()->{
             try{
                 JSONObject pin=new JSONObject(json(API+"pins?strong=false",null,true));
                 String code=pin.getString("code");
-                ui(e,()->home.pin=code);
-                for(int i=0;i<120 && e==epoch;i++){
-                    Thread.sleep(2200);
+                Bitmap qr=GoogleLogin.makeQR(PlexLink.auth(code));
+                long expires=android.os.SystemClock.elapsedRealtime()+Math.min(900,pin.optInt("expiresIn",300))*1000L;
+                ui(e,()->{home.pin=code;pairingQR=qr;});
+                while(e==epoch&&android.os.SystemClock.elapsedRealtime()<expires){
+                    Thread.sleep(Math.min(2200,Math.max(1,expires-android.os.SystemClock.elapsedRealtime())));
                     if(e!=epoch)return;
-                    JSONObject p=new JSONObject(json(API+"pins/"+pin.getLong("id"),null,false));
+                    JSONObject p;
+                    try{p=new JSONObject(json(API+"pins/"+pin.getLong("id"),null,false));}
+                    catch(IOException offline){continue;}
                     if(p.isNull("authToken")||p.optString("authToken").isEmpty())continue;
                     String encrypted=protect(p.getString("authToken"));
                     ui(e,()->{
                         prefs.edit().putString("account",encrypted).apply();
-                        home.pin=null;busy=false;sync();
+                        finishPairing();busy=false;sync();
                     });
                     return;
                 }
             }catch(Exception ignored){}
-            ui(e,()->{busy=false;home.pin=null;status="Link expired or offline. Select to retry.";});
+            ui(e,()->{finishPairing();busy=false;home.pin="";status="The code expired or Plex is offline.";});
         });
     }
     ArrayList<Title> getItems(String url,String key) throws Exception {

@@ -6,7 +6,7 @@ import org.json.*;
 
 /** Display metadata only. Never put authentication fields or server URLs in a title. */
 final class Title {
-    static final int PLEX=0, VIDEO=1, GUIDE=2, APP=3, SHORTCUT=4, CHANNEL=5;
+    static final int PLEX=0, VIDEO=1, GUIDE=2, APP=3, SHORTCUT=4, CHANNEL=5, PREVIEW=6;
     int origin;
     String id="",title="",sub="",summary="",art="",thumb="",logo="",kind="",provider="",
         genre="",year="",server="",season="",tagline="",cast="",feed="",rating="";

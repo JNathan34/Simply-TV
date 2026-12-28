@@ -12,7 +12,7 @@ final class Panels {
         WIFI_ALLOW=50,BT_ALLOW=51,INSTALL_ALLOW=52,ACCOUNT_LOCK=53,LOCK_TIME=54,DRIVE=55,
         ERASE=56,ERASE_CONFIRM=57,HOME_BUTTON=58,SEARCH_SERVICES=59,RESTORE_LAYOUT=60,REPLACE_LAYOUT=61,APP_UPDATES=62,
         TOP_TABS=63,APPEARANCE=64,SHORTCUTS=65,PHONE=66,PROFILE_DETAILS=67,MANAGE_APPS=68,APP_INFO=69,
-        QUICK_EDIT=70,QUICK_ACTION=71,QUICK_APPS=72,QUICK_CONTROLS=73,QUICK_RESET=74;
+        QUICK_EDIT=70,QUICK_APPS=72,QUICK_CONTROLS=73;
     static final String CHART_TOGGLE="Trending on YouTube";
     long drawMinute=-1,lastStatus;
     int quickTile=1,alertCount;
@@ -24,7 +24,7 @@ final class Panels {
         final String name,value;
         final Runnable press;
         String icon="",pkg="",account="",badge="";
-        boolean toggle,enabled,square;
+        boolean toggle,enabled;
         Option(String n,String v,Runnable p){name=n;value=v;press=p;}
     }
     final Home h;
@@ -47,10 +47,12 @@ final class Panels {
         if(h.floating()&&((QuickOverlay)h).route(next))return;
         if(mode==PHONE)close();
         if(mode==ACCOUNT&&(next==SETTINGS||next==PROFILES))h.screen.quick.enter(this,next==PROFILES);
+        boolean inPlace=mode==ACCOUNT&&next==QUICK_EDIT;
+        int editSlot=inPlace&&index>=2&&index<8?index-2:0;
         if(mode!=0)back.push(new int[]{mode,index});
         mode=next;index=0;
         if(next==ACCOUNT){quickTile=0;dashboard.load();}
-        if(next==QUICK_EDIT)dashboard.begin(0);
+        if(next==QUICK_EDIT)dashboard.begin(editSlot);
         if(next==TIME)index=h.clock12?0:1;
         if(next==LOCK_TIME)index=Math.max(0,java.util.Arrays.binarySearch(SessionPolicy.MINUTES,h.guard.delay()));
         if(editing())editor.open(next);
@@ -61,7 +63,7 @@ final class Panels {
         }
         if(next==SUBS)directory.load(h.tube.subscriptions,true);
         build();
-        h.screen.drawerChanged();h.refresh();
+        h.screen.drawerChanged();if(inPlace)h.screen.drawerStart=0;h.refresh();
     }
     void listProfiles(){
         members.clear();members.addAll(h.accounts.ids());
@@ -77,7 +79,9 @@ final class Panels {
         if(profiles){if(pair[0]==ACCOUNT)h.screen.settingsView.keepProfiles();members.clear();portraits.clear();}
         if(pair[0]==PROFILES)listProfiles();
         boolean returnToQuick=(mode==SETTINGS||profiles)&&pair[0]==ACCOUNT;
+        boolean inPlace=mode==QUICK_EDIT&&pair[0]==ACCOUNT;
         mode=pair[0];index=pair[1];build();h.screen.drawerChanged();
+        if(inPlace)h.screen.drawerStart=0;
         if(returnToQuick)h.screen.quick.leave(profiles);
     }
     boolean editing(){return mode==LAYOUT||mode==LIBRARY_LAYOUT||mode==TOP_TABS||mode==APPEARANCE;}
@@ -138,7 +142,7 @@ final class Panels {
             Option clear=new Option("Clear all","",()->{
                 h.apps.clear();
                 for(int i=0;i<alertCount;i++)cleared.add(rows.get(9+i).pkg);
-                index=(dashboard.layout.above?2:6)+quickTile;
+                index=6+quickTile;
             });
             clear.pkg="clear";clear.icon="trash";rows.add(8,clear);
         }
@@ -205,7 +209,7 @@ final class Panels {
             if(key==OK){rows.get(index).press.run();if(mode==ACCOUNT)build();return;}
             if(index<8)quickTile=index%2;
             else if(index>=rows.size()-2)quickTile=index-rows.size()+2;
-            index=QuickLayout.navigate(index,rows.size(),key==LEFT?-1:key==RIGHT?1:0,key==UP?-1:key==DOWN?1:0,quickTile,dashboard.layout.above);
+            index=Navigation.quick(index,rows.size(),key==LEFT?-1:key==RIGHT?1:0,key==UP?-1:key==DOWN?1:0,quickTile);
             if(index<8)quickTile=index%2;
             else if(index>=rows.size()-2)quickTile=index-rows.size()+2;
             return;
@@ -235,7 +239,7 @@ final class Panels {
         boolean linked=h.accounts.linked();
         switch(mode){
             case ACCOUNT:quick();break;
-            case QUICK_EDIT:case QUICK_ACTION:case QUICK_APPS:case QUICK_CONTROLS:case QUICK_RESET:dashboard.build();break;
+            case QUICK_EDIT:case QUICK_APPS:case QUICK_CONTROLS:dashboard.build();break;
             default:if(devices.current())devices.build();break;
             case MOVE:case PROMPT:case PHONE:return;
             case WATCH:
@@ -344,7 +348,8 @@ final class Panels {
                 option("Keep my layout",this::previous);
                 option("Reset layout",()->{
                     h.tabs.flags=Navigation.DEFAULT;h.landing=FOR_YOU;h.theme=0;h.size=1;h.spotlight=0;h.showClock=h.reduceMotion=h.appsFirst=false;
-                    h.showBadges=h.showSpotlight=h.showRecent=h.showResume=h.rotate=h.youtubePicks=true;
+                    h.showBadges=false;
+                    h.showSpotlight=h.showRecent=h.showResume=h.rotate=h.youtubePicks=true;
                     h.wallpapers.reset();h.unpinned.clear();h.simple=false;h.pref.edit().remove("simpleMode").remove("homeUnpinned").remove("fav").remove("appOrder")
                         .remove(h.accounts.prefix()+"recentApps").remove(h.accounts.prefix()+"appLaunches").apply();h.fav.clear();h.scan();h.catalog.resetRows();h.save();h.resetHome();h.toast("Layout restored");
                 });break;
@@ -358,7 +363,10 @@ final class Panels {
             case SOURCES:
                 heading="Your services";sub="Choose your Library services. Press Menu on a video to add its channel.";
                 if(h.lib.linked()){option("Continue watching",()->push(WATCH));icon("library");}
-                value("YouTube",h.tube.relink()?"Reconnect":h.tube.hasSetup()?h.tube.busy?"Syncing…":"Connected":"Connect",()->push(YOUTUBE));icon("play");appIcon(Home.YOUTUBE);
+                if(h.services.supports(Home.YOUTUBE)){
+                    value("YouTube subscriptions",h.tube.hasSetup()?h.tube.busy?"Syncing…":"On":linked?"Allow":"Off",
+                        ()->push(YOUTUBE));icon("play");appIcon(Home.YOUTUBE);
+                }
                 toggle("YouTube in top picks",h.youtubePicks,()->{h.youtubePicks=!h.youtubePicks;h.save();});icon("like");
                 toggle("UK programme guide",h.discover.guideOn(),()->{
                     h.pref.edit().putBoolean(h.discover.local("guide"),!h.discover.guideOn()).apply();h.discover.sync(true);h.loaded();
@@ -380,12 +388,12 @@ final class Panels {
                 option("Refresh all services",()->{close();h.discover.sync(true);h.tube.sync(true);h.lib.sync();h.toast("Refreshing your services");});icon("refresh");
                 break;
             case YOUTUBE:
-                heading="YouTube";
+                heading="YouTube subscriptions";
                 boolean connected=h.tube.hasSetup();
-                sub=connected?h.tube.status()+"\nPicks come from your subscriptions. Open YouTube Home for its own recommendations.":
-                    "Connect the Google account on this profile for read-only access to your subscriptions. Anyone using this profile can see your rows.";
+                sub=connected?h.tube.status()+"\nPicks come from your subscriptions. YouTube Home stays in the app.":
+                    "Allow this Google profile to show uploads from your subscriptions. Anyone using this profile can see them.";
                 if(!linked)option("Choose a Google profile",()->push(PROFILES));
-                else if(!connected)option(h.tube.relink()?"Reconnect YouTube":"Connect YouTube",()->h.google.start(true));
+                else if(!connected)option("Allow with Google",()->h.google.start(true));
                 if(connected){
                     if(!h.tube.subscriptions.isEmpty())value("All subscriptions",Integer.toString(h.tube.subscriptions.size()),()->push(SUBS));
                     option(h.tube.busy?"Syncing…":"Refresh subscriptions",()->h.tube.sync(true));
@@ -472,7 +480,7 @@ final class Panels {
                 option("Reset recommendations",()->{h.catalog.clearPreferences();previous();});break;
             case REMOTE:
                 heading="Remote shortcuts";
-                sub="Home opens "+Navigation.NAMES[h.landing]+". Change it in Settings → Home screen → Home button.\n\nHold Menu for quick settings. Edit them in Settings → Home screen → Quick settings.\n\nTap Menu on Library to arrange rows. On a tile, Menu opens its actions.\n\nPlay opens the selected title or submits a search. Back returns to the previous view.\n\nFor voice search, choose the microphone in Search. On Fire TV you can use your phone.";
+                sub="Home opens "+Navigation.NAMES[h.landing]+". Change it in Settings → Home screen → Home button.\n\nHold Menu for quick settings. Hold Select on a shortcut to edit it.\n\nTap Menu on Library to arrange rows. On a tile, Menu opens its actions.\n\nPlay opens the selected title or submits a search. Back returns to the previous view.\n\nFor voice search, choose the microphone in Search. On Fire TV you can use your phone.";
                 if(h.touch!=null)sub+="\n\nOn a phone, swipe to move, tap to select or hold for Menu.";
                 option("Done",this::previous);break;
             case ABOUT:

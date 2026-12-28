@@ -15,7 +15,7 @@ final class LayoutData {
     private static final int TAB_MASK=Navigation.MASK;
     private static final int[] MAX={TAB_MASK,6,3,2,3,7,4,60,10};
     private static final int[] DEFAULT={Navigation.DEFAULT,Navigation.FOR_YOU,0,1,0,0,2,3,7};
-    private static final Set<String> enabled=new HashSet<>(Arrays.asList("navSound","badges","showSpotlight",
+    private static final Set<String> enabled=new HashSet<>(Arrays.asList("navSound","showSpotlight",
         "rotate","resume","recent","youtubePicks"));
     private static boolean has(String[] names,String key){
         for(String n:names)if(n.equals(key))return true;

@@ -84,7 +84,6 @@ final class Catalog {
             if(LEGACY_VIDEO_ROW.equals(s))s=NEW_VIDEO_ROW;
             if(!s.isEmpty()&&!order.contains(s))order.add(s);
         }
-        if(!order.isEmpty()&&!order.contains(PLEX_ROW))order.add(order.indexOf(APPS_ROW)+1,PLEX_ROW);
         libraryRows.clear();libraryOrder.clear();libraryMuted.clear();
         for(String row:h.pref.getStringSet(key("libraryHidden"),Collections.<String>emptySet()))libraryMuted.add(ServiceData.rowName(row));
         JSONArray library=stored("libraryOrder");
@@ -133,7 +132,7 @@ final class Catalog {
     Map<String,Rail> choices(boolean library){return library?libraryRows:editable;}
     Set<String> hiddenRows(boolean library){return library?libraryMuted:muted;}
     void arrange(boolean library){
-        List<String> order=library?libraryOrder:this.order;
+        List<String> order=library?libraryOrder:ServiceData.homeOrder(this.order);
         Map<String,Rail> editable=choices(library);
         Set<String> muted=hiddenRows(library);
         if(!order.isEmpty()){
@@ -293,22 +292,15 @@ final class Catalog {
         if(!h.services.shown(YOUTUBE))return;
         YouTubeFeed tube=h.tube;
         ArrayList<Title> channels=new ArrayList<>();
-        channels.add(shortcut("youtube-home","YouTube Home"));
         if(tube.hasSetup()){
             if(!tube.subscriptions.isEmpty())channels.add(shortcut("youtube-channels","All subscriptions"));
             channels.addAll(tube.subscriptions);
-        }else if(tube.relink())channels.add(shortcut("youtube-link","Reconnect YouTube"));
+        }
         // A separate chronological row is available to people who explicitly enabled it.
         if(tube.hasSetup())rail(VIDEO_ROW,ServiceData.newest(tube.uploads,hidden),Rail.WIDE);
-        if(tube.hasSetup()||tube.relink())rail(CHANNELS_ROW,channels,Rail.CHANNELS);
-        if(!picks.isEmpty())rail(NEW_VIDEO_ROW,picks,Rail.WIDE);
-        else{
-            ArrayList<Title> links=new ArrayList<>();
-            links.add(shortcut("youtube-home","Open YouTube"));
-            if(!tube.hasSetup())links.add(shortcut("youtube-link",tube.relink()?"Reconnect YouTube":"Connect YouTube"));
-            else if(!tube.subscriptions.isEmpty())links.add(shortcut("youtube-channels","All subscriptions"));
-            rail(NEW_VIDEO_ROW,links,Rail.CHANNELS);
-        }
+        rail(CHANNELS_ROW,channels,Rail.CHANNELS);
+        // A service row is content, never an instruction to launch or pair an app.
+        rail(NEW_VIDEO_ROW,picks,Rail.WIDE);
         rail(HISTORY_ROW,tube.recent,Rail.WIDE);
     }
     List<Title> visibleTitles(List<Title> input){
@@ -356,6 +348,17 @@ final class Catalog {
         for(Title t:features)if(t.plex()&&"movie".equals(t.kind)&&t.server.equals(lib.server))movies++;
         if(tube!=null)for(Title t:tube.list)if(t.origin==Title.VIDEO)uploads++;
         return movies+"/"+features.size()+"/"+lib.recommended.size()+"/"+(plex==null?0:plex.list.size())+"/"+uploads;
+    }
+    // Only the positions of the standard rows, without any titles or account data.
+    String homePositions(){
+        if(h.page!=FOR_YOU)return "-";
+        StringJoiner positions=new StringJoiner("/");
+        for(String name:ServiceData.CORE){
+            int position=0;
+            for(int i=0;i<rails.size();i++)if(name.equals(rails.get(i).name)){position=i+1;break;}
+            positions.add(Integer.toString(position));
+        }
+        return positions.toString();
     }
     String counts(){
         StringBuilder counts=new StringBuilder();
@@ -457,6 +460,12 @@ final class Catalog {
                 personalized=YouTubeData.picks(Collections.emptyList(),videos,h.tube.recent,
                     likes.values(),saved.values(),hidden);
             }
+            if(!h.services.shared.videos().isEmpty()){
+                LinkedHashMap<String,Title> feed=new LinkedHashMap<>();
+                for(Title item:visibleTitles(h.services.shared.videos()))feed.put(item.key(),item);
+                for(Title item:personalized)feed.put(item.key(),item);
+                personalized=new ArrayList<>(feed.values());
+            }
             ArrayList<Title> clips=combine(12,false,personalized);
             if(!clips.isEmpty()&&h.youtubePicks&&h.services.shown(YOUTUBE)){
                 if(picks.isEmpty())picks.addAll(clips);
@@ -474,11 +483,7 @@ final class Catalog {
                 }
                 feature(films);
                 rail(PLEX_ROW,films,Rail.WIDE);
-            }else if(h.services.supports(PLEX)){
-                String app=h.services.shown(PLEX)?PLEX:PLEZY;
-                rail(PLEX_ROW,Arrays.asList(new Title(Title.APP,app,"Open "+h.all.get(app).name),
-                    shortcut("library","Connect Plex")),Rail.WIDE);
-            }
+            }else if(h.services.supports(PLEX))rail(PLEX_ROW,h.services.shared.plex(),Rail.WIDE);
             rail("Continue watching",lib.resume,Rail.WIDE);
             rail("Top picks for you",picks,Rail.WIDE);
             rail("Recently added",lib.recent,Rail.WIDE);

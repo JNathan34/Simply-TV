@@ -3,6 +3,9 @@ package uk.plexpoint.tvhome;
 /** Clock-free policy for the two independent inactivity timers. A zero delay means off. */
 final class SessionPolicy {
     static final int[] MINUTES={0,1,3,5,10,15,30,60};
+    static boolean bootIntro(int seen,int boot,long elapsed){
+        return seen>=0&&boot>=0&&seen!=boot&&elapsed>=0&&elapsed<180_000L;
+    }
     static int minutes(int delay){
         for(int option:MINUTES)if(delay==option)return delay;
         return 0;
