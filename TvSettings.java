@@ -8,7 +8,7 @@ import android.view.Display;
 import java.util.*;
 import static uk.plexpoint.tvhome.Home.*;
 
-/** Only the explicit Fire TV settings action leaves the launcher for device settings. */
+/** Launcher settings stay local. Only explicit system and permission actions open device UI. */
 final class TvSettings {
     static final String[] TITLES={"Display & sound","Connections","Accounts & sign-in","Home screen",
         "Apps","Privacy","Accessibility","System"};
@@ -28,7 +28,6 @@ final class TvSettings {
     boolean inside;
     TvSettings(Panels p){panels=p;home=p.h;}
     void reset(){inside=false;section=action=0;build();}
-    void openApps(){section=4;action=0;inside=true;build();home.refresh();}
     void row(String icon,String name,String note,Runnable next){actions.add(new Item(icon,name,note,next,false,false));}
     void link(String icon,String label,String note,int page){row(icon,label,note,()->panels.push(page));}
     void toggle(String icon,String label,String note,boolean checked,Runnable change){
@@ -80,7 +79,7 @@ final class TvSettings {
                 link("display","Display",resolution(),Panels.DISPLAY);
                 link("speaker","Audio output",audioOutput(),Panels.SOUND);
                 link("ambient","Screensaver","Photos and clock",Panels.WALLPAPERS);
-                toggle("music","Navigation sounds","Play a click when moving",home.navSound,()->{home.navSound=!home.navSound;home.save();});
+                toggle("music","Navigation sounds","Simply TV clicks",home.navSound,home.sounds::toggle);
                 motion();break;
             case 1:
                 link("wifi","Wi-Fi & network",connection(),Panels.NETWORK);
@@ -92,9 +91,11 @@ final class TvSettings {
                 link("person",home.accounts.name,"Switch profile",Panels.PROFILES);
                 link("add","Manage accounts","Add or remove a profile",Panels.MANAGE_ACCOUNTS);
                 link("play","YouTube",home.tube.relink()?"Reconnect":home.tube.hasSetup()?"Connected":"Connect",Panels.YOUTUBE);
-                link("services","Your services","Channels and TV guide",Panels.SOURCES);break;
+                link("services","Your services","Channels and TV guide",Panels.SOURCES);
+                link("privacy","Profiles & PIN","Start-up, idle time and Guest",Panels.ACCOUNT_LOCK);break;
             case 3:
                 link("appearance","Customise home","Rows, tabs and appearance",Panels.LAYOUT);
+                link("home","Home button",Navigation.NAMES[home.landing],Panels.HOME_BUTTON);
                 link("library","Continue watching",home.lib.libraryCount(),Panels.WATCH);
                 toggle("image","Show spotlight","Featured artwork above your rows",home.showSpotlight,()->{
                     home.showSpotlight=!home.showSpotlight;home.hero=0;home.save();
@@ -106,6 +107,7 @@ final class TvSettings {
                     home.showBadges=!home.showBadges;home.save();
                 });
                 link("ambient","Wallpapers",Wallpapers.TITLES[home.wallpapers.index],Panels.WALLPAPERS);
+                if(home.tabs.visible(LIBRARY))link("edit","Customise Library","Reorder or hide rows",Panels.LIBRARY_LAYOUT);
                 break;
             case 4:
                 row("dots","Your apps","Browse installed apps",()->{
@@ -131,7 +133,8 @@ final class TvSettings {
                 link("clock","Date & time",TimeZone.getDefault().getID().replace('_',' '),Panels.TIME);
                 link("home","About Simply TV","Version and sources",Panels.ABOUT);
                 link("undo","Reset home layout","Keep accounts and watchlist",Panels.RESET);
-                row("external","Fire TV settings","Open all system controls",home::settings);break;
+                link("trash","Factory reset Simply TV","Erase this app’s data",Panels.ERASE);
+                row("external",panels.devices.accessPanel.settings(),"Open all system controls",home::settings);break;
         }
         action=clamp(action,actions.size());
     }

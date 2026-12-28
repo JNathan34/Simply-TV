@@ -29,9 +29,10 @@ final class Discover {
     String date="";
     final LinkedHashMap<String,String> personal=new LinkedHashMap<>();
     String local(String name){return home.accounts.prefix()+"feeds."+name;}
-    Discover(Home h){home=h;profile();}
+    final GuideArt artwork;
+    Discover(Home h){home=h;artwork=new GuideArt(this);profile();}
     void profile(){
-        batch++;busy=false;remaining=0;lastSync=0;channels.clear();personal.clear();guide.clear();
+        artwork.clear();batch++;busy=false;remaining=0;lastSync=0;channels.clear();personal.clear();guide.clear();
         try{
             JSONObject store=new JSONObject(home.pref.getString(local("mine"),"{}"));
             Iterator<String> ids=store.keys();
@@ -63,21 +64,33 @@ final class Discover {
         }
         sync(true);home.loaded();home.toast(add?"Channel added to Library":"Channel removed from Library");
     }
+    // Coordinate foreground searches, release schedules and on-demand artwork.
+    // Never block a D-pad event or start a background polling service.
+    private long nextRequest;
+    private synchronized void pace()throws InterruptedException{
+        long wait=nextRequest-SystemClock.elapsedRealtime();
+        if(wait>0)Thread.sleep(wait);
+        nextRequest=SystemClock.elapsedRealtime()+650;
+    }
     String get(String url,int limit)throws Exception{
+        boolean listings=url.startsWith("https://api.tvmaze.com/");
+        if(listings)pace();
         try(Response res=web.newCall(new Request.Builder().url(url).header("User-Agent","SimplyTV/1.0 (https://github.com/JNathan34/Simply-TV)").build()).execute()){
+            if(listings&&res.code()==429)synchronized(this){nextRequest=SystemClock.elapsedRealtime()+7000;}
             return new String(Artwork.read(res,limit),"UTF-8");
         }
     }
     boolean enabled(int n){return home.pref.getBoolean(local("channel."+n),home.pref.getBoolean("channel."+n,n<3&&!home.tube.hasSetup()));}
     boolean guideOn(){return home.pref.getBoolean(local("guide"),home.pref.getBoolean("guide",true));}
-    private void save(String file,ArrayList<Title> entries){
+    long age(String file){return System.currentTimeMillis()-new File(home.getCacheDir(),file+".json").lastModified();}
+    void save(String file,ArrayList<Title> entries){
         try{
             if(entries.isEmpty())return;
             File dest=new File(home.getCacheDir(),file+".json");
             Files.write(dest.toPath(),Title.pack(entries).toString().getBytes("UTF-8"));
         }catch(Exception ignored){}
     }
-    private ArrayList<Title> cached(String file){
+    ArrayList<Title> cached(String file){
         try{
             File src=new File(home.getCacheDir(),file+".json");
             if(src.isFile()&&src.length()<800000&&System.currentTimeMillis()-src.lastModified()<7L*86400000L)
@@ -133,7 +146,6 @@ final class Discover {
                         if(next.id.equals(prev.id)&&next.art.isEmpty()){next.art=prev.art;next.logo=prev.logo;}
                 }
                 save(file,result);deliver(id,seq,result,true);
-                if(schedule&&!result.isEmpty())enrich(seq,result,file);
             });
         }
         busy=remaining>0;
@@ -192,33 +204,6 @@ final class Discover {
         out.sort(Comparator.comparingLong(t->t.air));
         return out;
     }
-    private void enrich(int seq,List<Title> items,String file){
-        io.execute(()->{
-            int fetched=0;
-            for(Title t:items){
-                if(batch!=seq||fetched>=9||Thread.currentThread().isInterrupted())break;
-                if(!t.art.isEmpty())continue;
-                try{
-                    Thread.sleep(770);
-                    if(batch!=seq)return;
-                    fetched++;
-                    JSONArray images=new JSONArray(get("https://api.tvmaze.com/shows/"+t.id+"/images",1000000));
-                    String best="",logo="";
-                    for(int j=0;j<images.length();j++){
-                        JSONObject img=images.getJSONObject(j);
-                        JSONObject original=img.getJSONObject("resolutions").optJSONObject("original");
-                        if(original==null)continue;
-                        String type=img.optString("type");
-                        if(type.equals("background")&&best.isEmpty())best=original.optString("url");
-                        if(type.equals("typography")&&logo.isEmpty())logo=original.optString("url");
-                    }
-                    String art=best,mark=logo;
-                    home.handler.post(()->{if(seq==batch&&!home.isDestroyed()){t.art=art;t.logo=mark;home.refresh();}});
-                }catch(InterruptedException ex){return;}catch(Exception ignored){}
-            }
-            if(batch==seq)save(file,new ArrayList<>(items));
-        });
-    }
     ArrayList<Title> programmesNow(){
         ArrayList<Title> ordered=new ArrayList<>(guide);
         long now=System.currentTimeMillis();
@@ -234,5 +219,5 @@ final class Discover {
         }
         return out;
     }
-    void close(){batch++;io.shutdownNow();web.dispatcher().cancelAll();}
+    void close(){artwork.clear();batch++;io.shutdownNow();web.dispatcher().cancelAll();}
 }

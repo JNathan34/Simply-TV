@@ -13,7 +13,7 @@ final class Wallpapers {
     static final String[] TITLES={"The Night is Coming","Lone Pine Sunset","Tufa at Night","Golden Gate Afternoon","Ripples","Sierra Heavens","Bonzai Rock Sunset","Horseshoe Bend Sunset"};
     static final String[] FILES={"the-night-is-coming","lone-pine-sunset","tufa-at-night","golden-gate-afternoon","ripples","sierra-heavens","bonzai-rock-sunset","horseshoe-bend-sunset"};
     static final int[] INTERVALS={0,1,5,10,30};
-    static final int OPTIONS=4;
+    static final int OPTIONS=5;
     final Home h;
     final Bitmap[] thumbnails=new Bitmap[FILES.length];
     final boolean[] queued=new boolean[FILES.length];
@@ -21,7 +21,8 @@ final class Wallpapers {
     private volatile int generation;
     private boolean closed;
     int index,interval,shown=-1;
-    boolean onHome,idle;
+    boolean onHome;
+    int delay,brightness;
     private int target=-1,quality;
     long next,changedAt;
     Bitmap image,prior,frost;
@@ -32,16 +33,18 @@ final class Wallpapers {
         index=clamp(h.pref.getInt("paper",0),FILES.length);
         interval=clamp(h.pref.getInt("paperTime",2),INTERVALS.length);
         onHome=h.pref.getBoolean("paperHome",false);
-        idle=h.pref.getBoolean("paperIdle",false);
+        delay=SessionPolicy.minutes(h.pref.getInt("paperDelay",h.pref.getBoolean("paperIdle",true)?3:0));
+        brightness=SessionPolicy.brightness(h.pref.getInt("paperBrightness",7));
         schedule();
     }
     void schedule(){next=SystemClock.elapsedRealtime()+INTERVALS[interval]*60000L;}
     void save(){
         h.pref.edit().putInt("paper",index).putInt("paperTime",interval)
-                .putBoolean("paperHome",onHome).putBoolean("paperIdle",idle).apply();
+                .putBoolean("paperHome",onHome).putBoolean("paperIdle",delay>0)
+                .putInt("paperDelay",delay).putInt("paperBrightness",brightness).apply();
         schedule();h.refresh();
     }
-    void reset(){index=0;interval=2;idle=onHome=false;save();}
+    void reset(){index=0;interval=2;delay=3;brightness=7;onHome=false;save();}
     void advance(int step){
         index=Math.floorMod(index+step,FILES.length);
         schedule();request();h.refresh();
@@ -51,7 +54,8 @@ final class Wallpapers {
         if(item==0)h.panels.push(Panels.AMBIENT);
         else if(item==1)interval=Math.floorMod(interval+dir,INTERVALS.length);
         else if(item==2)onHome=!onHome;
-        else if(item==3)idle=!idle;
+        else if(item==3)delay=SessionPolicy.next(delay,dir);
+        else if(item==4)brightness=SessionPolicy.brightness(brightness+dir);
         else{index=item-OPTIONS;interval=0;request();}
         save();
     }
@@ -59,13 +63,13 @@ final class Wallpapers {
         Panels m=h.panels;
         int i=m.index;
         if(key==BACK||key==MENU){m.previous();return;}
-        if(key==OK){choose(i,1);return;}
+        if(key==OK){choose(i==4?0:i,1);return;}
         if(i<OPTIONS){
             if(key==UP)m.index=Math.max(0,i-1);
             if(key==DOWN)m.index=i==OPTIONS-1?OPTIONS+index:i+1;
             if(key==LEFT||key==RIGHT){
-                if(i==1)choose(i,key==LEFT?-1:1);
-                if(i==2&&onHome!=(key==RIGHT)||i==3&&idle!=(key==RIGHT))choose(i,1);
+                if(i==1||i==3||i==4)choose(i,key==LEFT?-1:1);
+                if(i==2&&onHome!=(key==RIGHT))choose(i,1);
             }
         }else{
             int pos=i-OPTIONS;
@@ -110,8 +114,6 @@ final class Wallpapers {
         if(SystemClock.uptimeMillis()-changedAt>650)prior=null;
     }
     void tick(long now){
-        if(idle&&h.hasWindowFocus()&&!h.overlay()&&h.row==0&&h.page==FOR_YOU&&h.nav==FOR_YOU&&now-h.lastInput>=180000)
-            h.panels.open(Panels.AMBIENT);
         sync();
         if(interval!=0&&(inAmbient||onHome&&h.panels.mode==0&&h.page==FOR_YOU)&&now>=next)advance(1);
     }
@@ -196,7 +198,7 @@ final class Wallpapers {
     void close(){closed=true;generation++;removeSurface();worker.shutdownNow();prior=image=frost=null;}
     String diagnostic(){
         return (shown+1)+"/"+(image==null?"idle":image.getWidth()+"x"+image.getHeight())+
-            "/"+(surface==null?"ui":surface.size)+"/"+interval+"/"+onHome+"/"+idle;
+            "/"+(surface==null?"ui":surface.size)+"/"+interval+"/"+onHome+"/"+(delay>0)+"/"+delay+"/"+brightness;
     }
 
     // A 4K display may expose only a 1080p UI. Present a native-sized, opaque

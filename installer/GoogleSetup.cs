@@ -36,7 +36,7 @@ internal sealed partial class Bridge
                 throw new SetupError("Check the restricted API key, or leave that box empty.");
             values["search_key"]=search.Trim();
         }
-        if(values.Count==0)throw new SetupError("Choose a TV client file or enter your own restricted search key first.");
+        if(values.Count==0)throw new SetupError("Choose a TV client file or enter your own restricted YouTube key first.");
         return JsonSerializer.SerializeToUtf8Bytes(values);
     }
 
@@ -88,7 +88,7 @@ internal sealed partial class Bridge
                 using var client=new TcpClient(AddressFamily.InterNetwork);
                 await client.ConnectAsync(IPAddress.Loopback,number,deadline.Token);
                 await Send(client.GetStream(),channel,bytes,deadline.Token);
-                return "Saved on the TV. Press Menu on the top bar, choose the profile picture, then Add account. Scan the QR code on your phone.";
+                return "Saved on the TV. Select your profile picture twice and choose Add account. Pick Google + YouTube or Google profile only, then scan the QR code.";
             } finally { await Run(8,true,"-s",serial,"forward","--remove","tcp:"+number); }
         } finally { CryptographicOperations.ZeroMemory(bytes); }
     }

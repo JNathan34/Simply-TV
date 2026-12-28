@@ -8,7 +8,7 @@ For everyday installation, use the [setup guide](INSTALL.md). The source build i
 - [Android Studio](https://developer.android.com/studio) with Android SDK Platform 36, Build Tools 36.0.0 and Platform Tools. The scripts use `ANDROID_HOME` or `%LOCALAPPDATA%\Android\Sdk`.
 - The scripts use the JDK in Android Studio's default installation, with `JAVA_HOME` as a fallback. The release build used the bundled JetBrains Runtime 25. Java sources target Java 8 bytecode and Android API 26 or later.
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) for Windows Setup. A self-contained Windows runtime is included when publishing.
-- Optional Git Bash or a POSIX shell for the portable installer checks. Python 3 is only needed for the frame timing utility.
+- Optional Git Bash or a POSIX shell for the portable installer checks. Python 3 is optional for frame timing and regenerating the navigation sounds.
 
 ## Build and test
 
@@ -34,7 +34,7 @@ dotnet publish installer/Simply-TV-Setup.csproj -c Release -r win-x64 -o build/i
 The launcher is `build/Simply-TV.apk` and the helper is `build/key/Simply-TV-Home-Button.apk`. Build both before publishing Setup. The self-test rejects stale embedded APKs at packaging time. To include a reviewed, silent demo recording, pass `-Tour path/to/recording.mp4` when packaging. Video is optional.
 
 - [Dependencies.ps1](../Dependencies.ps1) pins the Java components and verifies SHA-256 on downloads and cache hits. Failed checks stop the build.
-- [TestHome.ps1](../checks/TestHome.ps1) covers keyboard actions, channel navigation, YouTube snapshots, metadata, optional tabs, row layouts, detail pages, the quick panel, app movement, library filters and release metadata. [TestSearch.ps1](../checks/TestSearch.ps1) exercises text handling.
+- [TestHome.ps1](../checks/TestHome.ps1) covers keyboard actions, channel navigation, YouTube snapshots, metadata, optional tabs, row layouts, detail pages, the quick panel, app movement, library filters, profile timing and PIN retry rules, Home destinations, service grouping, query limits, package aliases and release metadata. [TestSearch.ps1](../checks/TestSearch.ps1) exercises text handling.
 - Run `sh checks/TestPortable.sh` in a POSIX shell. The test uses a simulated ADB executable and has no connection to a device.
 - Run `build/installer/Simply-TV-Setup.exe --self-test` from a shell that waits for GUI applications or use the package command above. The self-test covers address validation, preserving other accessibility services, pairing inputs and payload integrity.
 - [frames.py](../checks/frames.py) reads a text dump of Android's `dumpsys gfxinfo PACKAGE framestats` and reports timing percentiles. Use the OS summary too. Buffer and input times can span multiple display frames.
@@ -65,10 +65,14 @@ adb -s TEST_SERIAL install -r build/preview/sample.apk
 adb -s TEST_SERIAL shell am start -n tv.simply.showcase/uk.plexpoint.tvhome.Home
 ```
 
-Test navigation with the emulator's remote or a physical D-pad. `-SurfaceTest` exercises the optional UHD ambient surface even on a lower-resolution output. It cannot verify the physical display resolution. After testing, remove only the sample with `adb -s TEST_SERIAL uninstall tv.simply.showcase`. The production build excludes the preview source, debug keystore, sample library and captures.
+Test navigation with the emulator's remote or a physical D-pad. Use `-DemoApps` on an empty emulator to show nine example tiles in the offline preview. The normal preview uses installed apps from a short list. No provider sign-in or payment is required. The preview cannot start store downloads. For an offline Wi-Fi entry test, run `adb -s TEST_SERIAL shell am start -S --ez sample_wifi true -n tv.simply.showcase/uk.plexpoint.tvhome.Home`. Type only dummy text. Check **Show password**, the Menu shortcut, the 15-second hide timer and Back. This screen blocks captures. The sample cannot join a network.
+
+Run `python checks/RenderSounds.py` to regenerate the three short UI sounds from source with the Python standard library.
+
+`-SurfaceTest` exercises the optional UHD ambient surface even on a lower-resolution output. It cannot verify the physical display resolution. After testing, remove only the sample with `adb -s TEST_SERIAL uninstall tv.simply.showcase`. The production build excludes the preview source, debug keystore, sample library and captures.
 
 ## Real device verification
 
-Use [Setup](INSTALL.md) against a compatible Fire TV you control. Verify return from another app, the system Settings path, Back navigation, profile persistence and recovery with Restore Home. The emulator is useful for layout checks. Only Fire OS can exercise Amazon Home window events, model-specific settings and the physical remote.
+Use [Setup](INSTALL.md) against a compatible Fire TV you control. Verify return from another app, the system Settings path, Back navigation, profile persistence and recovery with Restore Home. The emulator is useful for layout checks. Only Fire OS can exercise Amazon Home window events, model-specific settings and the physical remote. Test **Settings → Home screen → Home button** with a different visible tab, cold start and Home from another app. Restore your preferred choice afterwards. Test Search with a known title, including Up from the keyboard, Enter, Back, and Left and Right between cards. Hold Menu on a device with speech recognition and check the spoken query reaches the service rows. On devices without a recogniser, check that Menu focuses Search and Select opens the Simply TV keyboard. Verify that the Amazon keyboard stays closed.
 
 Before publishing, inspect the Git index and the release directory separately. Keep device identifiers, personal libraries, logs, credentials, local scripts and signing material out of public files. Never publish live pairing codes or screenshots from a personal profile.

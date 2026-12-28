@@ -22,6 +22,7 @@
 !/checks/Test*.ps1
 !/checks/Test*.sh
 !/checks/frames.py
+!/checks/RenderSounds.py
 !/checks/preview/
 # Local device tools, private snapshots and all build products stay outside Git.
 /build/

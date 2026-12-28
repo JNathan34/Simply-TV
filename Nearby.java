@@ -22,7 +22,29 @@ final class Nearby {
     BluetoothDevice device;
     Choice target;
     boolean registered,discovering,scanning;
-    long lastScan;
+    final BluetoothState links=new BluetoothState(this);
+    private boolean refreshing,completing;
+    private long started;
+    private Runnable delayed;
+    String busyText(){
+        if(p.mode==BLUETOOTH&&refreshing)return "Checking accessories…";
+        if(p.mode==NETWORK&&refreshing)return "Checking your connection…";
+        if(p.mode==NETWORKS&&joining!=-1)return "Connecting to Wi-Fi…";
+        if(p.mode==NETWORKS&&scanning)return "Scanning for networks…";
+        if(p.mode==SCANNER&&discovering&&seen.isEmpty())return "Looking for accessories…";
+        return "";
+    }
+    private void afterScan(Runnable action){
+        if(delayed!=null)h.handler.removeCallbacks(delayed);
+        delayed=()->{delayed=null;action.run();};
+        h.handler.postDelayed(delayed,Math.max(0,580-(SystemClock.elapsedRealtime()-started)));
+    }
+    void refreshLink(){
+        if(refreshing)return;
+        started=SystemClock.elapsedRealtime();refreshing=true;
+        afterScan(()->{refreshing=false;if(p.mode==NETWORK){p.build();h.refresh();}});
+        p.build();h.refresh();
+    }
     String status="";
     Nearby(DevicePanels view){d=view;p=d.p;h=d.h;}
     static final class Choice{
@@ -51,33 +73,7 @@ final class Nearby {
         }catch(RuntimeException ignored){}
         return "Connected";
     }
-    String bluetoothStatus(){
-        if(!canConnect())return "View devices";
-        try{
-            BluetoothAdapter a=bt();if(a==null)return "Unavailable";
-            if(!a.isEnabled())return "Off";
-            // An accessory may be paired and asleep. Only claim a live connection on positive evidence.
-            for(int profile:new int[]{BluetoothProfile.A2DP,BluetoothProfile.HEADSET})
-                if(a.getProfileConnectionState(profile)==BluetoothProfile.STATE_CONNECTED)return "Connected";
-            if("Bluetooth".equals(p.tv.audioOutput()))return "Connected";
-            try{
-                BluetoothManager bt=h.getSystemService(BluetoothManager.class);
-                if(bt!=null&&!bt.getConnectedDevices(BluetoothProfile.GATT).isEmpty())return "Connected";
-            }catch(RuntimeException ignored){}
-            Set<BluetoothDevice> paired=a.getBondedDevices();
-            for(int id:android.view.InputDevice.getDeviceIds()){
-                android.view.InputDevice input=android.view.InputDevice.getDevice(id);
-                if(input==null||input.isVirtual()||(Build.VERSION.SDK_INT>=29&&!input.isExternal()))continue;
-                String name=input.getName().toLowerCase(Locale.ROOT);
-                for(BluetoothDevice bonded:paired){
-                    String label=bonded.getName();
-                    if(label!=null&&!label.isEmpty()&&(name.equals(label.toLowerCase(Locale.ROOT))||
-                        name.startsWith(label.toLowerCase(Locale.ROOT)+" ")))return "Connected";
-                }
-            }
-            return "On";
-        }catch(RuntimeException unavailable){return "View devices";}
-    }
+    String bluetoothStatus(){return links.summary();}
     boolean location(){
         return d.granted(permission.ACCESS_FINE_LOCATION)||(Build.VERSION.SDK_INT<29&&d.granted(permission.ACCESS_COARSE_LOCATION));
     }
@@ -87,18 +83,20 @@ final class Nearby {
         if(!"uk.plexpoint.tvhome".equals(h.getPackageName())){h.toast("Offline preview");return;}
         try{
             String[] permissions;
-            if(Build.VERSION.SDK_INT>=31){
+            if(Build.VERSION.SDK_INT>=31&&code==WIFI_REQUEST){
+                permissions=new String[]{permission.ACCESS_COARSE_LOCATION,permission.ACCESS_FINE_LOCATION};
+            }else if(Build.VERSION.SDK_INT>=31){
                 permissions=code==BOND_REQUEST?new String[]{permission.BLUETOOTH_CONNECT}
                     :new String[]{permission.BLUETOOTH_CONNECT,permission.BLUETOOTH_SCAN};
             }else permissions=new String[]{Build.VERSION.SDK_INT<29?permission.ACCESS_COARSE_LOCATION:permission.ACCESS_FINE_LOCATION};
-            h.requestPermissions(permissions,code);
-        }catch(RuntimeException unavailable){h.toast("Permission unavailable");}
+            d.accessPanel.requested();h.requestPermissions(permissions,code);
+        }catch(RuntimeException unavailable){d.accessPanel.failed();h.toast("Permission unavailable");}
     }
     void permissionResult(int code){
         if(code==BOND_REQUEST&&p.mode==BLUETOOTH&&canConnect()){p.build();h.refresh();return;}
         if(code==BT_REQUEST&&p.mode==BLUETOOTH&&canScan()){findBluetooth();return;}
         if(code==WIFI_REQUEST&&p.mode==NETWORK&&location()){findWifi();return;}
-        if(code>=WIFI_REQUEST&&code<=BT_REQUEST)h.toast("Nearby access was not granted");
+        if(code>=WIFI_REQUEST&&code<=BT_REQUEST&&(p.mode==NETWORK||p.mode==BLUETOOTH))p.push(code==WIFI_REQUEST?WIFI_ALLOW:BT_ALLOW);
     }
     final BroadcastReceiver receiver=new BroadcastReceiver(){
         @Override public void onReceive(Context context,Intent i){
@@ -108,9 +106,9 @@ final class Nearby {
                     BluetoothDevice b=i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                     if(b!=null&&b.getBondState()==BluetoothDevice.BOND_NONE&&b.getName()!=null)seen.put(b.getAddress(),b);
                 }else if(BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)&&p.mode==SCANNER){
-                    discovering=false;status=seen.isEmpty()?"No accessories found.":"Choose a device to pair.";
+                    finishBluetooth();return;
                 }else if(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION.equals(action)&&p.mode==NETWORKS){
-                    scanning=false;readNetworks();
+                    finishWifi(i.getBooleanExtra(WifiManager.EXTRA_RESULTS_UPDATED,true));return;
                 }else return;
                 p.build();h.refresh();
             }catch(RuntimeException ignored){}
@@ -118,10 +116,31 @@ final class Nearby {
     };
     final Runnable timeout=this::expired;
     void expired(){
-        if(p.mode!=SCANNER&&p.mode!=NETWORKS)return;
-        stopScan();status=p.mode==SCANNER?"Scan complete":"Showing available networks";
-        p.build();h.refresh();
-    };
+        if(p.mode==NETWORKS&&scanning)finishWifi(false);
+        else if(p.mode==SCANNER&&discovering)finishBluetooth();
+    }
+    void finishWifi(boolean fresh){
+        if(!scanning||completing)return;
+        completing=true;
+        afterScan(()->{
+            stopScan();
+            if(p.mode!=NETWORKS)return;
+            try{
+                readNetworks();
+                if(!fresh)status=choices.isEmpty()?"Scan unavailable. Check Location and permissions.":"Showing saved results. Wait a moment before scanning again.";
+            }catch(RuntimeException denied){choices.clear();status="Check Location and network scanning permission.";}
+            p.index=0;p.build();h.refresh();
+        });
+    }
+    void finishBluetooth(){
+        if(!discovering||completing)return;
+        completing=true;
+        afterScan(()->{
+            if(p.mode!=SCANNER)return;
+            stopScan();status=seen.isEmpty()?"No accessories found.":"Choose a device to pair.";
+            p.build();h.refresh();
+        });
+    }
     void listen(boolean wifi){
         IntentFilter filter=new IntentFilter();
         if(wifi)filter.addAction(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION);
@@ -132,21 +151,30 @@ final class Nearby {
     }
     void stopScan(){
         h.handler.removeCallbacks(timeout);
+        if(delayed!=null){h.handler.removeCallbacks(delayed);delayed=null;}
+        refreshing=completing=false;
         if(registered)try{h.unregisterReceiver(receiver);}catch(RuntimeException ignored){}
         if(discovering&&canScan())try{bt().cancelDiscovery();}catch(RuntimeException ignored){}
         registered=discovering=scanning=false;
     }
-    void close(){if(joining!=-1)restore();stopScan();seen.clear();choices.clear();device=null;target=null;}
+    void close(){links.stop();if(joining!=-1)restore();stopScan();seen.clear();choices.clear();device=null;target=null;}
     void findBluetooth(){
         if(!canScan()){request(BT_REQUEST);return;}
         stopScan();seen.clear();
         try{
             if(bt()==null||!bt().isEnabled()){h.toast("Bluetooth is off");return;}
             if(p.mode!=SCANNER)p.push(SCANNER);
-            listen(false);
+            p.index=0;started=SystemClock.elapsedRealtime();listen(false);
             discovering=bt().startDiscovery();
+            if(!discovering)stopScan();
             status=discovering?"Looking for nearby devices…":"Discovery unavailable. Check device permissions.";
         }catch(RuntimeException e){stopScan();status="Couldn’t scan for devices.";}
+        p.build();h.refresh();
+    }
+    void refreshBluetooth(){
+        if(refreshing)return;
+        started=SystemClock.elapsedRealtime();refreshing=true;links.stop();links.watch();
+        afterScan(()->{refreshing=false;if(p.mode==BLUETOOTH){p.build();h.refresh();}});
         p.build();h.refresh();
     }
     void confirmDevice(BluetoothDevice b){stopScan();device=b;p.push(PAIR);}
@@ -159,18 +187,17 @@ final class Nearby {
         }catch(RuntimeException e){h.toast("Pairing is restricted on this device");}
     }
     void findWifi(){
-        if(Build.VERSION.SDK_INT>28){h.toast("Network changes are managed by the device");return;}
+        if(scanning||joining!=-1)return;
         if(!location()){request(WIFI_REQUEST);return;}
-        stopScan();
+        stopScan();choices.clear();
         try{
-            if(!wifi().isWifiEnabled()){h.toast("Wi-Fi is switched off");return;}
+            WifiManager manager=wifi();
+            if(manager==null||!manager.isWifiEnabled()){h.toast("Wi-Fi is switched off");return;}
             if(p.mode!=NETWORKS)p.push(NETWORKS);
-            readNetworks();
-            if(lastScan==0||SystemClock.elapsedRealtime()-lastScan>30000){
-                listen(true);scanning=wifi().startScan();lastScan=SystemClock.elapsedRealtime();
-                if(scanning)status="Looking for nearby networks…";
-            }
-        }catch(RuntimeException denied){stopScan();status="Scanning unavailable. Check location access.";}
+            started=SystemClock.elapsedRealtime();p.index=0;
+            listen(true);scanning=true;status="Scanning for networks…";
+            if(!manager.startScan())finishWifi(false);
+        }catch(RuntimeException denied){stopScan();status="Scanning unavailable. Check Location and permissions.";}
         p.build();h.refresh();
     }
     static String unquote(String text){
@@ -179,7 +206,7 @@ final class Nearby {
     }
     void readNetworks(){
         choices.clear();
-        List<WifiConfiguration> saved=wifi().getConfiguredNetworks();
+        List<WifiConfiguration> saved=Build.VERSION.SDK_INT<=28?wifi().getConfiguredNetworks():null;
         if(saved!=null)for(WifiConfiguration config:saved){
             String name=unquote(config.SSID);
             if(name.isEmpty()||config.networkId<0)continue;
@@ -201,6 +228,9 @@ final class Nearby {
     }
     void pick(Choice c){
         stopScan();target=c;
+        if(Build.VERSION.SDK_INT>28){
+            h.toast("To join, open "+d.accessPanel.settings()+" from System");return;
+        }
         if(c.type.equals("Restricted")){h.toast("This network needs system authentication");return;}
         p.push(JOIN);
     }
@@ -224,6 +254,7 @@ final class Nearby {
             if(prior!=-1)wifi().enableNetwork(prior,true);
         }catch(RuntimeException ignored){}
         joining=prior=added=-1;h.toast("Couldn’t connect. Check the network.");
+        if(p.mode==NETWORKS){p.build();h.refresh();}
     }
     void join(String pass){
         if(target==null||Build.VERSION.SDK_INT>28||!location()||joining!=-1)return;
@@ -257,24 +288,25 @@ final class Nearby {
         switch(p.mode){
             case NETWORK:
                 p.heading="Wi-Fi & network";
+                if(refreshing){d.back();return;}
                 p.sub=p.tv.connection();
                 WifiManager manager=wifi();
                 if(manager!=null&&manager.isWifiEnabled()){
                     try{
                         WifiInfo info=manager.getConnectionInfo();
                         String ssid=unquote(info.getSSID());
-                        if(!ssid.isEmpty())d.info("wifi",ssid,"Connected");
+                        if(!ssid.isEmpty()&&p.sub.startsWith("Wi-Fi"))d.info("wifi",ssid,"Connected");
                         if(info.getLinkSpeed()>0)d.info("wifi","Link speed",info.getLinkSpeed()+" Mbps");
                     }catch(RuntimeException ignored){}
-                    if(Build.VERSION.SDK_INT<=28){
-                        d.row("wifi","Choose a network",this::findWifi);
-                        if(!location())p.sub+="\nScanning requires location permission.";
-                    }else p.sub+="\nThis version of Android manages Wi-Fi changes.";
+                    d.row("wifi",Build.VERSION.SDK_INT<=28?"Choose a network":"View networks",this::findWifi);
+                    if(!location())p.sub+="\nScanning requires location permission.";
+                    else if(Build.VERSION.SDK_INT>28)p.sub+="\nUse device settings to change networks.";
                 }else p.sub+="\nWi-Fi is off.";
-                d.row("refresh","Refresh connection",()->{p.build();h.refresh();});break;
+                d.row("refresh","Refresh connection",this::refreshLink);break;
             case NETWORKS:
                 p.heading="Wi-Fi networks";p.sub=status;
-                d.row("refresh",scanning?"Scanning…":"Scan again",this::findWifi);
+                if(scanning||joining!=-1){d.back();break;}
+                d.row("refresh","Scan again",this::findWifi);
                 for(Choice choice:choices.values())d.value("wifi",choice.name,choice.type,()->pick(choice));
                 break;
             case JOIN:
@@ -286,20 +318,28 @@ final class Nearby {
                 break;
             case PASSWORD:p.heading=target.name;break;
             case BLUETOOTH:
-                p.heading="Bluetooth";p.sub="Paired devices";
+                p.heading="Bluetooth";p.lastStatus=SystemClock.elapsedRealtime();
                 if(bt()==null){p.sub="No Bluetooth adapter found.";d.back();return;}
                 if(!canConnect()){d.row("bluetooth","Allow nearby devices",()->request(BOND_REQUEST));return;}
                 if(!bt().isEnabled()){p.sub="Bluetooth is off.";d.back();return;}
                 d.row("add","Pair an accessory",this::findBluetooth);
-                if(!canScan()&&Build.VERSION.SDK_INT<=30)p.sub="Scanning requires location permission.";
-                for(BluetoothDevice b:bt().getBondedDevices()){
+                Set<BluetoothDevice> paired=bt().getBondedDevices();
+                Set<BluetoothDevice> active=links.active(paired);
+                p.sub=active.isEmpty()?"Not connected":"Connected";
+                if(!canScan()&&Build.VERSION.SDK_INT<=30)p.sub+="\nAllow network scanning to find accessories.";
+                ArrayList<BluetoothDevice> ordered=new ArrayList<>(paired);
+                ordered.sort(Comparator.comparing((BluetoothDevice b)->!active.contains(b))
+                    .thenComparing(b->String.valueOf(b.getName()),String.CASE_INSENSITIVE_ORDER));
+                for(BluetoothDevice b:ordered){
                     String name=b.getName();
-                    if(name!=null)d.info("bluetooth",name,"Paired");
+                    d.info("bluetooth",name==null?"Accessory":name,active.contains(b)?"Connected":"Paired");
                 }
+                d.row("refresh","Refresh devices",this::refreshBluetooth);
                 break;
             case SCANNER:
                 p.heading="Accessories";p.sub=status;
-                d.row("refresh",discovering?"Searching…":"Scan again",this::findBluetooth);
+                if(discovering)d.row("stop","Stop scanning",this::finishBluetooth);
+                else d.row("refresh","Scan again",this::findBluetooth);
                 for(BluetoothDevice b:seen.values())if(b.getName()!=null)d.row("bluetooth",b.getName(),()->confirmDevice(b));
                 break;
             case PAIR:

@@ -104,25 +104,16 @@ final class Artwork {
         Paint brush=new Paint(Paint.FILTER_BITMAP_FLAG|Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);
         float ratio=(float)input.getWidth()/Math.max(1,input.getHeight());
         canvas.drawColor(0xff111724);
-        if(ratio<1.26f){
-            Bitmap tiny=Bitmap.createScaledBitmap(input,18,13,true);
-            canvas.drawBitmap(tiny,null,new RectF(0,-100,w,760),brush);
-            canvas.drawColor(0x7707111c);
-            float bw=Math.min(384,ratio*455),bh=bw/ratio;
-            RectF dest=new RectF(983-bw/2,88,983+bw/2,88+bh);
-            int clip=canvas.save();
-            Path mask=new Path();mask.addRoundRect(dest,13,13,Path.Direction.CW);canvas.clipPath(mask);
-            canvas.drawBitmap(input,null,dest,brush);canvas.restoreToCount(clip);
-        }else{
+        {
             float scale=Math.max((float)w/input.getWidth(),(float)h/input.getHeight());
             float dw=input.getWidth()*scale,dh=input.getHeight()*scale;
             float x=(w-dw)*.5f,y=(h-dh)*(item.origin==Title.VIDEO?.04f:.22f);
             if(item.origin==Title.VIDEO&&ratio<1.55f)y=(h-dh)*.38f;
             canvas.drawBitmap(input,null,new RectF(x,y,x+dw,y+dh),brush);
         }
-        brush.setShader(new LinearGradient(0,0,0,208,0x87040811,0x00040811,Shader.TileMode.CLAMP));
+        brush.setShader(new LinearGradient(0,0,0,208,0x64040811,0x00040811,Shader.TileMode.CLAMP));
         canvas.drawRect(0,0,w,208,brush);
-        brush.setShader(new LinearGradient(0,0,920,0,new int[]{0xd8070910,0x86060910,0x00060910},
+        brush.setShader(new LinearGradient(0,0,920,0,new int[]{0x85070910,0x5a060910,0x00060910},
             new float[]{0,.36f,1},Shader.TileMode.CLAMP));
         canvas.drawRect(0,0,920,h,brush);
         brush.setShader(new LinearGradient(0,253,0,h,new int[]{0x00050609,0x3b050609,0xff050609},
@@ -135,6 +126,8 @@ final class Artwork {
         if(t!=null&&t.origin==Title.CHANNEL)return mode==CARD?t.thumb:"";
         if(t==null||t.origin>Title.GUIDE)return "";
         if(mode==LOGO)return t.logo;
+        if(t.origin==Title.GUIDE)return t.art;
+        if(t.plex()&&!t.episode)return t.art;
         if(mode==CARD&&t.episode&&!t.thumb.isEmpty())return t.thumb;
         return t.art.isEmpty()?t.thumb:t.art;
     }
@@ -152,7 +145,29 @@ final class Artwork {
         return get(t,CARD,2);
     }
     Bitmap get(Title t,int mode){return get(t,mode,mode==HERO?0:mode==LOGO?2:1);}
+    private Bitmap decodeFor(Title t,int mode,byte[] data,int w,int h){
+        Bitmap image=decode(data,w,h);
+        if(image!=null&&mode!=LOGO&&t.origin!=Title.CHANNEL&&
+            !ServiceData.landscape(image.getWidth(),image.getHeight()))return null;
+        return image;
+    }
+    // Even a PNG can have a solid background. Sample the four corners once,
+    // on the artwork worker, so card rendering never has to inspect pixels.
+    private boolean transparentMark(Bitmap image){
+        if(!image.hasAlpha())return false;
+        int x=image.getWidth()-1,y=image.getHeight()-1;
+        int clear=(Color.alpha(image.getPixel(0,0))<64?1:0)+(Color.alpha(image.getPixel(x,0))<64?1:0)
+            +(Color.alpha(image.getPixel(0,y))<64?1:0)+(Color.alpha(image.getPixel(x,y))<64?1:0);
+        return clear>=3;
+    }
+    private byte[] download(Title t,String src,int mode,String address,String access,int w,int h){
+        if(src.isEmpty())return null;
+        try{return t.plex()?lib.picture(address,access,src,w,h,mode==LOGO):fromWeb(src);}
+        catch(Exception unavailable){return null;}
+    }
     Bitmap get(Title t,int mode,int priority){
+        if(t!=null&&t.origin==Title.GUIDE&&mode!=LOGO&&t.art.isEmpty()&&priority!=5)
+            home.discover.artwork.request(t);
         String src=source(t,mode);
         if(src.isEmpty()||(t.plex()&&(!lib.linked()||!t.server.equals(lib.server))))return null;
         String key=t.imageKey(mode,src);
@@ -173,23 +188,21 @@ final class Artwork {
                 String name=(t.plex()?"p":t.origin==Title.CHANNEL?"c":"d")+hash(key);
                 File f=new File(root,name);
                 if(f.isFile()&&f.length()<4500000){
-                    image=decode(Files.readAllBytes(f.toPath()),w,h);
+                    image=decodeFor(t,mode,Files.readAllBytes(f.toPath()),w,h);
+                    if(image==null)f.delete();
                     if(image!=null&&t.plex()&&System.currentTimeMillis()-f.lastModified()>86400000)f.setLastModified(System.currentTimeMillis());
                 }
                 if(image==null&&!diskOnly&&epoch==e&&generation==gen){
-                    byte[] data=null;
-                    if(t.plex()){
-                        if(address==null)stale=true;
-                        else{
-                            try{data=lib.picture(address,access,src,w,h,mode==LOGO);}catch(Exception ignored){}
-                            if(data==null&&mode!=LOGO&&!t.thumb.isEmpty()&&!src.equals(t.thumb))
-                                data=lib.picture(address,access,t.thumb,w,h,false);
+                    if(t.plex()&&address==null)stale=true;
+                    byte[] data=stale?null:download(t,src,mode,address,access,w,h);
+                    image=decodeFor(t,mode,data,w,h);
+                    if(image==null&&!stale&&mode!=LOGO&&(t.origin==Title.VIDEO||t.episode)){
+                        String fallback=src.equals(t.thumb)?t.art:t.thumb;
+                        if(!fallback.isEmpty()&&!src.equals(fallback)){
+                            data=download(t,fallback,mode,address,access,w,h);
+                            image=decodeFor(t,mode,data,w,h);
                         }
-                    }else{
-                        try{data=fromWeb(src);}catch(Exception ignored){}
-                        if(data==null&&mode!=LOGO&&!t.thumb.isEmpty()&&!src.equals(t.thumb))data=fromWeb(t.thumb);
                     }
-                    image=decode(data,w,h);
                     if(image!=null&&epoch==e){
                         if(!root.isDirectory())root.mkdirs();
                         File tmp=new File(root,name+".tmp");Files.write(tmp.toPath(),data);
@@ -198,6 +211,8 @@ final class Artwork {
                     }
                 }else if(image==null)stale=true;
             }catch(Exception ignored){}
+            final boolean opaqueMark=image!=null&&mode==LOGO&&t.origin==Title.GUIDE&&!transparentMark(image);
+            if(opaqueMark)image=null;
             if(image!=null&&mode==HERO&&e==epoch)image=stage(image,t);
             if(image!=null)image.prepareToDraw();
             final Bitmap loaded=image;
@@ -208,7 +223,17 @@ final class Artwork {
                 if(loaded!=null){
                     retry.remove(key);memory.put(key,loaded);
                     if(mode==HERO)heroLoads++;else if(mode==LOGO)logoLoads++;else cardLoads++;
+                }else if(opaqueMark){
+                    // This file cannot be used as an overlay. Keep the normal
+                    // text label and avoid retrying a permanent miss each minute.
+                    if(src.equals(t.logo))t.logo="";
                 }else if(!diskOnly){
+                    // An episode still can be gone or portrait, including in an
+                    // older on-disk cache. Ask once for this show's wide artwork.
+                    if(!missed&&t.origin==Title.GUIDE&&mode!=LOGO&&t.art.equals(src)&&!t.replacedStill){
+                        t.art="";t.replacedStill=true;
+                        home.discover.artwork.request(t);
+                    }
                     int delay=missed?550:60000;
                     retry.put(key,SystemClock.elapsedRealtime()+delay);
                     home.handler.postDelayed(()->{

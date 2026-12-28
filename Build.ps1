@@ -18,7 +18,7 @@ Get-ChildItem -LiteralPath $classesDir -Filter '*.class' -File -Recurse | Remove
 # On Windows, some aapt2 versions put backslashes in nested asset paths.
 # jar writes canonical APK paths. Only ship the runtime assets listed here.
 $papers=Get-ChildItem -LiteralPath assets/wallpapers -Filter '*.jpg' -File | ForEach-Object {"assets/wallpapers/"+$_.Name}
-& "$j\jar.exe" uf0 build/raw.apk assets/GoogleSans.ttf assets/GoogleSans-OFL.txt assets/Symbols.ttf assets/MaterialSymbols-Apache-2.0.txt assets/badges/iplayer.webp assets/badges/prime.webp assets/badges/netflix.webp assets/badges/spotify.webp assets/ZXing-Apache-2.0.txt @papers -C build classes.dex
+& "$j\jar.exe" uf0 build/raw.apk assets/GoogleSans.ttf assets/GoogleSans-OFL.txt assets/Symbols.ttf assets/MaterialSymbols-Apache-2.0.txt assets/badges/iplayer.webp assets/badges/prime.webp assets/badges/netflix.webp assets/badges/spotify.webp assets/ZXing-Apache-2.0.txt assets/sounds/move.wav assets/sounds/select.wav assets/sounds/back.wav @papers -C build classes.dex
 # D8 translates class files only. Preserve OkHttp's public suffix data and licence notice.
 Push-Location build
 try {

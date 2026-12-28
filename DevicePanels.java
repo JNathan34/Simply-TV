@@ -19,12 +19,13 @@ import static uk.plexpoint.tvhome.Panels.*;
 final class DevicePanels {
     final Home h;
     final Panels p;
-    final TvKeys input=new TvKeys();
+    final TvKeys input=new TvKeys(true);
     final Nearby nearby;
+    final AccessPanel accessPanel;
     int previousMode=-1,testMode;
     boolean snapshotSecure;
-    DevicePanels(Panels panels){p=panels;h=p.h;nearby=new Nearby(this);}
-    boolean current(){return p.mode>=DISPLAY&&p.mode<=DEVICE_INFO;}
+    DevicePanels(Panels panels){p=panels;h=p.h;nearby=new Nearby(this);accessPanel=new AccessPanel(nearby);}
+    boolean current(){return p.mode>=DISPLAY&&p.mode<=DEVICE_INFO||p.mode>=WIFI_ALLOW&&p.mode<=INSTALL_ALLOW;}
     void row(String icon,String name,Runnable action){p.option(name,action);p.icon(icon);}
     void value(String icon,String name,String note,Runnable action){p.value(name,note,action);p.icon(icon);}
     void info(String icon,String name,String note){
@@ -53,7 +54,7 @@ final class DevicePanels {
                     toggle("clock","Show clock on home",h.showClock,()->{h.showClock=!h.showClock;h.save();});break;
                 case STORAGE:
                     p.heading="App storage";p.sub=p.tv.space()+" on this device";
-                    row("dots","Your apps",()->{p.close();h.selectPage(APPS);h.row=1;h.screen.reconcile();});
+                    row("dots","Your apps",()->{p.close();h.selectPage(APPS);h.row=h.catalog.rails.isEmpty()?0:1;h.screen.reconcile();});
                     row("visible","Show or hide apps",()->p.push(VISIBLE));
                     row("edit","Edit favourites",()->p.push(PINS));break;
                 case DEVICE:
@@ -64,24 +65,24 @@ final class DevicePanels {
                     info("code","ADB debugging",android.provider.Settings.Global.getInt(h.getContentResolver(),
                         android.provider.Settings.Global.ADB_ENABLED,0)==1?"On":"Off");
                     row("download","Software update",()->p.push(UPDATE));break;
-                case PERMISSIONS:
-                    p.heading="Device access";
-                    p.sub="Scanning is optional. Device and network names stay on this TV.";
-                    info("wifi","Network scanning",Build.VERSION.SDK_INT>28?"Unavailable":granted(permission.ACCESS_COARSE_LOCATION)||granted(permission.ACCESS_FINE_LOCATION)?"Allowed":"Not granted");
-                    info("bluetooth","Bluetooth",nearby.canConnect()?"Allowed":"Not granted");
-                    info("download","Install updates",h.getPackageManager().canRequestPackageInstalls()?"Allowed":"Not granted");
-                    back();break;
+                case PERMISSIONS:accessPanel.list();break;
+                case WIFI_ALLOW:case BT_ALLOW:case INSTALL_ALLOW:accessPanel.details();break;
                 case REMOTES:
                     p.heading="Remotes";
-                    p.sub="Connected controllers and keyboards";
-                    Set<String> inputs=new LinkedHashSet<>();
+                    p.lastStatus=android.os.SystemClock.elapsedRealtime();
+                    Set<String> inputs=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
                     for(int id:InputDevice.getDeviceIds()){
                         InputDevice d=InputDevice.getDevice(id);
-                        if(d!=null&&!d.isVirtual()&&(d.supportsSource(InputDevice.SOURCE_DPAD)||
-                           d.supportsSource(InputDevice.SOURCE_GAMEPAD)||d.supportsSource(InputDevice.SOURCE_KEYBOARD)))inputs.add(d.getName());
+                        if(d==null||!Navigation.controller(d.isVirtual(),d.supportsSource(InputDevice.SOURCE_DPAD),
+                            d.supportsSource(InputDevice.SOURCE_GAMEPAD),d.getKeyboardType()==InputDevice.KEYBOARD_TYPE_ALPHABETIC))continue;
+                        String name=d.getName().trim();
+                        if(!name.isEmpty())inputs.add(name);
                     }
-                    for(String name:inputs)info("remote",name,"Connected");
-                    row("bluetooth","Bluetooth",()->p.push(BLUETOOTH));row("help","Shortcuts",()->p.push(REMOTE));break;
+                    p.sub=inputs.isEmpty()?"No remotes or controllers detected.":"";
+                    for(String name:inputs)value("remote",name,"Shortcuts",()->p.push(REMOTE));
+                    row("bluetooth","Bluetooth",()->p.push(BLUETOOTH));
+                    if(inputs.isEmpty())row("help","Remote shortcuts",()->p.push(REMOTE));
+                    break;
                 default:nearby.build();break;
             }
         }catch(RuntimeException unavailable){
@@ -149,7 +150,7 @@ final class DevicePanels {
             value("speaker","Media volume",audio.getStreamVolume(AudioManager.STREAM_MUSIC)+" / "+audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC),()->h.toast("Use Left and Right"));
         }
         row("bluetooth","Bluetooth audio",()->p.push(BLUETOOTH));
-        toggle("music","Navigation sounds",h.navSound,()->{h.navSound=!h.navSound;h.save();});
+        toggle("music","Navigation sounds",h.navSound,h.sounds::toggle);
         row("info","Audio format",()->h.toast("Surround sound is managed by the device"));
     }
     void access(){
@@ -162,22 +163,39 @@ final class DevicePanels {
         toggle("motion","Reduce motion",h.reduceMotion,()->{h.reduceMotion=!h.reduceMotion;h.save();});
         toggle("contrast","High contrast",h.highContrast,()->{h.highContrast=!h.highContrast;h.save();});
     }
-    void permissionResult(int code){nearby.permissionResult(code);}
+    void permissionResult(int code){accessPanel.result(code);}
+    boolean revealPassword,eyeFocused;
+    void mask(){if(revealPassword){revealPassword=false;h.refresh();}}
+    private final Runnable maskPassword=this::mask;
+    private void togglePassword(){
+        h.handler.removeCallbacks(maskPassword);
+        revealPassword=!revealPassword;
+        if(revealPassword)h.handler.postDelayed(maskPassword,15000);
+        h.refresh();
+    }
     void password(){
-        input.reset();snapshotSecure=(h.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0;
+        revealPassword=eyeFocused=false;input.reset();snapshotSecure=(h.getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0;
         h.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);p.push(PASSWORD);
     }
     void passwordKey(int key){
-        if(key==BACK||key==MENU){p.previous();return;}
+        if(key==BACK){p.previous();return;}
+        if(key==MENU){togglePassword();return;}
+        if(eyeFocused){
+            if(key==OK)togglePassword();
+            else if(key==DOWN)eyeFocused=false;
+            return;
+        }
+        if(key==UP&&input.row==0){eyeFocused=true;return;}
         if(key==UP||key==DOWN)input.vertical(key==UP?-1:1);
         else if(key==LEFT||key==RIGHT)input.horizontal(key==LEFT?-1:1);
         else if(key==OK)passwordPress(false);
     }
     void passwordPress(boolean hold){
-        if(input.press(hold))nearby.join(input.query);
+        if(eyeFocused){togglePassword();return;}
+        if(input.press(hold)){maskPassword.run();nearby.join(input.query);}
     }
     void clearInput(){
-        input.reset();
+        h.handler.removeCallbacks(maskPassword);revealPassword=eyeFocused=false;input.reset();
         if(!snapshotSecure)h.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
     }
     void leaving(int mode){
@@ -187,7 +205,7 @@ final class DevicePanels {
             previousMode=-1;
         }
         if(mode==PASSWORD)clearInput();
-        if(mode==SCANNER||mode==NETWORKS)nearby.stopScan();
+        if(mode==SCANNER||mode==NETWORKS||mode==NETWORK||mode==BLUETOOTH)nearby.stopScan();
     }
     void paused(){
         if(p.mode==PASSWORD||p.mode==MODE_TEST)p.previous();

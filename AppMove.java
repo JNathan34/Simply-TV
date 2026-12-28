@@ -12,13 +12,26 @@ final class AppMove {
     String app;
     float offset;
     ArrayList<String> order;
+    // Keep the last painted position by package so another key can retarget a move in flight.
+    private final HashMap<String,Slot> slots=new HashMap<>();
+    private static final class Slot{
+        final Title tile;
+        float col,row;
+        Slot(String pkg,int i,int columns){
+            tile=new Title(Title.APP,pkg,"");col=i%columns;row=i/columns;
+        }
+    }
     AppMove(Home owner){h=owner;}
     void start(String id){
         grid=h.page==APPS||!h.fav.contains(id);
         app=id;order=grid?h.catalog.gridOrder():new ArrayList<>(h.fav);
         index=order.indexOf(id);
         if(index<0){h.panels.close();return;}
-        offset=0;
+        int cols=Navigation.gridColumns(h.size);
+        slots.clear();
+        for(int i=0;i<order.size();i++)slots.put(order.get(i),new Slot(order.get(i),i,cols));
+        float ht=Navigation.across(cols)*.5625f;
+        offset=Math.max(0,index/cols-(ht>134?2:3)+1)*(ht+30);
         h.panels.open(Panels.MOVE);
     }
     void key(int key){
@@ -53,7 +66,7 @@ final class AppMove {
     }
     void draw(Screen s){
         s.softBackground();
-        s.box(0,0,1280,720,0,0x55051020);
+        s.box(0,0,1280,720,0,0x55090909);
         int cols=Navigation.gridColumns(h.size);
         float w=Navigation.across(cols),ht=w*.5625f;
         int visible=ht>134?2:3;
@@ -61,12 +74,18 @@ final class AppMove {
         offset=s.ease(offset,Math.max(0,index/cols-visible+1)*pitch,55);
         s.text("Move app",82,88,35,WHITE,s.medium);
         s.c.save();s.c.clipRect(0,112,1280,610);
-        for(int n=0;n<order.size();n++){
-            float x=82+n%cols*(w+20),top=y+n/cols*pitch-offset;
+        // Draw the lifted tile last. Its focus ring travels with it, even across rows.
+        for(int pass=0;pass<=order.size();pass++){
+            if(pass==index)continue;
+            boolean on=pass==order.size();
+            int n=on?index:pass;
+            Slot tile=slots.get(order.get(n));
+            tile.col=s.ease(tile.col,n%cols,on?53:62,.001f);
+            tile.row=s.ease(tile.row,n/cols,on?53:62,.001f);
+            float x=82+tile.col*(w+20),top=y+tile.row*pitch-offset;
             if(top+ht<110||top>610)continue;
-            boolean on=n==index;
             int prev=s.global;s.global=on?255:167;
-            s.card(new Title(Title.APP,order.get(n),""),x,top,w,ht,on,on?1:0,Catalog.Rail.GRID);
+            s.card(tile.tile,x,top,w,ht,on,on?1:0,Catalog.Rail.GRID);
             s.global=prev;
             if(on){
                 s.disc(x+w-19,top+17,20,s.accent);

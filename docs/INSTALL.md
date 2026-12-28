@@ -7,7 +7,7 @@ Use **[Simply TV Setup for Windows](https://github.com/JNathan34/Simply-TV/relea
 | Get the launcher and make Home open it | **Install**, leave the Home box checked |
 | Try the launcher on its own | **Install**, untick the box. Existing Home settings stay as they are. |
 | Return to Amazon Home | **Restore Home** |
-| Add Google QR sign-in or native search results | [Google setup](GOOGLE.md), after installation |
+| Add Google QR sign-in or YouTube search results | [Google setup](GOOGLE.md), after installation |
 | Use another computer | [Mac and Linux](#mac-and-linux) or [manual installation](#manual-installation) |
 
 ## On your TV
@@ -25,7 +25,7 @@ Use the address shown on your TV. The number in the picture below is just an exa
 2. Keep **Open Simply TV when I press Home** checked. Click **Install Simply TV**.
 3. If you don’t have Android tools, Setup offers to download [Platform Tools](https://developer.android.com/tools/releases/platform-tools) directly from Google. Review the [Android SDK terms](https://developer.android.com/studio/terms) first.
 4. On the TV choose **Allow** for this computer. Only accept the connection you started. Setup installs both APKs, checks their hashes, enables the helper and sends a Home press.
-5. When you see **For you**, try opening an app and pressing Home. You can now [choose your services](PERSONALISE.md). Turn ADB Debugging off when you’ve finished setup, including any optional Google setup.
+5. When Simply TV opens, launch another app and press **Home** to check the shortcut. To change its destination, open **Settings → Home screen → Home button**. Leave the helper enabled for this to work on Fire TV. You can now [choose your services](PERSONALISE.md). Turn ADB Debugging off after setup, including any optional Google setup.
 
 <p align="center"><img src="images/setup.png" width="560" alt="Simply TV Setup showing where to enter the IP address and enable the Home shortcut"></p>
 
@@ -39,6 +39,8 @@ The Home button is handled by Fire OS. The optional **Simply TV Home Button** ac
 - **Home keeps opening Amazon** — Turn ADB Debugging back on and rerun Install with the Home option ticked. Some Fire OS releases restrict accessibility settings or background launches. If Setup cannot enable it, use Simply TV from Apps. Leave the Amazon launcher and system Settings installed.
 - **Need Fire TV settings?** — Press Menu on the top bar, open the cog, then choose **System → Fire TV settings**. You can also hold Home for the system menu on devices that support it.
 - **Prefer Amazon again?** — Enter the same TV address in Setup and choose **Restore Home → Restore Amazon Home**. This removes the helper from the accessibility list and keeps the apps and your preferences. If you previously changed the default launcher by another method, reverse that change separately.
+
+<p align="center"><img src="images/restore-home.png" width="480" alt="Restore Home in Simply TV Setup. Enter the Fire TV address, then choose Restore Amazon Home."></p>
 
 ## Mac and Linux
 
@@ -79,20 +81,31 @@ adb -s TV_IP:5555 shell input keyevent 3
 
 End the connection with `adb disconnect TV_IP:5555`. Turn off ADB Debugging after setup. The helper works independently of the PC.
 
+## Other Android devices
+
+The launcher APK targets Android 8 or newer. On a compatible Android TV or phone, install [Simply-TV.apk](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk) with your usual Android installer. Leave out the Fire TV Home helper. Open Simply TV as an app first. If your device supports changing the default Home app, you can select Simply TV there and reverse the change from device settings.
+
+Use a D-pad, keyboard or compatible controller. On a touch display, swipe like a trackpad to move focus, tap to select, hold for Menu and use Android Back to return. The interface runs in landscape. A phone needs its own supported display output to drive a TV. Availability varies by model.
+
+Open the **Apps** tab and choose the **Appstore** tile on Fire TV, or **Google Play Store** where installed. The [store decides which versions match the device](https://support.google.com/googleplay/answer/2851648?hl=en). Simply TV cannot add Google Play, certify a device for protected playback or make an installed mobile app use a TV interface. If the tile is hidden, open **Settings → Apps → Show or hide apps**.
+
+Hold **Menu** in Simply TV for Search. A microphone appears on devices with a compatible speech service. On Fire TV without that service, press Select to open Simply TV’s keyboard. [See all search controls](PERSONALISE.md#search).
+
 ## Updates and removal
 
 **Already on 1.0?** Run the [new Windows installer](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe) or the portable setup once. Keep the same Home choice. Installing the signed app over an existing release keeps your local data. A private build may have a different signing key.
 
 **From the 1.1 series onwards**, Simply TV checks GitHub when it comes to the foreground. A slow connection won’t block the home screen.
 
-1. Choose **Install now** when a newer version appears. **Later** or Back skips the offer for this visit. To check again, press Menu on the top bar and select **Simply TV** at the bottom left of the panel. You can also use **Menu → cog → System → Software update**.
-2. If Fire TV blocks the install, open **System → Fire TV settings → My Fire TV → Developer Options → Install unknown apps**. If your device offers a per-app switch, allow only **Simply TV** and retry the update. You can turn that switch off afterwards. If the option is missing, use the PC installer.
+1. Choose **Install now** when a newer version appears. **Later** or Back skips the offer for this visit. To check again, press Menu on For you and select **Simply TV** at the bottom left of the panel. You can also use **Menu → cog → System → Software update**.
+2. If prompted, choose **Allow updates** or open **Settings → Privacy → Permissions → Install updates**. Select **Allow in Fire TV settings**. In **My Fire TV → Developer Options → Install unknown apps**, allow only **Simply TV**, then press Back. Other Android devices show their own permission screen. You can revoke the permission later. If the switch is missing, use the PC installer.
 3. Confirm the system installation. The launcher checks the APK size, SHA-256, app identity, newer version and signing certificate before opening the installer. Nothing installs silently. If an update fails, the installed app remains available.
 
-The on-TV updater handles the launcher. The optional Home helper is unchanged in 1.1. For helper updates, use the matching Setup release.
+The on-TV updater handles the launcher. The optional Home helper is unchanged in 1.2. For helper updates, use the matching Setup release.
 
 [![Update prompt with Install now and Later](images/update.png)](images/update.png)
 
+- **Start fresh** under **Settings → System → Factory reset Simply TV**. This clears all local profiles, linked services, Google setup, PINs, caches and preferences. The launcher closes. Other apps and the Home helper stay installed. Check installation permission separately in system settings.
 - **Remove** by restoring Home first, then uninstalling **Simply TV Home Button** and **Simply TV** under **Settings → Applications → Manage Installed Applications**. Removing the launcher deletes local profiles, links and settings. To revoke provider access, see [Privacy](../PRIVACY.md).
 - **Remove PC tools** by closing Setup and deleting only the `%LOCALAPPDATA%\Simply TV\platform-tools` folder if Setup downloaded it. The Android SDK and other apps may share your computer’s ADB connection keys.
 

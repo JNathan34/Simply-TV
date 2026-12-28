@@ -5,8 +5,8 @@
 | Feature | What you supply |
 |---|---|
 | Profile QR sign-in | Your own Google Cloud **TVs and Limited Input devices** client JSON |
-| YouTube subscriptions | The same client, the YouTube Data API v3 and a second read-only approval |
-| Native Google entity cards and YouTube results | Your own restricted API key |
+| YouTube subscriptions | The same client, the YouTube Data API v3 and read-only consent |
+| Submitted YouTube searches and UK trending videos | A restricted YouTube Data API key |
 
 ## 1. Create a TV client
 
@@ -20,11 +20,11 @@ A desktop or web client uses a different flow. See [Google’s TV sign-in guide]
 
 ## 2. Optional search key
 
-Skip this section if you only want a profile or subscriptions. Without a key, Google searches use an in-app web view and YouTube searches open YouTube.
+Skip this if you only want to use profiles or subscriptions. The keyboard and voice input work independently of this key. Available matches from Plex, apps, listings and loaded channel feeds still appear. Search stays inside Simply TV.
 
-1. Enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com) and [Knowledge Graph Search API](https://console.cloud.google.com/apis/library/kgsearch.googleapis.com) where available.
+1. Enable [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com).
 2. In [APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials), create an API key and edit its restrictions. For **Application restrictions**, select **Android apps** and add the following package and SHA-1 for the official download.
-3. Under **API restrictions** allow only the two APIs above. Save the changes. Use your own certificate fingerprint if you built the APK yourself.
+3. Under **API restrictions** allow only YouTube Data API v3 and save. Use your own certificate fingerprint if you build and sign the APK yourself.
 
 | Setting | Value |
 |---|---|
@@ -43,15 +43,21 @@ Check [Google's API key restrictions](https://cloud.google.com/docs/authenticati
 
 ## 4. Scan to sign in
 
-On the TV, open the **Menu on the top bar → profile picture → Add account**. Use your phone camera to scan the QR code, check you’re on Google’s site, enter the code on the screen, and approve your account. The QR opens Google’s verification page. Never post the code or a screenshot of it.
+Select the **profile picture** in the top right. In quick settings, select the picture again, then **Add account**.
 
-To connect subscriptions, open **Settings → Accounts & sign-in → YouTube → Connect YouTube**. Scan again and choose the same Google account. The extra request is read-only. The launcher signs in its own profiles. Streaming apps keep separate sign-ins.
+- **Google + YouTube** uses one code for your profile and read-only YouTube access. You decide which permissions to approve at Google. If the read-only grant or refresh token is missing, the launcher can still save a profile without adding a new YouTube connection.
+- **Google profile only** adds your name and photo. You can add YouTube later under **Settings → Accounts & sign-in → YouTube → Connect YouTube**. Pick the same Google account when prompted.
+
+Scan with your phone, check that you’re on Google’s site, enter the code shown on the TV and review the request. Don't share the code or post a screenshot of it. A profile with a PIN still requires the PIN.
+
+[Google’s TV sign-in flow](https://developers.google.com/identity/protocols/oauth2/limited-input-device) supplies the permissions you approve for Simply TV. Other apps on the device keep their own sessions. Follow the [Plex setup](PERSONALISE.md) to connect your server.
+
 
 ## If it stops working
 
 - **Account blocked** — Check the project’s test users and that you downloaded the TV client type.
 - **Reconnect YouTube** — An external app in testing can have [refresh tokens that expire in seven days](https://developers.google.com/identity/protocols/oauth2#expiration). Reconnect on the TV if prompted. Do not publish an unverified consent screen simply to avoid a prompt.
-- **Empty native results** — Check API availability, enabled services, quota, package and signing certificate. Google Knowledge Graph returns entities, while **Web results** uses a web view inside the launcher.
+- **No YouTube row after a search** — Check that YouTube is installed and visible, the key belongs to the right project, the API is enabled, the package and certificate match and there is quota remaining. Search only shows sources with matches.
 - **No YouTube history** — Google’s API [doesn’t expose the live watch-history playlist](https://developers.google.com/youtube/v3/docs/playlistItems/list) or [the YouTube Home feed](https://developers.google.com/youtube/v3/docs/activities/list). Simply TV uses local opens and recent uploads from your subscriptions.
 
 [Your controls](PERSONALISE.md) · [Privacy and removal](../PRIVACY.md) · [Install guide](INSTALL.md)

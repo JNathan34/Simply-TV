@@ -14,7 +14,7 @@ final class Title {
     String channelId="",section="",streamId="";
     float progress,score;
     int runtime;
-    boolean episode;
+    boolean episode,replacedStill;
     private String keyCache,serverCache,familyCache;
     private String[] tagsCache;
     Title(int source,String key,String label){
@@ -105,8 +105,8 @@ final class Title {
         JSONObject station=sh.optJSONObject("network");
         if(station==null)station=sh.optJSONObject("webChannel");
         t.provider=station==null?"TV":station.optString("name","TV");
-        JSONObject picture=sh.optJSONObject("image");
-        if(picture!=null)t.thumb=picture.optString("original",picture.optString("medium",""));
+        // The show image is normally a vertical print poster. Choose an episode
+        // still here and let GuideArt resolve a wide series backdrop if needed.
         String premiere=sh.optString("premiered","");
         if(premiere.length()>=4)t.year=premiere.substring(0,4);
         t.genre=sh.optJSONArray("genres")==null?"":sh.optJSONArray("genres").toString()
@@ -119,8 +119,7 @@ final class Title {
             t.runtime=ep.optInt("runtime");
             t.season=ep.optString("airtime");
             if(!ep.isNull("summary")&&!ep.optString("summary").isEmpty())desc=ep.optString("summary");
-            picture=ep.optJSONObject("image");
-            if(picture!=null)t.art=picture.optString("original",picture.optString("medium"));
+            t.art=ServiceData.still(ep);
         }
         t.summary=desc.equals("null")?"":Html.fromHtml(desc,Html.FROM_HTML_MODE_COMPACT).toString().trim().replaceAll("\\s+"," ");
         t.sub=words(t.season,t.provider,t.genre);

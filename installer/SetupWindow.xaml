@@ -77,7 +77,7 @@
      <Button DockPanel.Dock="Right" Style="{StaticResource Link}" Content="Setup guide  ↗" Click="Guide" VerticalAlignment="Center"/>
      <StackPanel VerticalAlignment="Center">
       <TextBlock FontSize="30" FontWeight="SemiBold" LineHeight="35">Simply <Run Foreground="#8BEBFE">TV</Run></TextBlock>
-      <TextBlock FontSize="14" Foreground="{StaticResource Secondary}">Fire TV setup    ·    1.1.1</TextBlock>
+      <TextBlock FontSize="14" Foreground="{StaticResource Secondary}">Fire TV setup    ·    1.2.0</TextBlock>
      </StackPanel>
     </DockPanel>
     <StackPanel Name="Options">
@@ -105,7 +105,7 @@
      </StackPanel>
      <StackPanel Name="GoogleInfo" Visibility="Collapsed">
       <TextBlock LineHeight="22">Install Simply TV first. Use your own Google Cloud TV client to turn on QR sign-in. Your Google password stays with Google.</TextBlock>
-      <Button Style="{StaticResource Link}" Content="How to get a TV client and search key  ↗" HorizontalAlignment="Left" Margin="-5,4,0,0" Click="GoogleHelp"/>
+      <Button Style="{StaticResource Link}" Content="TV client and YouTube key guide  ↗" HorizontalAlignment="Left" Margin="-5,4,0,0" Click="GoogleHelp"/>
      </StackPanel>
      <StackPanel Name="RestoreInfo" Visibility="Collapsed">
       <TextBlock LineHeight="23">Turn off the Simply TV Home button shortcut on this Fire TV. Simply TV, other accessibility services and your saved profiles stay in place.</TextBlock>
@@ -132,8 +132,8 @@
        <Button DockPanel.Dock="Right" x:Name="ClearClient" Style="{StaticResource Link}" Content="Clear" Click="ClearFile" Visibility="Collapsed"/>
        <TextBlock Name="FileState" Text="No file chosen" Foreground="{StaticResource Secondary}" Margin="14,0,0,0" VerticalAlignment="Center"/>
       </DockPanel>
-      <TextBlock Margin="1,13,0,6" FontWeight="SemiBold" Foreground="#DDEBFA">Restricted search API key (optional)</TextBlock>
-      <Border Style="{StaticResource Input}"><PasswordBox Name="Key" AutomationProperties.Name="Restricted search key" MaxLength="120" CaretBrush="White" Style="{StaticResource Field}"/></Border>
+      <TextBlock Margin="1,13,0,6" FontWeight="SemiBold" Foreground="#DDEBFA">Restricted YouTube API key (optional)</TextBlock>
+      <Border Style="{StaticResource Input}"><PasswordBox Name="Key" AutomationProperties.Name="Restricted YouTube key" MaxLength="120" CaretBrush="White" Style="{StaticResource Field}"/></Border>
       <TextBlock Foreground="{StaticResource Secondary}" Margin="0,10,0,0" FontSize="14">Blank fields keep your existing settings. These settings are encrypted on the TV.</TextBlock>
      </StackPanel>
     </StackPanel>

@@ -1,11 +1,13 @@
 # Wallpapers
 
-Tap **Menu** on the top bar, open the cog and choose **Home screen → Wallpapers**. Use the arrow keys and Select. The **Screensaver** tile in quick settings opens ambient mode instantly.
+Tap **Menu** on For you, open the cog and choose **Home screen → Wallpapers**. Use the arrow keys and Select. The **Screensaver** tile in quick settings opens ambient mode instantly.
 
-- **Start ambient mode** shows the current photo with a clock and credit. Press Left or Right for another photo. Press Back to return.
+- **Start screensaver** shows the current photo with a clock and credit. Press Left or Right for another photo. Press Back to return.
 - **Change photo** cycles through Off, 1, 5, 10 and 30 minutes. Choosing a specific photo turns rotation off until you turn it back on.
 - **Use on home** replaces the spotlight background with a landscape. Open a title to see its own artwork.
-- **Start when idle** opens ambient mode after three minutes on the For you tab. The TV's power and screensaver settings still apply. This option starts off.
+- **Start after** sets the inactivity timer. Use Left or Right to choose Off or 1, 3, 5, 10, 15, 30 or 60 minutes. A new installation starts at three minutes. An existing choice of Off stays off. The timer runs in Simply TV, never over a separate player. Pairing, password entry and some editing screens pause automatic display.
+- **Brightness** dims the photo, clock and credits together. Press Left or Right to choose 0–10. The default is 7. Select previews the result. At 0 the screen is black. At 10 there is no extra dimming. Back wakes the launcher. The TV’s hardware brightness and sleep settings stay unchanged.
+- **Profiles & PIN** has a separate [idle lock](PERSONALISE.md#profiles-and-pin). When the profile timer expires during the screensaver, press Back to choose a profile.
 
 | Pick a landscape | Show it behind your apps |
 |---|---|

@@ -7,7 +7,7 @@ import static uk.plexpoint.tvhome.Home.*;
 /** Rail construction, device settings and per-profile personalisation. */
 final class Catalog {
     static final class Rail {
-        static final int WIDE=0,APPS=1,GRID=2,SMALL=3,COMMANDS=4,CHANNELS=5,CATEGORIES=6,SERVICES=7,MUSIC=8;
+        static final int WIDE=0,APPS=1,GRID=2,SMALL=3,COMMANDS=4,CHANNELS=5,CATEGORIES=6,MUSIC=7;
         final String name;
         final List<Title> list;
         final int style;
@@ -15,6 +15,7 @@ final class Catalog {
         float track;
         Rail(String label,List<Title> items,int kind){name=label;list=items;style=kind;}
         Title item(){return list.isEmpty()?null:list.get(clamp(pos,list.size()));}
+        void rewind(){pos=0;}
         boolean apps(){return style==APPS||style==GRID;}
         boolean title(){return style==WIDE||style==SMALL;}
     }
@@ -27,12 +28,15 @@ final class Catalog {
     final ArrayList<String> queries=new ArrayList<>();
     final ArrayList<String> order=new ArrayList<>();
     final Set<String> muted=new HashSet<>();
+    final ArrayList<String> libraryOrder=new ArrayList<>();
+    final Set<String> libraryMuted=new HashSet<>();
     static final String GUIDE_ROW="On TV today  ·  UK", APPS_ROW="Your apps", CHANNELS_ROW="YouTube subscriptions",
         VIDEO_ROW="Picks from your subscriptions", RATED_ROW="Highly rated", LIKED_ROW="Favourites", FILMS_ROW="Movies for you", SERIES_ROW="Shows for you";
     static final String NEW_VIDEO_ROW="New on YouTube",HISTORY_ROW="Recently opened on this TV · YouTube";
     static final List<String> EXTRA_ROWS=Arrays.asList(CHANNELS_ROW,VIDEO_ROW,RATED_ROW,LIKED_ROW,FILMS_ROW,SERIES_ROW,
         GUIDE_ROW,NEW_VIDEO_ROW,HISTORY_ROW,"From your watchlist");
     final LinkedHashMap<String,Rail> editable=new LinkedHashMap<>();
+    final LinkedHashMap<String,Rail> libraryRows=new LinkedHashMap<>();
     final ArrayList<Rail> rails=new ArrayList<>();
     final ArrayList<Title> features=new ArrayList<>();
     final Map<String,Title> all=new LinkedHashMap<>();
@@ -66,6 +70,13 @@ final class Catalog {
         }
         JSONArray sequence=stored("compactOrder");
         for(int i=0;i<sequence.length();i++){String s=sequence.optString(i);if(!s.isEmpty()&&!order.contains(s))order.add(s);}
+        libraryRows.clear();libraryOrder.clear();libraryMuted.clear();
+        for(String row:h.pref.getStringSet(key("libraryHidden"),Collections.<String>emptySet()))libraryMuted.add(ServiceData.rowName(row));
+        JSONArray library=stored("libraryOrder");
+        for(int i=0;i<library.length();i++){
+            String name=ServiceData.rowName(library.optString(i));
+            if(!name.isEmpty()&&!libraryOrder.contains(name))libraryOrder.add(name);
+        }
         saved.clear();likes.clear();hidden.clear();queries.clear();all.clear();rails.clear();features.clear();lastPage=-1;
         for(Title t:Title.unpack(stored("saved")))saved.put(t.key(),t);
         for(Title t:Title.unpack(stored("likes")))likes.put(t.key(),t);
@@ -101,26 +112,34 @@ final class Catalog {
             .putStringSet(key("hidden"),new HashSet<>(hidden)).apply();
         }catch(Exception ignored){h.toast("Couldn’t save this change");}
     }
-    void arrange(){
+    Map<String,Rail> choices(boolean library){return library?libraryRows:editable;}
+    Set<String> hiddenRows(boolean library){return library?libraryMuted:muted;}
+    void arrange(boolean library){
+        List<String> order=library?libraryOrder:this.order;
+        Map<String,Rail> editable=choices(library);
+        Set<String> muted=hiddenRows(library);
         if(!order.isEmpty()){
             rails.sort(Comparator.comparingInt(r->{int n=order.indexOf(r.name);return n<0?10000:n;}));
         }
         editable.clear();for(Rail r:rails)editable.put(r.name,r);
         rails.removeIf(r->muted.contains(r.name)&&r.style!=Rail.APPS);
     }
-    void persistRows(){
-        h.pref.edit().putString(key("compactOrder"),new JSONArray(order).toString()).putStringSet(key("compactHidden"),new HashSet<>(muted)).apply();
+    void persistRows(boolean library){
+        h.pref.edit().putString(key(library?"libraryOrder":"compactOrder"),new JSONArray(library?libraryOrder:order).toString())
+            .putStringSet(key(library?"libraryHidden":"compactHidden"),new HashSet<>(hiddenRows(library))).apply();
         h.loaded();
     }
-    void resetRows(){order.clear();muted.clear();muted.addAll(EXTRA_ROWS);persistRows();}
-    void setRow(String name,boolean show){
-        if(!editable.containsKey(name)||name.equals(APPS_ROW))return;
-        if(show)muted.remove(name);else muted.add(name);
-        persistRows();
+    void resetRows(){order.clear();muted.clear();muted.addAll(EXTRA_ROWS);persistRows(false);}
+    void resetLibrary(){libraryOrder.clear();libraryMuted.clear();persistRows(true);}
+    void setRow(boolean library,String name,boolean show){
+        if(!choices(library).containsKey(name)||name.equals(APPS_ROW))return;
+        if(show)hiddenRows(library).remove(name);else hiddenRows(library).add(name);
+        persistRows(library);
     }
-    void commitOrder(List<String> visible){
-        List<String> current=Navigation.arrange(editable.keySet(),order,visible,muted);
-        order.clear();order.addAll(current);persistRows();
+    void commitOrder(boolean library,List<String> visible){
+        List<String> order=library?libraryOrder:this.order;
+        List<String> current=Navigation.arrange(choices(library).keySet(),order,visible,hiddenRows(library));
+        order.clear();order.addAll(current);persistRows(library);
     }
     void toggle(Title t,boolean watchlist){
         LinkedHashMap<String,Title> group=watchlist?saved:likes;
@@ -203,8 +222,6 @@ final class Catalog {
         int count=Navigation.gridColumns(h.size);
         for(int i=0;i<apps.size();i+=count)
             rail(i==0?"Your apps":"",new ArrayList<>(apps.subList(i,Math.min(apps.size(),i+count))),Rail.GRID);
-        rail("",Arrays.asList(shortcut("search-apps","Search apps"),shortcut("entertainment","Entertainment"),
-            shortcut("audio","Music & audio"),shortcut("manage","Manage apps")),Rail.CATEGORIES);
     }
     /** Build extra rows from available titles, without showing a film twice in this group. */
     void collections(List<Title> picks){
@@ -266,57 +283,72 @@ final class Catalog {
         rail(NEW_VIDEO_ROW,ServiceData.newest(tube.uploads,hidden),Rail.WIDE);
         rail(HISTORY_ROW,tube.recent,Rail.WIDE);
     }
-    void service(String pkg,String label,List<Title> items,int style){
-        if(items.isEmpty())return;
-        h.services.anchors.putIfAbsent(pkg,label);rail(label,items,style);
-    }
     List<Title> visibleTitles(List<Title> input){
         ArrayList<Title> out=new ArrayList<>(input.size());
         for(Title t:input)if(!hidden.contains(t.key()))out.add(t);
         return out;
     }
+    private void serviceRail(String pkg,List<Title> source){
+        if(!h.services.enabled(pkg))return;
+        String label=h.services.label(pkg);
+        ArrayList<Title> items=new ArrayList<>(visibleTitles(source));
+        // A provider stays reachable while its public listings load or if no
+        // programmes are available. Never invent a programme or a login.
+        if(items.isEmpty())items.add(new Title(Title.APP,pkg,"Open "+label));
+        rail(label,items,Rail.WIDE);
+    }
+    String serviceRows(){
+        StringBuilder out=new StringBuilder();
+        for(String name:new String[]{"Prime Video","BBC iPlayer","Netflix"}){
+            if(out.length()>0)out.append('/');
+            int pos=0,count=0;
+            for(Rail r:rails)if(r.name.equals(name)){
+                pos=rails.indexOf(r)+1;count=r.list.get(0).origin==Title.APP?0:r.list.size();break;
+            }
+            out.append(pos).append(':').append(count);
+        }
+        return out.toString();
+    }
     void library(List<Title> programmes){
         ServiceRows services=h.services;
-        rail("Browse by service",services.directory(),Rail.SERVICES);
         rail("Watchlist",active(saved),Rail.WIDE);
         rail("Continue watching",lib.resume,Rail.WIDE);
         rail("Liked",active(likes),Rail.WIDE);
         if(services.supports(YOUTUBE)){
-            service(YOUTUBE,"New from your subscriptions  ·  YouTube",ServiceData.newest(h.tube.uploads,hidden),Rail.WIDE);
-            if(services.chartOn())service(YOUTUBE,"What’s trending  ·  YouTube UK",visibleTitles(services.chart),Rail.WIDE);
+            rail("New from your subscriptions  ·  YouTube",ServiceData.newest(h.tube.uploads,hidden),Rail.WIDE);
+            if(services.chartOn())rail("What’s trending  ·  YouTube UK",visibleTitles(services.chart),Rail.WIDE);
         }
         List<Title> movies=combine(64,false,visibleTitles(lib.movies)),shows=combine(64,false,visibleTitles(lib.shows));
         if(services.supports(PLEX)){
-            service(PLEX,"Movies on Plex",movies,Rail.WIDE);
-            service(PLEX,"Shows on Plex",shows,Rail.WIDE);
+            rail("Movies on Plex",movies,Rail.WIDE);
+            rail("Shows on Plex",shows,Rail.WIDE);
         }
-        if(services.supports(SPOTIFY))service(SPOTIFY,"Spotify",services.music(),Rail.MUSIC);
-        List<Title> guide=visibleTitles(programmes);
-        if(!h.hiddenApps.contains(LIVE))service(LIVE,GUIDE_ROW,guide,Rail.WIDE);
-        if(services.supports(BBC)){
-            List<Title> bbc=new ArrayList<>();
-            for(Title t:guide)if(BBC.equals(h.guideApp(t.provider)))bbc.add(t);
-            service(BBC,"BBC iPlayer  ·  Today on the BBC",bbc,Rail.WIDE);
-        }
-        if(services.enabled(NETFLIX))service(NETFLIX,"Recent releases  ·  Netflix",visibleTitles(services.netflix),Rail.WIDE);
-        if(services.enabled(PRIME))service(PRIME,"Recent releases  ·  Prime Video",visibleTitles(services.prime),Rail.WIDE);
+        serviceRail(PRIME,services.prime);
+        List<Title> bbc=new ArrayList<>();
+        for(Title t:programmes)if(SearchRows.BBC.equals(SearchRows.group(t)))bbc.add(t);
+        serviceRail(BBC,bbc);
+        serviceRail(NETFLIX,services.netflix);
+        if(services.supports(SPOTIFY))rail("Spotify",services.music(),Rail.MUSIC);
+        if(!h.hiddenApps.contains(LIVE))rail(GUIDE_ROW,visibleTitles(programmes),Rail.WIDE);
         if(services.supports(YOUTUBE)){
-            service(YOUTUBE,HISTORY_ROW,h.tube.recent,Rail.WIDE);
+            rail(HISTORY_ROW,h.tube.recent,Rail.WIDE);
             if(h.tube.hasSetup()){
                 ArrayList<Title> links=new ArrayList<>();
-                links.add(shortcut("youtube-home","YouTube Home"));
                 if(!h.tube.subscriptions.isEmpty())links.add(shortcut("youtube-channels","All subscriptions"));
                 links.addAll(h.tube.subscriptions);
-                service(YOUTUBE,CHANNELS_ROW,links,Rail.CHANNELS);
+                rail(CHANNELS_ROW,links,Rail.CHANNELS);
             }
             appendVideo();
         }
         if(services.supports(PLEX)){
             List<Title> rated=combine(20,true,lib.rated);
-            service(PLEX,"Highly rated on Plex",rated,Rail.WIDE);
+            rail("Highly rated on Plex",rated,Rail.WIDE);
             collections(rated);
         }
-        if(rails.isEmpty()||rails.size()==1&&rails.get(0).style==Rail.SERVICES){
+        arrange(true);
+        if(rails.isEmpty()&&!libraryRows.isEmpty()){
+            rail("Your library",Collections.singletonList(shortcut("library-rows","Choose Library rows")),Rail.COMMANDS);
+        }else if(rails.isEmpty()){
             rail("Your library",Arrays.asList(shortcut("search","Find a title"),shortcut("library",lib.linked()?"Refresh library":"Connect Plex")),Rail.COMMANDS);
         }
     }
@@ -393,7 +425,7 @@ final class Catalog {
             rail(FILMS_ROW,combine(20,true,lib.movies),Rail.WIDE);
             rail(SERIES_ROW,combine(20,true,lib.shows),Rail.WIDE);
             if(rails.isEmpty())rail("Get started",Collections.singletonList(shortcut("services","Your services")),Rail.COMMANDS);
-            arrange();
+            arrange(false);
         }
 
         pages[page]=new Page(rails,features);lastPage=page;
@@ -440,12 +472,7 @@ final class Catalog {
         for(Title t:appList(h.all.keySet()))if(t.family().contains(q))found.add(t);
         for(Title t:h.tube.subscriptions)if(t.family().contains(q))found.add(t);
         for(Title t:all.values())if(t.family().contains(q))found.add(t);
-        found=combine(48,false,found,remote);
-        found.sort((a,b)->Integer.compare(order(a,q),order(b,q)));
+        found.addAll(remote);
         return found;
-    }
-    int order(Title item,String q){
-        String s=item.family();
-        return (s.equals(q)?0:s.startsWith(q)?10:20)+(item.origin==Title.APP?-1:item.origin);
     }
 }

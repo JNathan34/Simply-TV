@@ -16,7 +16,7 @@ import java.util.Locale;
 import okhttp3.*;
 import org.json.JSONObject;
 
-/** Google TV device authorisation. Profile-only login stays separate from YouTube sync. */
+/** Google device sign-in with explicit profile-only, combined and reconnect choices. */
 final class GoogleLogin {
     private final Home home;
     private final OkHttpClient client=new OkHttpClient.Builder().followRedirects(false)
@@ -24,7 +24,7 @@ final class GoogleLogin {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     enum Step { OFF, CONNECTING, SCAN, FAILED }
     Step step=Step.OFF;
-    boolean withYouTube;
+    boolean withYouTube,combined;
     static final String YT_SCOPE="https://www.googleapis.com/auth/youtube.readonly";
     String code="",url="",why="",status="idle";
     Bitmap qr;
@@ -36,7 +36,7 @@ final class GoogleLogin {
         serial++;
         if(work!=null)work.cancel(true);
         client.dispatcher().cancelAll();
-        step=Step.OFF;withYouTube=false;code=url=why="";qr=null;expires=0;status="idle";
+        step=Step.OFF;combined=withYouTube=false;code=url=why="";qr=null;expires=0;status="idle";
         home.refresh();
     }
     void destroy(){stop();worker.shutdownNow();}
@@ -113,13 +113,15 @@ final class GoogleLogin {
         return new JSONObject().put("id",subject.toString()).put("name",name.substring(0,Math.min(100,name.length())))
             .put("photo",portrait(info.optString("picture")));
     }
-    void start(){start(false);}
-    void retry(){start(withYouTube);}
-    void start(boolean youtube){
+    void start(){home.panels.push(Panels.SIGN_IN);}
+    void combined(){begin(false,true);}
+    void retry(){begin(withYouTube&&!combined,combined);}
+    void start(boolean youtube){begin(youtube,false);}
+    private void begin(boolean youtube,boolean both){
         stop();
         if(youtube&&!home.accounts.linked()){home.toast("Choose a Google profile first");return;}
         final String profileId=home.accounts.active;
-        withYouTube=youtube;
+        withYouTube=youtube||both;combined=both;
         step=Step.CONNECTING;status="connecting";final int job=serial;
         work=worker.submit(()->{
             try{
@@ -127,10 +129,10 @@ final class GoogleLogin {
                 if(stored.isEmpty()){fail(job,"Open Simply TV Setup on your PC and choose Google setup.");return;}
                 JSONObject config=new JSONObject(home.lib.unprotect(stored));
                 String id=config.getString("client_id");
-                String scopes=youtube?"openid "+YT_SCOPE:"openid profile";
+                String scopes=youtube?"openid "+YT_SCOPE:both?"openid profile "+YT_SCOPE:"openid profile";
                 JSONObject r=post("device/code",new FormBody.Builder().add("client_id",id).add("scope",scopes).build());
                 if(!r.has("device_code")){
-                    fail(job,"Google couldn’t start sign-in. Try again in a moment.");return;
+                    fail(job,both?"Google couldn’t start combined sign-in. Press Back to try profile only.":"Google couldn’t start sign-in. Try again in a moment.");return;
                 }
                 String verification=r.getString("verification_url"),userCode=r.getString("user_code");
                 URL dest=new URL(verification);
@@ -169,12 +171,18 @@ final class GoogleLogin {
                             });
                             return;
                         }
+                        String refresh=result.optString("refresh_token","");
+                        boolean consent=both&&!refresh.isEmpty()&&YouTubeData.readOnly(result.optString("scope",scopes));
+                        String grant=consent?home.lib.protect(new JSONObject().put("owner",who.getString("id"))
+                            .put("refresh",refresh).toString()):"";
                         byte[] profile=who.toString().getBytes(StandardCharsets.UTF_8);
                         if(job!=serial)return;
                         update(job,()->{
                             try{
-                                String imported=home.accounts.accept(profile);
-                                home.accounts.activate(imported,false);stop();home.accountChanged();home.toast("Signed in with Google");
+                                String imported=home.accounts.accept(profile,grant);
+                                stop();
+                                String note=consent?"Google and YouTube connected":both?"Google connected · No new YouTube access":"Signed in with Google";
+                                home.guard.imported(imported,note);
                             }catch(Exception error){fail(job,"Couldn’t save your profile. Please try again.");}
                         });
                         return;

@@ -140,13 +140,8 @@ final class Updates {
         offer=false;
         if(h.panels.mode==Panels.PROMPT)h.panels.open(Panels.UPDATE);
         if(!production()){h.toast("Offline preview");return;}
-        boolean permitted=false;
-        try{permitted=h.getPackageManager().canRequestPackageInstalls();}catch(RuntimeException unsupported){}
-        if(!permitted){
-            report(android.os.Build.MANUFACTURER.equalsIgnoreCase("Amazon")?
-                "In Fire TV settings, open My Fire TV → Developer options → Install unknown apps. Allow Simply TV, then try again.":
-                "In device settings, allow Simply TV to install unknown apps, then try again.");
-            return;
+        if(!h.panels.devices.accessPanel.installer()){
+            h.panels.push(Panels.INSTALL_ALLOW);return;
         }
         UpdateMeta wanted=release;
         message="Downloading the signed app from GitHub…";state="downloading";changed();

@@ -10,6 +10,9 @@ final class TvKeys {
     int row,col,anchor,cursor;
     boolean symbols,shift;
     String query="";
+    private final boolean literal;
+    TvKeys(){this(false);}
+    TvKeys(boolean literal){this.literal=literal;}
     static int count(int r){return r==3?7:10;}
     static int start(int r,int i){return r==3?EDGE[i]:i;}
     static int span(int r,int i){return r==3?EDGE[i+1]-EDGE[i]:1;}
@@ -37,7 +40,7 @@ final class TvKeys {
                 query=query.substring(0,before)+query.substring(cursor);cursor=before;
             }
         }else if(cp>=32&&Character.isValidCodePoint(cp)&&!Character.isISOControl(cp)&&query.length()+Character.charCount(cp)<=96){
-            if(cp==' '&&(cursor==0||query.charAt(cursor-1)==' '||cursor<query.length()&&query.charAt(cursor)==' '))return;
+            if(!literal&&cp==' '&&(cursor==0||query.charAt(cursor-1)==' '||cursor<query.length()&&query.charAt(cursor)==' '))return;
             String value=new String(Character.toChars(cp));
             query=query.substring(0,cursor)+value+query.substring(cursor);cursor+=value.length();
         }

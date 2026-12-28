@@ -19,6 +19,9 @@ final class Navigation {
     void set(int i,boolean on){
         for(int page:OPTIONAL)if(i==page)flags=on?flags|1<<i:flags&~(1<<i);
     }
+    int landing(int saved){
+        return saved>=SEARCH&&saved<PROFILE&&visible(saved)?saved:FOR_YOU;
+    }
     int next(int from,int direction){
         int step=direction<0?-1:1;
         for(int i=from+step;i>=SEARCH&&i<=PROFILE;i+=step)if(visible(i))return i;
@@ -70,13 +73,25 @@ final class Navigation {
     static float revealLift(int size){return size==0?46:size==2?25:36;}
     static int columns(int size){return size==0?7:size==2?5:6;}
     static float tileWidth(int size){return across(columns(size));}
-    static float serviceWidth(int count){
-        int columns=Math.max(5,count);
-        return (1116-13f*(columns-1))/columns;
-    }
     static int gridColumns(int size){return columns(size)-2;}
-    static float across(int count){
-        return (1116-20f*(count-1))/count;
+    static final float GUTTER=82f, ROW_SPAN=1280f-2*GUTTER;
+    static float across(int count){return across(count,20);}
+    static float across(int count,int gap){return (ROW_SPAN-gap*(count-1))/count;}
+    // Keep the selection near the middle. Both ends stop on a whole tile.
+    static int windowStart(int pos,int count,int columns){
+        return Math.max(0,Math.min(pos-(columns-1)/2,count-columns));
+    }
+    static float fade(float left,float width){
+        float over=Math.max(GUTTER-left,left+width-(1280-GUTTER));
+        return Math.min(1,Math.max(0,over/46f));
+    }
+    // Fire OS reports its wake and HDMI power controls as non-virtual keyboards.
+    // Require actual navigation controls or an alphabetic keyboard.
+    static boolean controller(boolean virtual,boolean dpad,boolean gamepad,boolean fullKeyboard){
+        return !virtual&&(dpad||gamepad||fullKeyboard);
+    }
+    static float smooth(float t){
+        t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);
     }
     /** Adjust only occupied slots. A hidden row or a late feed keeps its place. */
     static List<String> arrange(Collection<String> loaded,List<String> oldOrder,

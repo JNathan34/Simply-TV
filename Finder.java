@@ -5,11 +5,15 @@ import static uk.plexpoint.tvhome.Home.*;
 
 /** D-pad keyboard with on-device matching and a debounced search of the connected library. */
 final class Finder {
-    static final int NAV=0,KEYS=1,TOOLS=2,RESULTS=3,RECENT=4,FIELD=5;
-    static final String[] SERVICES={"Google","YouTube","Spotify"};
+    static final int NAV=0,KEYS=1,PREVIEW=2,RESULTS=3,RECENT=4,FIELD=5,VOICE=6,CLEAR=7;
     final TvKeys keys=new TvKeys();
     final Home h;
-    int area,tool,pos,request,shelf;
+    final GuideSearch listings;
+    int area,preview,request,shelf,recent;
+    boolean waiting,youtubeBusy,submitted,focusWhenReady,queued;
+    String query="",videoIssue="";
+    ArrayList<Title> list=new ArrayList<>(),remote=new ArrayList<>(),youtube=new ArrayList<>();
+    final ArrayList<Title> music=new ArrayList<>();
     final ArrayList<Catalog.Rail> browse=new ArrayList<>();
     final Map<String,List<Title>> grouped=new LinkedHashMap<>();
     final Map<String,Title> covers=new HashMap<>();
@@ -17,7 +21,7 @@ final class Finder {
     float lift;
     long typingAt;
     void openKeyboard(){area=KEYS;typingAt=android.os.SystemClock.uptimeMillis();}
-    boolean exploring(){return !appOnly&&query.isEmpty()&&!keyboard();}
+    boolean keyboard(){return area==KEYS||area==PREVIEW;}
     Title cover(Title t){return covers.get(t.title);}
     void add(String name,List<Title> items,int style){
         if(!items.isEmpty())browse.add(new Catalog.Rail(name,items,style));
@@ -46,11 +50,42 @@ final class Finder {
         if(!category.isEmpty())add(category,grouped.get(category),Catalog.Rail.WIDE);
         else add("Explore by genre",tiles,Catalog.Rail.CATEGORIES);
     }
+    boolean canYouTube(){
+        return h.services.shown(YOUTUBE)&&h.pref.contains("nativeSearch")&&h.updates.production();
+    }
+    private void matches(){
+        category="";
+        Set<String> enabled=new HashSet<>();
+        enabled.add(SearchRows.APPS);
+        if(h.lib.linked()&&(h.services.shown(PLEX)||h.services.shown(PLEZY)))enabled.add(SearchRows.PLEX);
+        if(h.services.shown(YOUTUBE)){enabled.add(SearchRows.YOUTUBE);enabled.add(SearchRows.CHANNELS);}
+        if(h.services.enabled(PRIME))enabled.add(SearchRows.PRIME);
+        if(h.services.enabled(NETFLIX))enabled.add(SearchRows.NETFLIX);
+        if(h.services.shown(BBC))enabled.add(SearchRows.BBC);
+        if(!LIVE.equals(h.guideApp("ITV1")))enabled.add(SearchRows.ITV);
+        if(!LIVE.equals(h.guideApp("Channel 4")))enabled.add(SearchRows.FOUR);
+        if(h.services.shown(LIVE))enabled.add(SearchRows.LIVE);
+        if(h.services.shown(SPOTIFY))enabled.add(SearchRows.SPOTIFY);
+        ArrayList<Title> local=h.catalog.matches(query,remote);
+        for(Title t:local)if(t.origin==Title.GUIDE&&!enabled.contains(SearchRows.group(t))&&
+            !SearchRows.group(t).equals(SearchRows.NETFLIX)&&!SearchRows.group(t).equals(SearchRows.PRIME)&&enabled.contains(SearchRows.LIVE)){
+            // A channel without its own player can still open the device's live guide.
+            enabled.add(SearchRows.group(t));
+        }
+        list.clear();
+        for(Map.Entry<String,List<Title>> row:SearchRows.group(query,enabled,local,youtube,music,listings.results).entrySet()){
+            String name=row.getKey();
+            int style=name.equals(SearchRows.APPS)?Catalog.Rail.APPS:name.equals(SearchRows.CHANNELS)?Catalog.Rail.CHANNELS:
+                name.equals(SearchRows.SPOTIFY)?Catalog.Rail.MUSIC:Catalog.Rail.WIDE;
+            add(name,row.getValue(),style);list.addAll(row.getValue());
+        }
+    }
     void shelves(){
+        Catalog.Rail before=area==RESULTS?active():null;
         List<Catalog.Rail> old=new ArrayList<>(browse);browse.clear();
-        if(!query.isEmpty()||appOnly){shelf=0;category="";lift=0;return;}
-        categories();
-        if(category.isEmpty()){
+        if(!query.isEmpty())matches();
+        else categories();
+        if(query.isEmpty()&&category.isEmpty()){
             add("Suggestions for you",list,Catalog.Rail.WIDE);
             add("On YouTube",h.catalog.combine(18,true,h.tube.uploads,h.discover.videos()),Catalog.Rail.WIDE);
             add("On TV today",h.catalog.combine(18,true,h.discover.programmesNow()),Catalog.Rail.SMALL);
@@ -59,10 +94,13 @@ final class Finder {
             List<Title> added=h.catalog.combine(32,false,h.lib.recent);
             added.removeIf(title->suggested.contains(title.family()));
             add("Recently added",added,Catalog.Rail.WIDE);
-            add("Your apps",h.catalog.appList(h.fav),Catalog.Rail.APPS);
         }
         for(Catalog.Rail r:browse)for(Catalog.Rail prev:old)if(r.name.equals(prev.name)){
             r.pos=clamp(prev.pos,r.list.size());r.track=prev.track;
+            if(prev==before){
+                shelf=browse.indexOf(r);
+                if(prev.item()!=null)for(int i=0;i<r.list.size();i++)if(prev.item().key().equals(r.list.get(i).key())){r.pos=i;break;}
+            }
         }
         shelf=clamp(shelf,browse.size());
     }
@@ -74,67 +112,84 @@ final class Finder {
         else if(key==LEFT||key==RIGHT)r.pos=clamp(r.pos+(key==RIGHT?1:-1),r.list.size());
         else if(key==OK&&r.item()!=null){
             if(r.style==Catalog.Rail.CATEGORIES){category=r.item().title;shelf=0;shelves();lift=0;}
-            else h.showDetail(r.item());
+            else open(r.item());
         }
+        if((key==UP||key==DOWN)&&(area!=RESULTS||r!=active()))r.rewind();
     }
     void returnFromCategory(){
         String old=category;category="";shelf=0;shelves();lift=0;
         Catalog.Rail r=active();
         if(r!=null)for(int i=0;i<r.list.size();i++)if(old.equals(r.list.get(i).title))r.pos=i;
     }
-    int service,recent;
-    float scroll;
-    String query="";
-    boolean waiting,appOnly;
-    ArrayList<Title> list=new ArrayList<>(),remote=new ArrayList<>();
-    final Runnable submit;
+    final Runnable timeout,submit;
     Finder(Home home){
-        h=home;
-        submit=()->{if(!appOnly&&h.page==SEARCH&&!query.isEmpty())h.lib.search(query,request);};
+        h=home;listings=new GuideSearch(h);
+        timeout=()->{
+            if(waiting){waiting=queued=false;rebuild();h.refresh();}
+        };
+        submit=()->{queued=false;if(h.page==SEARCH&&!query.isEmpty()&&waiting){h.handler.postDelayed(timeout,19000);h.lib.search(query,request);}};
+    }
+    void open(Title t){
+        if(!query.trim().isEmpty())h.catalog.searchHistory(query.trim());
+        if(t.id.startsWith("music-result:")&&t.origin==Title.SHORTCUT)h.spotifySearch.play(t);
+        else h.showDetail(t);
     }
     Title current(){
-        if(area!=RESULTS)return null;
-        if(exploring())return active()==null||active().style==Catalog.Rail.CATEGORIES?null:active().item();
-        return list.isEmpty()?null:list.get(clamp(pos,list.size()));
+        if(area!=RESULTS||active()==null||active().style==Catalog.Rail.CATEGORIES)return null;
+        return active().item();
     }
     void clear(){
-        h.handler.removeCallbacks(submit);request++;waiting=false;query="";list.clear();remote.clear();
-        keys.reset();browse.clear();covers.clear();grouped.clear();category="";shelf=0;lift=0;appOnly=false;tool=service=recent=pos=0;scroll=0;area=NAV;
+        leave();h.handler.removeCallbacks(timeout);h.spotifySearch.cancel();listings.clear();
+        request++;queued=waiting=youtubeBusy=submitted=false;videoIssue="";
+        query="";list.clear();remote.clear();youtube.clear();music.clear();
+        keys.reset();browse.clear();covers.clear();grouped.clear();category="";shelf=preview=recent=0;lift=0;
         if(h.page==SEARCH)rebuild();
     }
-    void leave(){if(appOnly){clear();return;}area=NAV;h.handler.removeCallbacks(submit);request++;waiting=false;}
-    boolean keyboard(){return area==KEYS||area==TOOLS;}
-    void enter(){area=FIELD;rebuild();if(!query.isEmpty())search();h.refresh();}
-    int recentCount(){return category.isEmpty()&&!appOnly&&query.isEmpty()?Math.min(5,h.catalog.queries.size()):0;}
-    void exitAppSearch(){
-        h.selectPage(APPS);
-        for(int i=0;i<h.catalog.rails.size();i++)
-            if(h.catalog.rails.get(i).style==Catalog.Rail.CATEGORIES){h.row=i+1;break;}
-        h.screen.reconcile();h.refresh();
+    // Focus may go to the tabs and back without changing a single character.
+    // Keep responses, including late replies, until the query or profile changes.
+    void leave(){
+        area=NAV;focusWhenReady=false;
+        if(queued)h.handler.removeCallbacks(submit);
     }
+    void enter(){
+        area=FIELD;
+        if(query.isEmpty())rebuild();
+        else if(queued){h.handler.removeCallbacks(submit);h.handler.postDelayed(submit,390);}
+        h.refresh();
+    }
+    int recentCount(){return category.isEmpty()&&query.isEmpty()?Math.min(5,h.catalog.queries.size()):0;}
+    int previewCount(){return Math.min(5,list.size());}
     void rebuild(){
-        if(appOnly){
-            LinkedHashSet<String> order=new LinkedHashSet<>(h.fav);order.addAll(h.all.keySet());
-            list=h.catalog.appList(order);
-            String q=query.trim().toLowerCase(Locale.ROOT).replace(" ","");
-            list.removeIf(t->!t.family().replace(" ","").contains(q));
-        }else if(query.isEmpty()){
-            list=h.catalog.combine(12,true,h.lib.resume,h.lib.movies,h.lib.shows,h.tube.uploads,h.discover.videos(),h.discover.programmesNow());
-        }else list=h.catalog.matches(query,remote);
+        if(query.isEmpty())list=h.catalog.combine(12,true,h.lib.resume,h.lib.movies,h.lib.shows,h.tube.uploads,h.discover.videos(),h.discover.programmesNow());
         shelves();
-        pos=clamp(pos,list.size());if(area==RESULTS&&list.isEmpty()&&browse.isEmpty())area=FIELD;
-        if(area==RECENT&&recentCount()==0)area=FIELD;recent=clamp(recent,recentCount());
-        tool=clamp(tool,toolCount());
+        if(area==RESULTS&&browse.isEmpty())area=FIELD;
+        if(area==PREVIEW&&list.isEmpty())area=KEYS;
+        if(area==RECENT&&recentCount()==0)area=FIELD;
+        recent=clamp(recent,recentCount());preview=clamp(preview,previewCount());
+        if(focusWhenReady&&!browse.isEmpty()){
+            area=RESULTS;shelf=0;focusWhenReady=false;
+        }
+    }
+    boolean valid(String q,int id){
+        return !h.isDestroyed()&&query.equals(q)&&request==id&&!h.guard.locked;
     }
     void results(String q,int id,ArrayList<Title> titles){
-        if(appOnly||!query.equals(q)||request!=id||h.page!=SEARCH)return;
-        remote=titles;waiting=false;rebuild();h.refresh();
+        if(!valid(q,id))return;
+        h.handler.removeCallbacks(timeout);remote=titles;waiting=false;rebuild();h.refresh();
+    }
+    void videos(String q,int id,ArrayList<Title> rows,String error){
+        if(!valid(q,id))return;
+        youtubeBusy=false;youtube=rows;videoIssue=error;
+        if(!error.isEmpty()&&h.page==SEARCH&&h.active&&!h.overlay()&&area!=NAV&&!browse.isEmpty())h.toast(error);
+        rebuild();h.refresh();
     }
     void search(){
-        h.handler.removeCallbacks(submit);
-        waiting=false;request++;pos=0;remote.clear();scroll=0;
-        String q=query.trim();
-        if(!appOnly&&q.length()>=2&&h.lib.linked()&&h.lib.base!=null){waiting=true;h.handler.postDelayed(submit,390);}
+        h.handler.removeCallbacks(submit);h.handler.removeCallbacks(timeout);h.spotifySearch.cancel();listings.clear();
+        queued=waiting=youtubeBusy=submitted=focusWhenReady=false;videoIssue="";request++;
+        remote.clear();youtube.clear();music.clear();browse.clear();shelf=preview=0;lift=0;
+        if(query.trim().length()>=2&&h.lib.linked()&&h.lib.base!=null){
+            queued=waiting=true;h.handler.postDelayed(submit,390);
+        }
         rebuild();h.refresh();
     }
     void type(int cp){
@@ -145,57 +200,69 @@ final class Finder {
         h.refresh();
     }
     void commitKey(boolean hold){
-        if(keys.press(hold))activate(service);
+        if(keys.press(hold))runQuery();
         else syncText();
     }
-    int toolCount(){return SERVICES.length;}
-    void activate(int n){
-        if(appOnly){
-            if(!list.isEmpty()){area=RESULTS;pos=0;}
-            h.refresh();return;
-        }
-        service=tool=clamp(n,toolCount());
-        String q=query.trim();
-        if(q.isEmpty()){area=KEYS;h.refresh();return;}
+    void accept(String spoken){
+        String q=SearchRows.query(spoken);
+        if(q.isEmpty()){area=FIELD;h.refresh();return;}
+        keys.set(q);syncText();runQuery();
+    }
+    void runQuery(){
+        String q=SearchRows.query(query);
+        if(q.isEmpty()){openKeyboard();h.refresh();return;}
+        if(!query.equals(q)){keys.set(q);syncText();}
         h.catalog.searchHistory(q);
-        if(n==0)h.googleSearch(q);
-        if(n==1)h.youtube(q);
-        if(n==2)h.spotify(q);
+        if(waiting&&queued){h.handler.removeCallbacks(submit);submit.run();}
+        area=FIELD;shelf=0;lift=0;
+        for(Catalog.Rail r:browse)r.rewind();
+        focusWhenReady=true;rebuild();
+        listings.submit(q,request);
+        if(!submitted||!videoIssue.isEmpty()){
+            submitted=true;videoIssue="";
+            if(canYouTube()){
+                youtubeBusy=true;
+                h.resultsScreen.searchVideos(q,request);
+            }
+            if(h.services.shown(SPOTIFY)&&h.updates.production())h.spotifySearch.search(q,request);
+            h.services.refresh();
+        }
+        h.refresh();
     }
     void key(int key){
+        focusWhenReady=false;
         if(key==BACK){
             if(!category.isEmpty()){returnFromCategory();area=RESULTS;return;}
-            if(area!=FIELD){area=FIELD;tool=service;shelf=0;return;}
-            if(appOnly){exitAppSearch();return;}
+            if(area!=FIELD){if(active()!=null)active().rewind();area=FIELD;shelf=0;return;}
             area=NAV;return;
         }
-        if(area==FIELD){
-            if(key==OK){openKeyboard();tool=service;return;}
-            if(key==UP){if(appOnly)exitAppSearch();else area=NAV;return;}
-            if(key==DOWN)area=recentCount()>0?RECENT:list.isEmpty()&&browse.isEmpty()?FIELD:RESULTS;
+        if(area==FIELD||area==VOICE||area==CLEAR){
+            if(key==OK){
+                if(area==VOICE)h.voice.start();
+                else if(area==CLEAR){keys.reset();area=FIELD;syncText();}
+                else openKeyboard();
+                return;
+            }
+            if(key==RIGHT)area=area==FIELD&&!query.isEmpty()?CLEAR:h.voice.available()?VOICE:area;
+            if(key==LEFT)area=area==VOICE&&!query.isEmpty()?CLEAR:FIELD;
+            if(key==UP)area=NAV;
+            if(key==DOWN)area=recentCount()>0?RECENT:browse.isEmpty()?FIELD:RESULTS;
         }else if(area==KEYS){
             if(key==LEFT||key==RIGHT)keys.horizontal(key==LEFT?-1:1);
-            if(key==UP&&keys.row==0){area=appOnly?FIELD:TOOLS;tool=service;return;}
+            if(key==UP&&keys.row==0){area=list.isEmpty()?FIELD:PREVIEW;preview=clamp(keys.col/2,previewCount());return;}
             if(key==UP||key==DOWN)keys.vertical(key==UP?-1:1);
             if(key==OK)commitKey(false);
-        }else if(area==TOOLS){
-            if(key==LEFT||key==RIGHT)tool=clamp(tool+(key==RIGHT?1:-1),toolCount());
+        }else if(area==PREVIEW){
+            if(key==LEFT||key==RIGHT)preview=clamp(preview+(key==RIGHT?1:-1),previewCount());
             if(key==UP)area=FIELD;
-            if(key==DOWN){area=KEYS;service=tool;}
-            if(key==OK)activate(tool);
-        }else if(area==RESULTS){
-            if(exploring()){browseKey(key);return;}
-            if(key==UP)area=recentCount()>0?RECENT:FIELD;
-            if(key==LEFT||key==RIGHT)pos=clamp(pos+(key==LEFT?-1:1),list.size());
-            if(key==OK&&current()!=null){
-                if(!appOnly&&!query.trim().isEmpty())h.catalog.searchHistory(query.trim());
-                h.showDetail(current());
-            }
-        }else if(area==RECENT){
+            if(key==DOWN)area=KEYS;
+            if(key==OK&&!list.isEmpty())open(list.get(preview));
+        }else if(area==RESULTS)browseKey(key);
+        else if(area==RECENT){
             if(key==UP)area=FIELD;
-            if(key==DOWN&&(!browse.isEmpty()||!list.isEmpty()))area=RESULTS;
+            if(key==DOWN&&!browse.isEmpty())area=RESULTS;
             if(key==LEFT||key==RIGHT)recent=clamp(recent+(key==LEFT?-1:1),recentCount());
-            if(key==OK&&recent<recentCount()){keys.set(h.catalog.queries.get(recent));openKeyboard();syncText();}
+            if(key==OK&&recent<recentCount())accept(h.catalog.queries.get(recent));
         }
     }
 }

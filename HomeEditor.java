@@ -8,6 +8,9 @@ import static uk.plexpoint.tvhome.Catalog.*;
 /** Home rows, optional feeds, tabs and visual preferences each have a short view. */
 final class HomeEditor {
     static final String[] GROUPS={"Home rows","Add rows","Top tabs","Appearance"};
+    static final String[] LIBRARY_GROUPS={"Library rows","Add rows"};
+    String[] groups=GROUPS;
+    boolean library;
     static final String[] STYLE={"Wallpapers","Accent colour","App size","Spotlight","Slideshow",
         "Show clock","Reduce motion","Reset layout"};
     static final String[] SIZES={"Small","Medium","Large"};
@@ -20,8 +23,11 @@ final class HomeEditor {
     String moving;
     float slide;
     HomeEditor(Panels p){panels=p;h=p.h;}
-    void open(){
-        if(h.page!=FOR_YOU||h.nav!=FOR_YOU)h.selectPage(FOR_YOU);
+    void open(boolean library){
+        this.library=library;groups=library?LIBRARY_GROUPS:GROUPS;
+        int page=library?LIBRARY:FOR_YOU;
+        if(h.page!=page||h.nav!=page)h.selectPage(page);
+        labels.clear();
         h.row=0;h.screen.reconcile();
         group=0;onBar=true;reset();
     }
@@ -31,8 +37,8 @@ final class HomeEditor {
         if(moving!=null)return;
         String current=label();labels.clear();
         if(group<2){
-            for(String name:h.catalog.editable.keySet())if(h.catalog.muted.contains(name)==(group==1))labels.add(name);
-            if(group==1)labels.add("More services");
+            for(String name:h.catalog.choices(library).keySet())if(h.catalog.hiddenRows(library).contains(name)==(group==1))labels.add(name);
+            if(group==1){labels.add("More services");if(library)labels.add("Reset Library rows");}
         }else if(group==2)for(int id:Navigation.OPTIONAL)labels.add(Navigation.NAMES[id]);
         else Collections.addAll(labels,STYLE);
         if(labels.contains(current))index=labels.indexOf(current);
@@ -40,7 +46,8 @@ final class HomeEditor {
         if(labels.isEmpty())onBar=true;
     }
     String label(){return labels.isEmpty()?"":labels.get(clamp(index,labels.size()));}
-    boolean moreServices(){return group==1&&index==labels.size()-1;}
+    boolean moreServices(){return group==1&&label().equals("More services");}
+    boolean resetLibrary(){return library&&group==1&&label().equals("Reset Library rows");}
     void key(int k){
         reload();
         if(moving!=null){
@@ -49,7 +56,7 @@ final class HomeEditor {
                 Collections.swap(labels,index,next);index=next;
             }else if(k==OK||k==BACK||k==MENU){
                 String name=moving;moving=null;
-                if(k==OK)h.catalog.commitOrder(labels);
+                if(k==OK)h.catalog.commitOrder(library,labels);
                 reload();index=Math.max(0,labels.indexOf(name));
             }
             return;
@@ -58,7 +65,7 @@ final class HomeEditor {
         if(onBar){
             if(k==MENU){panels.close();return;}
             if(k==LEFT||k==RIGHT){
-                int next=clamp(group+(k==RIGHT?1:-1),GROUPS.length);
+                int next=clamp(group+(k==RIGHT?1:-1),groups.length);
                 if(next!=group){group=next;labels.clear();reset();}
             }else if((k==OK||k==DOWN)&&!labels.isEmpty())onBar=false;
             return;
@@ -73,13 +80,14 @@ final class HomeEditor {
             if(k==OK){if(labels.size()>1)moving=label();else h.toast("Add another row to rearrange");}
             if(k==RIGHT||k==MENU){
                 if(label().equals(APPS_ROW)){panels.push(Panels.PINS);return;}
-                h.catalog.setRow(label(),false);reload();
+                h.catalog.setRow(library,label(),false);reload();
             }
         }else if(group==1){
             if(k==LEFT){onBar=true;return;}
             if(k==RIGHT||k==OK){
                 if(moreServices()){panels.push(Panels.SOURCES);return;}
-                String name=label();h.catalog.setRow(name,true);reload();h.toast("Added to For you");
+                if(resetLibrary()){panels.push(Panels.RESET_LIBRARY);return;}
+                String name=label();h.catalog.setRow(library,name,true);reload();h.toast(library?"Added to Library":"Added to For you");
             }
         }else if(group==2&&(k==OK||k==LEFT||k==RIGHT)){
             int id=Navigation.OPTIONAL[index];
@@ -111,12 +119,12 @@ final class HomeEditor {
     }
     void draw(Screen s){
         reload();s.softBackground();
-        s.text("Customise home",80,90,41,WHITE,s.regular);
+        s.text(library?"Customise Library":"Customise home",80,90,41,WHITE,s.regular);
         s.portrait(1170,72,28,false);
         float x=78;
-        for(int i=0;i<GROUPS.length;i++){
-            float w=s.measure(GROUPS[i],21,s.medium)+46;
-            s.tab(GROUPS[i],x+w/2,154,w,i==group,i==group&&onBar,false);
+        for(int i=0;i<groups.length;i++){
+            float w=s.measure(groups[i],21,s.medium)+46;
+            s.tab(groups[i],x+w/2,154,w,i==group,i==group&&onBar,false);
             x+=w+10;
         }
         s.glass(78,214,538,434,30,true);
@@ -143,7 +151,7 @@ final class HomeEditor {
                 boolean enabled=group==2?h.tabs.visible(Navigation.OPTIONAL[i]):i==4?h.rotate:i==5?h.showClock:h.reduceMotion;
                 s.toggle(right-44,cy,enabled,focus);
             }else if(!val.isEmpty())s.right(val,right,cy+6,17,focus?0xff394c60:MUTED,s.medium);
-            else if(group==1&&i<labels.size()-1)s.glyph("add",right-9,cy,fg);
+            else if(group==1&&h.catalog.choices(library).containsKey(labels.get(i)))s.glyph("add",right-9,cy,fg);
             else if(group!=0)s.chevron(right-8,cy,fg);
             else if(here&&moving==null)s.glyph(labels.get(i).equals(APPS_ROW)?"appearance":"hide",right-8,cy,fg);
         }
@@ -159,7 +167,7 @@ final class HomeEditor {
     void preview(Screen s){
         float x=666,w=531;
         String name=shortName(label()),description="",hint="";
-        Rail r=group<2?h.catalog.editable.get(label()):null;
+        Rail r=group<2?h.catalog.choices(library).get(label()):null;
         if(r!=null&&!r.list.isEmpty()){
             int visible=r.apps()?3:r.style==Rail.COMMANDS?1:2;
             int n=Math.min(visible,r.list.size());
@@ -169,7 +177,7 @@ final class HomeEditor {
             if(group==0){
                 description=moving!=null?"Move up or down. Press Select to save the new order.":"Select to move this row up or down.";
                 hint=moving!=null?"Back cancels the move":r.apps()?"Right to edit favourite apps":"Right to hide this row";
-            }else{description="Show this row on For you.";hint="Select to add";}
+            }else{description=library?"Show this row in Library.":"Show this row on For you.";hint="Select to add";}
         }else if(group==2){
             s.glass(x,248,w,146,28,false);
             ArrayList<String> tabs=new ArrayList<>();
@@ -202,8 +210,8 @@ final class HomeEditor {
             hint=index==0||index==7?"Select to open":index<4?"Left or Right to change":"Select to switch";
         }else{
             s.photo(x,226,w,201,24,true);
-            description=moreServices()?"Connect a service or choose a YouTube channel to add more rows.":"Use Add rows to choose what appears here.";
-            hint=moreServices()?"Select to browse services":"";
+            description=resetLibrary()?"Restore all available rows in the original order.":moreServices()?"Connect a service or choose a YouTube channel to add more rows.":"Use Add rows to choose what appears here.";
+            hint=resetLibrary()?"Select to review":moreServices()?"Select to browse services":"";
         }
         s.shadow(true);
         s.text(s.fit(name,w,30,s.medium),x,490,30,WHITE,s.medium);

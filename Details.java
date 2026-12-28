@@ -124,6 +124,7 @@ final class Details {
                 case 4:h.panels.title(t);break;
             }
         }
+        if(r!=null&&(key==UP||key==DOWN||key==BACK)&&r!=current())r.rewind();
         h.screen.reconcile();
     }
 }

@@ -1,5 +1,7 @@
 # Simply TV notices
 
+Created by Jacob Nathan. © 2026 Jacob Nathan. All rights reserved for original Simply TV work. Third-party terms are listed below.
+
 Simply TV is an independent Android TV launcher and an optional companion for the Fire TV Home button. This project is unaffiliated with Amazon, Google, Plex or the streaming services shown in the screenshots. Product names, logos and app icons belong to their respective owners. Installed apps supply most of their own artwork. The release does not include third-party streaming apps, films, Google Play services or a Google TV system image.
 
 ## Android apps
@@ -20,8 +22,9 @@ The launcher APK includes the Apache licence, the font licence and the public su
 
 - The eight offline landscapes are by Romain Guy, dedicated to the public domain under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). See [individual sources, dimensions and credits](docs/WALLPAPERS.md). The images are resized and cropped for display.
 - The small provider badges use the Android icons for [BBC iPlayer](https://play.google.com/store/apps/details?id=bbc.iplayer.android), [Prime Video](https://play.google.com/store/apps/details?id=com.amazon.avod.thirdpartyclient), [Netflix](https://play.google.com/store/apps/details?id=com.netflix.mediaclient) and [Spotify](https://play.google.com/store/apps/details?id=com.spotify.music) to identify their services. These marks remain the property of their respective owners.
+- The optional offline screenshot fixture uses these app marks to identify the corresponding apps. The release APK uses installed app artwork and a custom Play-style Appstore tile. All marks belong to their respective owners. [YouTube](https://play.google.com/store/apps/details?id=com.google.android.youtube) · [Netflix](https://play.google.com/store/apps/details?id=com.netflix.mediaclient) · [Plex](https://play.google.com/store/apps/details?id=com.plexapp.android) · [Prime Video](https://play.google.com/store/apps/details?id=com.amazon.avod.thirdpartyclient) · [Spotify](https://play.google.com/store/apps/details?id=com.spotify.music) · [BBC iPlayer](https://play.google.com/store/apps/details?id=bbc.iplayer.android) · [Plezy](https://play.google.com/store/apps/details?id=com.edde746.plezy)
 - Spotify links point to the installed app and public playlists, including [Top 50 UK](https://open.spotify.com/playlist/37i9dQZEVXbLnolsZ8PSNw), [New Music Friday](https://open.spotify.com/playlist/37i9dQZF1DX4W3aJJYCDfV), [Hot Hits](https://open.spotify.com/playlist/37i9dQZF1DWY4lFlS4Pnso) and [Chill Hits](https://open.spotify.com/playlist/37i9dQZF1DX4WYpdgoIcn6).
-- The UK guide and optional streaming release lists use [TVmaze](https://www.tvmaze.com/api) schedule data under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). Simply TV filters and formats listings for TV viewing. Rights in programme artwork remain with the respective owners.
+- The UK guide, optional programme search and streaming release lists use [TVmaze](https://www.tvmaze.com/api) schedule data under [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/). Simply TV filters and formats listings for TV viewing. Rights in programme artwork remain with the respective owners.
 - The app can display artwork, metadata, search results and links from your selected providers. Google and YouTube features are subject to their respective terms. See [Google terms](https://policies.google.com/terms), [YouTube terms](https://www.youtube.com/t/terms) and [privacy](PRIVACY.md).
 - Screen captures and the video tour use a fictional profile and sample library with original illustrative artwork and the credited photographs. The separate preview fixture is excluded from the installable launcher.
 

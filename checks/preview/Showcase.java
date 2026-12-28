@@ -13,7 +13,8 @@ final class Showcase {
     }
     static void load(Home h){
         try{
-            h.pref.edit().putString("account","sample").apply();
+            h.pref.edit().putString("account","sample").putStringSet("identity.profiles",Collections.singleton("sample"))
+                .putString("identity.name.sample","Alex").putString("identity.active","sample").apply();
             h.lib.server="sample";
             h.accounts.active="sample";
             h.accounts.name="Alex";
@@ -90,8 +91,24 @@ final class Showcase {
                 guide.provider=i%2==0?"BBC One":"BBC Two";guide.season=(18+i)+":00";
                 guide.sub=Title.words(guide.season,guide.provider);guide.air=1000+i;
                 h.discover.guide.add(guide);
+                for(String provider:new String[]{"Prime Video","Netflix"}){
+                    int order=(i+("Netflix".equals(provider)?3:1))%5;
+                    Title sample=Title.load(h.lib.recent.get(order).json());
+                    sample.id=provider+i;sample.origin=Title.GUIDE;sample.kind="show";sample.logo="";
+                    sample.provider=sample.sub=provider;
+                    ("Netflix".equals(provider)?h.services.netflix:h.services.prime).add(sample);
+                }
+            }
+            for(String channel:new String[]{"Field Notes","City Stories","Night Sky","Inside the Studio","The Sound Lab"}){
+                Title t=new Title(Title.CHANNEL,"sample"+h.tube.subscriptions.size(),channel);
+                t.channelId=t.id;h.tube.subscriptions.add(t);
             }
             h.catalog.invalidate();h.loaded();h.resetHome();
+            if(h.getIntent().getBooleanExtra("sample_wifi",false)){
+                // No location, Wi-Fi or internet permission in this fixture.
+                h.panels.devices.nearby.target=new Nearby.Choice("Example Wi-Fi","WPA");
+                h.panels.devices.password();
+            }
         }catch(Exception e){throw new IllegalStateException("Missing offline sample",e);}
     }
     private static Bitmap wordmark(Home h,int id){

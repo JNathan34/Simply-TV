@@ -70,7 +70,7 @@ final class Accounts {
         for(String k:pref.getAll().keySet())if(k.startsWith(prefix()))edit.remove(k);
         edit.putString(ACTIVE,GUEST).apply();activate(GUEST,false);
     }
-    String accept(byte[] profile) throws Exception {
+    String accept(byte[] profile,String youtube) throws Exception {
         JSONObject data=new JSONObject(new String(profile,StandardCharsets.UTF_8));
         String id=data.getString("id"),display=data.getString("name").trim(),picture=data.optString("photo","");
         if(!id.matches("[a-f0-9]{64}")||display.length()==0||display.length()>120||
@@ -83,8 +83,10 @@ final class Accounts {
                 throw new IOException("Invalid portrait");
         }
         Set<String> ids=ids();ids.add(id);
-        if(!pref.edit().putStringSet(IDS,ids).putString("identity.name."+id,display)
-                .putString("identity.image."+id,picture).putString(ACTIVE,id).commit())
+        SharedPreferences.Editor edit=pref.edit().putStringSet(IDS,ids).putString("identity.name."+id,display)
+            .putString("identity.image."+id,picture);
+        if(!youtube.isEmpty())edit.putString("local."+id+".yt.grant",youtube).remove("local."+id+".yt.expired");
+        if(!edit.commit())
             throw new IOException("Storage unavailable");
         return id;
     }
@@ -152,10 +154,10 @@ final class Accounts {
                         if(payload.length()!=fields||!changes.commit())throw new IOException("Cannot save configuration");
                         out.writeByte(1);out.flush();return;
                     }
-                    String id=accept(clear);
+                    String id=accept(clear,"");
                     out.writeByte(1);out.flush();
                     home.runOnUiThread(()->{
-                        if(!home.isDestroyed()){activate(id,false);home.accountChanged();home.toast("Signed in with Google");}
+                        if(!home.isDestroyed())home.guard.imported(id,"Signed in with Google");
                     });
                 }
             }catch(Exception e){
