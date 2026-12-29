@@ -44,9 +44,22 @@ final class YouTubeFeed {
     }
     YouTubeFeed(Home owner){h=owner;}
     private String key(String suffix){return h.accounts.prefix()+"yt."+suffix;}
-    boolean hasSetup(){return h.accounts.linked()&&h.pref.contains(key("grant"));}
-    boolean relink(){return h.accounts.linked()&&h.pref.getBoolean(key("expired"),false);}
-    boolean recording(){return h.accounts.linked()&&h.pref.getBoolean(key("remember"),true);}
+    boolean visible(){return !h.pref.getBoolean(key("hidden"),false);}
+    boolean hasSetup(){return visible()&&h.accounts.linked()&&h.pref.contains(key("grant"));}
+    boolean relink(){return visible()&&h.accounts.linked()&&h.pref.getBoolean(key("expired"),false);}
+    boolean recording(){return visible()&&h.accounts.linked()&&h.pref.getBoolean(key("remember"),true);}
+    boolean picks(){return h.pref.getBoolean(h.accounts.prefix()+"youtubePicks",h.pref.getBoolean("youtubePicks",true));}
+    void setPicks(boolean on){h.pref.edit().putBoolean(h.accounts.prefix()+"youtubePicks",on).apply();}
+    void toggleVisible(){
+        boolean show=!visible();
+        h.pref.edit().putBoolean(key("hidden"),!show).apply();
+        // Hiding pauses this profile, retaining its grant and saved entries for a later opt-in.
+        profile();h.panels.directory.clear();h.screen.channelNames=Collections.emptyMap();
+        h.services.shared.clear();h.services.chart.clear();h.services.nextChart=0;
+        h.finder.clear();h.resultsScreen.clear();h.screen.clearScene();
+        if(show){restore();checkProfile();}
+        h.discover.sync(true);h.loaded();h.services.refresh();h.panels.build();
+    }
     String diagnostic(){return state+"/"+subscriptions.size()+"/"+uploads.size()+"/"+recent.size();}
     String status(){
         if(busy&&scanTotal>0)return "Checking "+scanned+" of "+scanTotal+" channels…";
@@ -67,7 +80,7 @@ final class YouTubeFeed {
         generation++;writes++;session=null;web.dispatcher().cancelAll();
         checkingProfile=false;retryProfile=0;
         subscriptions=new ArrayList<>();uploads=new ArrayList<>();recent=new ArrayList<>();openedAt.clear();
-        next=updated=0;unavailable=0;busy=limited=false;state="off";cacheState="idle";
+        next=updated=0;scanTotal=scanned=unavailable=0;busy=limited=false;state="off";cacheState="idle";
     }
     void close(){profile();control.shutdownNow();pages.shutdownNow();disk.shutdown();}
     private void post(Session current,Runnable r){
@@ -148,7 +161,7 @@ final class YouTubeFeed {
         });
     }
     void restore(){
-        if(!h.accounts.linked())return;
+        if(!visible()||!h.accounts.linked())return;
         final int version=generation;
         final String blob=h.pref.getString(key("opened"),"");
         final String owner=h.accounts.active;
@@ -178,7 +191,7 @@ final class YouTubeFeed {
     // access. Never treat an ID token, a Drive scope or the presence of an app
     // as permission. A deliberate disconnect stays disconnected.
     boolean mayReuse(){
-        return h.accounts.linked()&&!hasSetup()&&!relink()&&!h.pref.getBoolean(key("off"),false)
+        return visible()&&h.accounts.linked()&&!hasSetup()&&!relink()&&!h.pref.getBoolean(key("off"),false)
             &&!h.pref.getBoolean(key("checked"),false)&&h.all.containsKey(Home.YOUTUBE);
     }
     void checkProfile(){
@@ -221,7 +234,7 @@ final class YouTubeFeed {
         attach(grant,token,seconds,true);
     }
     private void attach(String grant,String token,long seconds,boolean manual){
-        if(!h.accounts.linked()||grant.isEmpty()||token.isEmpty())return;
+        if(!visible()||!h.accounts.linked()||grant.isEmpty()||token.isEmpty())return;
         web.dispatcher().cancelAll();
         h.pref.edit().putString(key("grant"),grant).remove(key("expired")).remove(key("off")).apply();
         Session s=new Session(h.accounts.active,grant);s.access(token,seconds);session=s;
@@ -365,6 +378,7 @@ final class YouTubeFeed {
     }
     void sync(boolean force){sync(force,false);}
     void sync(boolean force,boolean full){
+        if(!visible())return;
         prune();
         Session s=session;
         if(s==null){checkProfile();return;}

@@ -35,14 +35,18 @@ final class SharedChannels {
         if(uri==null||!h.openApp(t.feed,uri))h.launch(t.feed);
     }
     void refresh(boolean returned){
+        if(!h.accounts.allowDeviceChannels()){
+            if(running||!data.empty()){clear();h.loaded();}
+            return;
+        }
         if(!h.tvDisplay||!h.active||h.simple||h.floating()||h.guard.inaccessible()||h.welcome.visible||
             h.discover.io.isShutdown()||!h.updates.production())return;
         long now=SystemClock.elapsedRealtime();
         if(running){again|=returned;return;}
         if(!returned&&now<next)return;
         Map<String,String> apps=new HashMap<>();
-        if(h.all.containsKey(YOUTUBE))apps.put(h.installedId(YOUTUBE),YOUTUBE);
-        if(!h.lib.linked())for(String pkg:new String[]{PLEX,PLEZY})if(h.all.containsKey(pkg))apps.put(h.installedId(pkg),pkg);
+        if(h.tube.visible()&&h.profileApps.visible(YOUTUBE))apps.put(h.installedId(YOUTUBE),YOUTUBE);
+        if(!h.lib.linked())for(String pkg:new String[]{PLEX,PLEZY})if(h.profileApps.visible(pkg))apps.put(h.installedId(pkg),pkg);
         if(apps.isEmpty()){if(!data.empty()){clear();h.loaded();}return;}
         int job=version;
         running=true;next=now+90_000;
@@ -52,7 +56,7 @@ final class SharedChannels {
             h.handler.post(()->{
                 if(job!=version||h.isDestroyed())return;
                 running=false;
-                if(!h.active||h.guard.inaccessible()){next=0;return;}
+                if(!h.active||h.guard.inaccessible()||!h.accounts.allowDeviceChannels()){next=0;return;}
                 boolean update=!data.empty()||!fresh.empty();
                 data=fresh;
                 if(update)h.loaded();

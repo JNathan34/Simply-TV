@@ -19,15 +19,17 @@ The official download includes QR sign-in. You don’t need a PC, a developer pr
 
 With Drive access, automatic backup starts after first setup on an account with no previous backup. Simply TV creates **Simply TV layout.json** in My Drive. The TV looks for its own app marker and checks the owner and sharing status. Keep the file private. Avoid making duplicate copies in Drive.
 
-When you set up another TV, choose the same Google account. A restore can change shared settings for everyone on that TV. If you skip an existing backup, automatic saves stay paused on this TV so it won’t replace the old layout.
+When you set up another TV, choose the same Google account. Restoring app order, favourites and row choices updates the active profile only. App visibility and Quick Settings pins stay on each TV. Shared settings such as wallpaper and top tabs can change for everyone. If you skip an existing backup, automatic saves stay paused on this TV so it won’t replace the old layout.
 
 Open **Settings → Accounts & sign-in → Layout backup** to back up now, restore, pause changes, reconnect or disconnect. To erase the cloud copy, turn off automatic saves on your TVs and delete the file in My Drive. Removing a TV profile clears its local connection.
 
 ## Optional YouTube connection
 
-Simply TV reuses access you have already given this Google profile. If read-only access is missing, choose **Settings → Accounts & sign-in → Your services → YouTube subscriptions → Allow with Google**. Use the same Google account. You can decline and keep using the profile. Google may limit this permission while verification is pending.
+When you choose **Add account**, turn off **Include YouTube** before selecting **Sign in with Google** to skip the YouTube permission. The new profile can still back up its layout and connect its own Plex library. Change this later under **Settings → Accounts & sign-in → Your services → YouTube → Show YouTube on this profile**. Switching this off pauses sync and hides YouTube rows and search results. **Disconnect YouTube** removes the local connection.
 
-The YouTube row shows uploads from your subscriptions. For YouTube’s own recommendations, open the app. Its [Home timeline is unavailable through the YouTube Data API](https://developers.google.com/youtube/v3/docs/activities/list). Simply TV can display eligible channel previews that installed apps share with the TV. Signing into another app does not give Simply TV its credentials.
+Simply TV reuses access you have already given this Google profile. If read-only access is missing, choose **Settings → Accounts & sign-in → Your services → YouTube → Allow with Google**. Use the same Google account. You can decline and keep using the profile. Google may limit this permission while verification is pending.
+
+The YouTube row shows uploads from your subscriptions. For YouTube’s own recommendations, open the app. Its [Home timeline is unavailable through the YouTube Data API](https://developers.google.com/youtube/v3/docs/activities/list). On a single-viewer TV, Simply TV can display eligible previews that apps publish to Android. Once multiple profiles use the TV, Simply TV leaves those previews out. Signing into another app does not give Simply TV its credentials.
 
 ## If it stops working
 

@@ -24,6 +24,7 @@ final class Finder {
     boolean keyboard(){return area==KEYS||area==PREVIEW;}
     Title cover(Title t){return covers.get(t.title);}
     void add(String name,List<Title> items,int style){
+        items=h.profileApps.filter(items);
         if(!items.isEmpty())browse.add(new Catalog.Rail(name,items,style));
     }
     void categories(){
@@ -58,14 +59,14 @@ final class Finder {
         else add("Explore by genre",tiles,Catalog.Rail.CATEGORIES);
     }
     boolean canYouTube(){
-        return h.services.shown(YOUTUBE)&&h.pref.contains("nativeSearch")&&h.updates.production();
+        return h.tube.visible()&&h.services.shown(YOUTUBE)&&h.pref.contains("nativeSearch")&&h.updates.production();
     }
     private void matches(){
         category="";
         Set<String> enabled=new HashSet<>();
         enabled.add(SearchRows.APPS);
         if(h.lib.linked()&&(h.services.shown(PLEX)||h.services.shown(PLEZY)))enabled.add(SearchRows.PLEX);
-        if(h.services.shown(YOUTUBE)){enabled.add(SearchRows.YOUTUBE);enabled.add(SearchRows.CHANNELS);}
+        if(h.tube.visible()&&h.services.shown(YOUTUBE)){enabled.add(SearchRows.YOUTUBE);enabled.add(SearchRows.CHANNELS);}
         if(h.services.enabled(PRIME))enabled.add(SearchRows.PRIME);
         if(h.services.enabled(NETFLIX))enabled.add(SearchRows.NETFLIX);
         if(h.services.shown(BBC))enabled.add(SearchRows.BBC);
@@ -95,7 +96,7 @@ final class Finder {
         else categories();
         if(query.isEmpty()&&category.isEmpty()){
             add("Suggestions for you",list,Catalog.Rail.WIDE);
-            add("On YouTube",h.catalog.combine(18,true,h.tube.uploads,h.discover.videos()),Catalog.Rail.WIDE);
+            if(h.tube.visible())add("On YouTube",h.catalog.combine(18,true,h.tube.uploads,h.discover.videos()),Catalog.Rail.WIDE);
             add("On TV today",h.catalog.combine(18,true,h.discover.programmesNow()),Catalog.Rail.SMALL);
             Set<String> suggested=new HashSet<>();
             for(Title title:list)suggested.add(title.family());

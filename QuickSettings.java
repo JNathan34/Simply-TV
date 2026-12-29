@@ -19,9 +19,9 @@ final class QuickSettings {
     QuickSettings(Panels panels){p=panels;h=p.h;}
     void load(){
         moving=false;
-        layout=new QuickLayout(h.all.containsKey(LIVE),h.pref.getString(PREF,""));
+        layout=new QuickLayout(h.profileApps.visible(LIVE),h.pref.getString(h.profileApps.key(PREF),""));
     }
-    private void save(){h.pref.edit().putString(PREF,layout.encode()).apply();}
+    private void save(){h.pref.edit().putString(h.profileApps.key(PREF),layout.encode()).apply();}
     void begin(int at){load();p.index=at>=0&&at<QuickLayout.COUNT?at:0;action=-1;}
     private void action(String text,String icon,int mode){p.option(text,()->p.push(mode));p.icon(icon);}
     private void tile(String key){
@@ -33,7 +33,7 @@ final class QuickSettings {
                 p.value(label,h.hidePersonal&&link.endsWith(" connected")?"Connected":p.devices.nearby.networkStatus(link),()->p.push(NETWORK));
                 last().enabled=link.endsWith(" connected");p.icon(link.startsWith("Ethernet")?"ethernet":"wifi");break;
             case "live":
-                if(h.all.containsKey(LIVE)){p.option("Live TV",h::live);p.icon("guide");}
+                if(h.profileApps.visible(LIVE)){p.option("Live TV",h::live);p.icon("guide");}
                 else action("Display","display",DISPLAY);
                 break;
             case "bluetooth":
@@ -57,7 +57,7 @@ final class QuickSettings {
             default:
                 String id=key.substring(4);
                 Home.App a=h.all.get(id);
-                if(a==null)action("Your apps","dots",MANAGE_APPS);
+                if(a==null||!h.profileApps.visible(id))action("Your apps","dots",MANAGE_APPS);
                 else{p.option(a.name,()->{p.close();h.launch(id);});p.appIcon(id);}
         }
     }
@@ -86,7 +86,7 @@ final class QuickSettings {
             case QUICK_CONTROLS:
                 p.heading="Choose a control";
                 for(String key:QuickLayout.CONTROLS){
-                    if(key.equals("live")&&!h.all.containsKey(LIVE))continue;
+                    if(key.equals("live")&&!h.profileApps.visible(LIVE))continue;
                     tile(key);Option control=p.rows.remove(p.rows.size()-1);
                     p.value(control.name,tag(key),()->choose(key));p.icon(control.icon);
                 }
@@ -100,7 +100,7 @@ final class QuickSettings {
     void editKey(int key){
         int i=p.index,dx=key==LEFT?-1:key==RIGHT?1:0,dy=key==UP?-1:key==DOWN?1:0;
         if(moving){
-            if(key==BACK||key==MENU){layout=new QuickLayout(h.all.containsKey(LIVE),original);p.index=origin;moving=false;}
+            if(key==BACK||key==MENU){layout=new QuickLayout(h.profileApps.visible(LIVE),original);p.index=origin;moving=false;}
             else if(key==OK){save();moving=false;}
             else{p.index=QuickLayout.place(i,dx,dy);layout.move(i,p.index);}
             p.build();return;

@@ -39,16 +39,19 @@ final class AppMove {
         if(key==OK){
             if(!h.all.containsKey(app)){h.panels.close();return;}
             ArrayList<String> visible=h.catalog.gridOrder();
+            List<String> shown=h.profileApps.visible(h.fav);
             ArrayList<String> favourites=new ArrayList<>();
             if(grid){
                 visible=Navigation.order(order,visible,Collections.emptySet());
                 for(String pkg:visible)if(h.fav.contains(pkg))favourites.add(pkg);
             }else{
-                favourites=Navigation.order(order,h.fav,Collections.emptySet());
+                favourites=Navigation.order(order,shown,Collections.emptySet());
                 Iterator<String> next=favourites.iterator();
                 for(int i=0;i<visible.size();i++)if(h.fav.contains(visible.get(i))&&next.hasNext())visible.set(i,next.next());
             }
-            android.content.SharedPreferences.Editor saved=h.pref.edit().putString("appOrder",String.join(",",visible));
+            visible=h.profileApps.merge(h.profileApps.grid(),visible);
+            favourites=h.profileApps.merge(h.fav,favourites);
+            android.content.SharedPreferences.Editor saved=h.pref.edit().putString(h.profileApps.key("appOrder"),String.join(",",visible));
             if((!grid||h.simple)&&h.recentApps())saved.remove(h.accounts.prefix()+"recentApps").remove(h.accounts.prefix()+"appLaunches");
             saved.apply();
             h.fav.clear();h.fav.addAll(favourites);

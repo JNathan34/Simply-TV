@@ -42,6 +42,12 @@ final class Accounts {
     Accounts(Home home){
         this.home=home;pref=home.pref;
         activate(pref.getString(ACTIVE,GUEST),false);
+        if(ids().size()>1)pref.edit().putBoolean("identity.sharedTV",true).apply();
+    }
+    // Android preview channels cannot identify the viewer who published them.
+    // Once shared, the TV can still be signed into a different person in the player.
+    boolean allowDeviceChannels(){
+        return !pref.getBoolean("identity.sharedTV",false)&&(linked()||ids().isEmpty());
     }
     boolean linked(){return !active.equals(GUEST);}
     String prefix(){return "local."+active+".";}
@@ -60,17 +66,21 @@ final class Accounts {
         if(id==null||!ids().contains(id))id=GUEST;
         active=id;name=linked()?displayName(id):"Guest";
         photo=picture(id);
-        if(save)pref.edit().putString(ACTIVE,id).apply();
+        if(save){
+            SharedPreferences.Editor edit=pref.edit().putString(ACTIVE,id);
+            if(!linked()&&!ids().isEmpty())edit.putBoolean("identity.sharedTV",true);
+            edit.apply();
+        }
     }
     void remove(){
         if(!linked())return;
         Set<String> ids=ids();ids.remove(active);
-        SharedPreferences.Editor edit=pref.edit().putStringSet(IDS,ids)
+        SharedPreferences.Editor edit=pref.edit().putStringSet(IDS,ids).putBoolean("identity.sharedTV",true)
             .remove("identity.name."+active).remove("identity.image."+active);
         for(String k:pref.getAll().keySet())if(k.startsWith(prefix()))edit.remove(k);
         edit.putString(ACTIVE,GUEST).apply();activate(GUEST,false);
     }
-    String accept(byte[] profile,String youtube) throws Exception {
+    String accept(byte[] profile,String youtube,boolean includeYouTube) throws Exception {
         JSONObject data=new JSONObject(new String(profile,StandardCharsets.UTF_8));
         String id=data.getString("id"),display=data.getString("name").trim(),picture=data.optString("photo","");
         if(!id.matches("[a-f0-9]{64}")||display.length()==0||display.length()>120||
@@ -83,11 +93,14 @@ final class Accounts {
                 throw new IOException("Invalid portrait");
         }
         Set<String> ids=ids();
+        boolean adding=!ids.contains(id);
         if(picture.isEmpty()&&ids.contains(id))picture=pref.getString("identity.image."+id,"");
         ids.add(id);
         SharedPreferences.Editor edit=pref.edit().putStringSet(IDS,ids).putString("identity.name."+id,display)
             .putString("identity.image."+id,picture);
-        if(!youtube.isEmpty())edit.putString("local."+id+".yt.grant",youtube).remove("local."+id+".yt.expired")
+        if(ids.size()>1)edit.putBoolean("identity.sharedTV",true);
+        if(adding&&!includeYouTube)edit.putBoolean("local."+id+".yt.hidden",true);
+        if(includeYouTube&&!youtube.isEmpty())edit.putString("local."+id+".yt.grant",youtube).remove("local."+id+".yt.expired")
             .remove("local."+id+".yt.off");
         if(!edit.commit())
             throw new IOException("Storage unavailable");
@@ -157,7 +170,7 @@ final class Accounts {
                         if(payload.length()!=fields||!changes.commit())throw new IOException("Cannot save configuration");
                         out.writeByte(1);out.flush();return;
                     }
-                    String id=accept(clear,"");
+                    String id=accept(clear,"",true);
                     out.writeByte(1);out.flush();
                     home.runOnUiThread(()->{
                         if(!home.isDestroyed())home.guard.imported(id,"Signed in with Google");

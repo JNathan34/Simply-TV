@@ -166,7 +166,8 @@ final class GoogleLogin {
         final String profileId=home.accounts.active;
         // On a new TV the app picker follows sign-in. Ask Google once even if
         // YouTube will be installed during the next step of the same setup.
-        final boolean combined=drive&&!existing&&!youtube&&(home.tvDisplay||home.all.containsKey(Home.YOUTUBE));
+        final boolean includeYouTube=home.welcome.includeYouTube;
+        final boolean combined=includeYouTube&&drive&&!existing&&!youtube&&(home.tvDisplay||home.all.containsKey(Home.YOUTUBE));
         withYouTube=youtube;withDrive=drive;driveOnly=existing;
         step=Step.CONNECTING;status="connecting";final int job=serial;
         int flag=android.view.WindowManager.LayoutParams.FLAG_SECURE;
@@ -240,7 +241,7 @@ final class GoogleLogin {
                                 if(existing){
                                     stop();home.layouts.connect(profileId,grant);home.layouts.find(false);return;
                                 }
-                                String imported=home.accounts.accept(profile,videos?grant:"");
+                                String imported=home.accounts.accept(profile,videos?grant:"",includeYouTube);
                                 if(consent)home.layouts.connect(imported,grant);
                                 home.welcome.signed(imported,consent);
                                 stop();

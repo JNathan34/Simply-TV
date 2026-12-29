@@ -13,10 +13,10 @@ final class Showcase {
     }
     static void load(Home h){
         try{
-            h.pref.edit().putString("account","sample").putStringSet("identity.profiles",Collections.singleton("sample"))
+            h.pref.edit().putString("local.sample.plex.account","sample").putStringSet("identity.profiles",Collections.singleton("sample"))
                 .putString("identity.name.sample","Alex").putString("identity.active","sample").apply();
-            h.lib.server="sample";
             h.accounts.active="sample";
+            h.lib.profile();h.lib.server="sample";
             h.accounts.name="Alex";
             h.catalog.profile();
             h.rotate=true;h.spotlight=2;

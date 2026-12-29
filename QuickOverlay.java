@@ -49,7 +49,7 @@ public final class QuickOverlay extends Home {
     // preferences, downloads and the screensaver belong to the launcher session.
     boolean route(int next){
         if(next!=SETTINGS&&next!=PROFILES&&next!=AMBIENT&&next!=PINS&&next!=TIME&&next!=UPDATE&&
-            next!=Panels.YOUTUBE&&next!=APP_UPDATES)return false;
+            next!=Panels.YOUTUBE&&next!=LINK_PLEX&&next!=PLAYER_PROFILE&&next!=APP_UPDATES)return false;
         handoff(next==SETTINGS&&panels.mode==ACCOUNT&&panels.index>=2?ACCESS:next);
         return true;
     }
@@ -65,6 +65,10 @@ public final class QuickOverlay extends Home {
         int next=destination;destination=0;
         if(next==0||SystemClock.uptimeMillis()-requested>5000||h.guard.handles()||h.guard.locked||
             h.welcome.visible||h.pin!=null||h.google.step!=GoogleLogin.Step.OFF)return;
+        if(next==LINK_PLEX){
+            if(h.lib.profile.needsLink(h.pref))h.shortcut("library");
+            return;
+        }
         if(next==ACCESS){
             h.panels.open(SETTINGS);
             h.panels.tv.section=6;h.panels.tv.inside=true;h.panels.tv.build();

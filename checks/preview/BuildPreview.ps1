@@ -45,7 +45,7 @@ $sources=foreach($source in Get-ChildItem -LiteralPath $root -Filter '*.java' -F
             $text=$text.Replace('Intent target=listing(pkg,search);','if(h!=null)return false; Intent target=listing(pkg,search);')
         }
         'YouTubeFeed.java' {
-            $text=$text.Replace('return h.accounts.linked()&&h.pref.contains(key("grant"));','return h.accounts.linked()&&!subscriptions.isEmpty();')
+            $text=$text.Replace('return visible()&&h.accounts.linked()&&h.pref.contains(key("grant"));','return visible()&&h.accounts.linked()&&!subscriptions.isEmpty();')
         }
         'Artwork.java' {$text=$text.Replace('private Bitmap stage(', 'Bitmap stage(').Replace('int budget=small?24:36;', 'int budget=48;')}
         'Panels.java' {

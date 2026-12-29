@@ -19,31 +19,39 @@ public final class LayoutBackupCheck {
         Map<String,Object> prefs=new HashMap<>();
         String forbidden="private_value_must_never_appear";
         for(String name:new String[]{"deviceAuth","identity.active","identity.profiles","account","wifiPassword",
-                A+"layout.grant",A+"yt.grant",A+"queries",A+"saved",A+"pin",A+"likes",A+"hidden",
+                A+"layout.grant",A+"yt.grant",A+"yt.hidden",A+"yt.opened",A+"queries",A+"saved",A+"pin",A+"likes",A+"hidden",
+                A+"plex.account",A+"plex.client",A+"plex.viewer",A+"plex.name",A+"plex.player",
+                A+"watchSections.server",B+"plex.account",B+"youtubePicks",B+"appOrder",B+"fav",B+"homeUnpinned",
+                "appOrder","fav","homeUnpinned",A+"appsHidden",A+"quick.tiles",
                 A+"layout.revision",B+"compactOrder",B+"libraryHidden","profile.pin","appToken"}){
             prefs.put(name,forbidden);
             check(!LayoutData.watches(name,A),"unexpected watched field "+name);
         }
-        prefs.put("fav","com.mobileiq.demand5,com.amazon.audiohome,com.mobileiq.demand5,com.spotify.tv.android");
-        prefs.put("appOrder","com.spotify.tv.android,com.mobileiq.demand5");
-        prefs.put("homeUnpinned",new HashSet<>(Arrays.asList("com.example.app","com.amazon.shoptv.client")));
+        prefs.put(A+"fav","com.mobileiq.demand5,com.amazon.audiohome,com.mobileiq.demand5,com.spotify.tv.android");
+        prefs.put(A+"appOrder","com.spotify.tv.android,com.mobileiq.demand5");
+        prefs.put(A+"homeUnpinned",new HashSet<>(Arrays.asList("com.example.app","com.amazon.shoptv.client")));
         prefs.put(A+"compactHidden",new HashSet<>(Arrays.asList("Your apps","Top picks for you")));
         prefs.put(A+"libraryOrder",new JSONArray(Arrays.asList("YouTube","Spotify","BBC iPlayer")).toString());
         prefs.put(A+"libraryHidden",Collections.singleton("Trending on YouTube"));
         prefs.put("paper",7);prefs.put("paperDelay",60);prefs.put("paperBrightness",0);
         prefs.put("landing",Navigation.LIBRARY);prefs.put("topTabs",0);
+        prefs.put("youtubePicks",true);prefs.put(A+"youtubePicks",false);
         String encoded=LayoutData.capture(prefs,A,true,TIME).toString();
+        check(!new JSONObject(encoded).getJSONObject("layout").getBoolean("youtubePicks"),"use active profile picks");
+        check(LayoutData.capture(prefs,"local.fresh.",true,TIME).getJSONObject("layout").getBoolean("youtubePicks"),"do not read another profile's preference");
+        Map<String,Object> videoSettings=LayoutData.decode(new JSONObject(encoded),B);
+        check(Boolean.FALSE.equals(videoSettings.get(B+"youtubePicks"))&&!videoSettings.containsKey("youtubePicks"),"restore per viewer");
         check(!encoded.contains(forbidden)&&!encoded.contains(A)&&!encoded.contains(B),"private data in layout");
         check(!encoded.contains("com.amazon.audiohome")&&!encoded.contains("shoptv"),"system surface leaked");
         Map<String,Object> restored=LayoutData.decode(new JSONObject(encoded),B);
         for(String k:restored.keySet())check(LayoutData.watches(k,B)&&!k.startsWith(A),"wrong profile");
-        check(restored.get("fav").equals("com.mobileiq.demand5,com.spotify.tv.android"),"favourites");
-        check(restored.get("appOrder").equals(prefs.get("appOrder")),"app order");
-        check(restored.get("homeUnpinned").equals(Collections.singleton("com.example.app")),"unpinned apps");
+        check(restored.get(B+"fav").equals("com.mobileiq.demand5,com.spotify.tv.android"),"favourites");
+        check(restored.get(B+"appOrder").equals(prefs.get(A+"appOrder")),"app order");
+        check(restored.get(B+"homeUnpinned").equals(Collections.singleton("com.example.app")),"unpinned apps");
         JSONObject legacy=new JSONObject(encoded);
         JSONObject old=legacy.getJSONObject("layout");
         old.put("hiddenApps",old.remove("homeUnpinned"));
-        check(LayoutData.decode(legacy,B).get("homeUnpinned").equals(Collections.emptySet()),"discard obsolete hidden apps");
+        check(LayoutData.decode(legacy,B).get(B+"homeUnpinned").equals(Collections.emptySet()),"discard obsolete hidden apps");
         JSONObject next=new JSONObject(encoded);
         next.getJSONObject("layout").put("homeUnpinned",new JSONArray());
         old.getJSONArray("compactHidden").put("New on YouTube");

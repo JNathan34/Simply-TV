@@ -42,6 +42,18 @@ The launcher is `build/Simply-TV.apk` and the helper is `build/key/Simply-TV-Hom
 - Run `build/installer/Simply-TV-Setup.exe --self-test` from a shell that waits for GUI applications or use the package command above. The self-test covers address validation, preserving other accessibility services, pairing inputs and payload integrity.
 - [frames.py](../checks/frames.py) reads a text dump of Android's `dumpsys gfxinfo PACKAGE framestats` and reports timing percentiles. Use the OS summary too. Buffer and input times can span multiple display frames.
 
+### Two-viewer check on Android
+
+With an awake test device connected, use its exact serial from `adb devices`.
+
+```powershell
+./checks/TestProfiles.ps1 -Device (Read-Host 'Device serial')
+```
+
+The [profile fixture](../checks/ProfileCheck.java) uses a separate temporary app, `tv.simply.profilecheck`, with no Android permissions. It creates synthetic Google, YouTube and Plex responses, including two viewers with different progress on the same movie. It checks Home and Library, optional YouTube, Plezy links, offline and rapid switches, a delayed QR approval, removal and older shared sign-ins. It also checks app visibility, pins, order and Quick Settings across restarts. It removes the test app when it finishes. Add `-Screenshots` to save example screens to `build/profile-checks`.
+
+The fixture never signs in to real services or starts playback. To check the player too, use two test accounts and open the same movie from each. Confirm the viewer inside the player before starting the movie. Check that switching back restores the first viewer’s progress.
+
 ## Release checks
 
 `Package.ps1` reads the actual signed launcher with aapt2 and creates `Simply-TV-update.json` beside the APK. Increase the Android version code on each release. Attach both `Simply-TV-update.json` and `Simply-TV.apk` to the same draft release under a tag `vMAJOR.MINOR.PATCH` matching the manifest. Keep the exact filenames. Verify the APK size and digest against the JSON, then publish the stable release as latest. Confirm the [update URL](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-update.json) serves that version without authentication. The URL follows [GitHub’s latest release asset convention](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).

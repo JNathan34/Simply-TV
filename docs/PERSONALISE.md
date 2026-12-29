@@ -103,9 +103,13 @@ Choose **Continue**, then open the store for each missing app. Confirm the downl
 
 **On an Android phone** use the [launcher APK](INSTALL.md#other-android-devices). Swipe to move the highlight, tap anywhere to select and hold for Menu. Android Back returns to the previous screen. If the provider publishes different versions, check the TV listing first. Google Play decides what can be installed. The phone version can still require touch. Simply TV opens installed apps using their TV entry point when available.
 
-The grid always includes supported installed apps. Unpinning only removes an app from For you. New apps appear in Your apps unless you unpin them. Simply TV filters system utilities, promotional shortcuts and the Amazon Game Center. The Silk browser is available if installed and enabled.
+**Settings → Apps → Apps on this profile** starts with every supported app switched on. Switch one off to remove its tile from Home, Apps, Simple mode and search for the current viewer. Switch it back on here to restore it. These choices stay on this TV. Signing out of an app and disconnecting a service are separate actions.
 
-**Settings → Apps → Your apps** shows a separate alphabetical list with the installed versions. Choose an app for **Open**, its store listing where available, and **Uninstall** for removable apps. Android asks for confirmation. Some system apps can only be managed in Fire TV settings.
+[![A sample viewer switches off YouTube in Apps on this profile](images/profile-apps.png)](images/profile-apps.png)
+
+**Unpin from home** removes only the shortcut on For you. Pins, app order, recently opened apps and the six Quick Settings tiles are personal to each viewer. Existing profiles start with a copy of the previous layout after an upgrade. Simply TV filters system utilities, promotional shortcuts and Amazon Game Center.
+
+**Settings → Apps → Your apps** lists the installed versions for the whole TV, including apps switched off on your profile. Choose an app for **Open**, its store listing where available, and **Uninstall** for removable apps. Android asks for confirmation. **Uninstall affects everyone on this TV.** Some system apps can only be managed in Fire TV settings.
 
 | Manage installed apps | Update an app |
 |---|---|
@@ -123,7 +127,7 @@ The grid always includes supported installed apps. Unpinning only removes an app
 
 [![Example Plex sign-in with a QR and a short code](images/plex-qr.webp)](images/plex-qr.webp)
 
-Use the code on your own TV. The picture above is an example. Simply TV keeps the Plex link on the device, shared across its profiles.
+Use the code on your own TV. The picture above is an example. This link belongs to the current Simply TV profile. Each viewer links their own Plex account once on this TV.
 
 | Play a film | Resume a film |
 |---|---|
@@ -187,7 +191,7 @@ Home and Library have separate layouts for each profile. Rows without content st
 | Service | What you can do |
 |---|---|
 | Plex | Browse movies and shows from your linked server. Look further down for highly rated titles and genre collections when enough titles share a genre. |
-| YouTube | See recent uploads from connected subscriptions, newest first. With a configured search key, **What’s trending** uses the [YouTube UK popularity chart](https://developers.google.com/youtube/v3/docs/videos/list). Toggle it under **Settings → Accounts & sign-in → Your services**. |
+| YouTube | See recent uploads from connected subscriptions, newest first. With a configured search key, **What’s trending** uses the [YouTube UK popularity chart](https://developers.google.com/youtube/v3/docs/videos/list). Toggle it under **Settings → Accounts & sign-in → Your services → YouTube**. |
 | Spotify | Open your library, Liked Songs or a featured playlist in Spotify. Its own app handles your sign-in and playback. |
 | Live TV | Browse the UK programme guide. For stations without a dedicated installed app, the guide button opens the device's Live TV guide when available. |
 | BBC iPlayer | Browse today’s BBC listings and open iPlayer. Some programmes may only be available live or at a later date. |
@@ -217,14 +221,31 @@ Use **Settings → Accounts & sign-in → Layout backup** to save now, switch au
 
 Quick settings buttons, weather and recent app use are local to this device. Installing a streaming app and linking it to your account are separate steps.
 
-Google sign-in can include permission to read subscriptions and uploads. Simply TV checks for permission already granted to the current profile. If you need to add it, choose **Settings → Accounts & sign-in → Your services → YouTube subscriptions → Allow with Google** and approve the same account. YouTube’s own Home feed stays in the YouTube app.
+Google sign-in can include permission to read subscriptions and uploads. Simply TV checks for permission already granted to the current profile. If you need to add it, choose **Settings → Accounts & sign-in → Your services → YouTube → Allow with Google** and approve the same account. YouTube’s own Home feed stays in the YouTube app.
 
 - The subscriptions row starts with **All subscriptions**, followed by individual channels. **All subscriptions** has an A–Z index. Use Menu to jump to the letters and Rewind or Fast Forward to skip to the previous or next initial.
-- **New from your subscriptions** appears in Library. Look for **YouTube** on For you. To restore it if hidden, choose **Customise home → Add a row → YouTube**. Automatic refreshes check a rotating group of up to 32 channels. For a large account, choose **YouTube subscriptions → Check every channel for uploads** to visit all synced channels, up to 1,000. This can take several minutes and uses more YouTube API quota. Up to 90 recent videos are retained. **YouTube in top picks** under **Your services** controls recommendations in the mixed row. **Open YouTube Home** opens YouTube for its own recommendations.
+- **New from your subscriptions** appears in Library. Look for **YouTube** on For you. To restore it if hidden, choose **Customise home → Add a row → YouTube**. Automatic refreshes check a rotating group of up to 32 channels. For a large account, choose **YouTube → Check every channel for uploads** to visit all synced channels, up to 1,000. This can take several minutes and uses more YouTube API quota. Up to 90 recent videos are retained. **YouTube in top picks** under **Your services → YouTube** controls recommendations in the mixed row. **Open YouTube Home** opens YouTube for its own recommendations.
 - **Remember videos I open** keeps up to 36 recent links opened from Simply TV for up to 29 days. Opening a video doesn't prove you watched it. Pause or clear the list in the YouTube panel.
 - Tap Menu on a video to add or remove its channel from Library. You can turn off preset channels and the UK programme guide in **Your services**.
 
 ## Profiles and PIN
+
+### Share a TV
+
+1. Hold **Menu**, select the profile picture next to the cog and choose **Add account**.
+2. Switch **Include YouTube** off to skip YouTube. Choose **Sign in with Google** and use the new viewer’s Google account on their phone. Using the same Google account again selects the existing profile.
+3. If Plex or Plezy is installed, choose **Connect Plex** and scan the QR while signed in to the new viewer’s Plex account. Choose **Maybe later** to skip it. You can come back through **Settings → Accounts & sign-in → Your services**.
+4. Switch back using the same profile picture. Each profile has its own Plex connection, Continue watching, saved titles, library filters, YouTube subscriptions, recent video opens and search history. Two people can share a Plex server and have different progress on the same title. If they link the same Plex account, Plex will report that account’s progress for both.
+
+On an upgrade from 1.3.2 or earlier, the old Plex link goes to the only named profile, or to Guest if that was the only viewer. When there were already several named profiles, each person needs to link Plex again. Simply TV can’t tell which person owned the old shared connection. Hold **Menu** and select the **Connect Plex** notification to get a fresh QR code.
+
+**Playback accounts** are managed by the streaming apps. On a shared TV, [Plezy 2.26 or newer](https://github.com/edde746/plezy/blob/2.26.0/README.md#plezy-links) can switch to the matching Plex Home user when opening Plezy or playing a title from Simply TV. Set up each viewer in Plezy first. Plezy still asks for its own PIN. For a local Plezy profile, choose **Your services → Plezy profile → Enter profile name** and enter its unique name. **Use current in Plezy** leaves the choice to the player.
+
+In the official Plex and [YouTube TV apps](https://support.google.com/youtube/answer/7612539), select the right viewer in the app itself before playing. Simply TV cannot switch those sign-ins. YouTube’s recent row records what this profile opens in Simply TV. YouTube does not provide playback progress for it.
+
+**Your services → YouTube → Show YouTube on this profile** hides YouTube rows, pauses sync and excludes YouTube videos from search. The installed app stays in Apps. Turning this back on restores the link if one was saved. Use **Disconnect YouTube** to remove the link instead.
+
+### Protect your profile
 
 Use **Settings → Accounts & sign-in → Manage accounts** to add or manage a local profile. From **Profiles & PIN** you can choose when to lock Simply TV.
 
@@ -232,7 +253,7 @@ Use **Settings → Accounts & sign-in → Manage accounts** to add or manage a l
 - **Show Guest** starts off once you add a Google profile. Turn it on to offer Guest alongside your other profiles. **Add account** remains available while unlocked. With no signed-in profiles, you can still continue as a guest.
 - From your own signed-in profile, select **Set profile PIN** and enter four digits twice. The PIN is required again on a cold start. Use the existing PIN to change or remove it. Five wrong attempts start a cooldown.
 
-The [screensaver timer](WALLPAPERS.md) is separate. When both timers have expired, waking the screensaver reveals the picker. Playback in another app is left alone. This is a local launcher lock. Other apps remain accessible through Android, and Plex uses the same server connection across profiles.
+The [screensaver timer](WALLPAPERS.md) is separate. When both timers have expired, waking the screensaver reveals the picker. Playback in another app is left alone. This is a local launcher lock. Other apps remain accessible through Android and manage their own profiles.
 
 | Choose a profile | Unlock with a PIN |
 |---|---|

@@ -47,7 +47,7 @@ final class SetupStore {
             // Decode only while setup is open. No catalogue calls or artwork downloads.
             if(!marks.containsKey(e.service))load(e,batch,false);
         }
-        if(!available)for(String pkg:h.catalog.gridOrder())
+        if(!available)for(String pkg:h.profileApps.grid())
             if(!items.contains(pkg)&&!StoreData.shop(pkg))items.add(pkg);
         return items;
     }
@@ -169,7 +169,7 @@ final class SetupStore {
                 panel.icon("settings");
             }else panel.sub+=" Turn on Automatic Updates in Fire TV settings → Applications → Appstore.";
         }
-        ArrayList<String> apps=h.catalog.gridOrder();
+        ArrayList<String> apps=h.profileApps.grid();
         apps.sort((a,b)->h.all.get(a).name.compareToIgnoreCase(h.all.get(b).name));
         for(String pkg:apps){
             Home.App app=h.all.get(pkg);

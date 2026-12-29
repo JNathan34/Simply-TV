@@ -109,19 +109,11 @@ final class Catalog {
         h.pref.edit().putString(key("queries"),new JSONArray(queries).toString()).apply();
     }
     void forgetLibrary(){
-        android.content.SharedPreferences.Editor edits=h.pref.edit();
-        for(String name:h.pref.getAll().keySet()){
-            if(!name.startsWith("local."))continue;
-            if(name.endsWith(".saved")||name.endsWith(".likes"))try{
-                ArrayList<Title> list=Title.unpack(new JSONArray(h.pref.getString(name,"[]")));
-                list.removeIf(Title::plex);edits.putString(name,Title.pack(list).toString());
-            }catch(Exception ignored){edits.remove(name);}
-            if(name.endsWith(".hidden")){
-                Set<String> list=new HashSet<>(h.pref.getStringSet(name,Collections.emptySet()));
-                list.removeIf(s->s.startsWith("0:"));edits.putStringSet(name,list);
-            }
-        }
-        edits.apply();profile();
+        // Only the active viewer's in-memory catalogue is being disconnected.
+        saved.values().removeIf(t->t.plex()||t.origin==Title.PREVIEW);
+        likes.values().removeIf(t->t.plex()||t.origin==Title.PREVIEW);
+        hidden.removeIf(s->s.startsWith(Title.PLEX+":")||s.startsWith(Title.PREVIEW+":"));
+        persist();profile();
     }
     void persist(){
         try{h.pref.edit().putString(key("saved"),Title.pack(saved.values()).toString())
@@ -192,7 +184,7 @@ final class Catalog {
     @SafeVarargs final ArrayList<Title> combine(int max,boolean personalise,List<Title>... groups){
         ArrayList<Title> out=new ArrayList<>();HashSet<String> used=new HashSet<>();
         for(List<Title> list:groups)for(Title t:list){
-            if(t.title.isEmpty()||(personalise&&hidden.contains(t.key()))||!used.add(t.family()))continue;
+            if(t.title.isEmpty()||!h.profileApps.include(t)||(personalise&&hidden.contains(t.key()))||!used.add(t.family()))continue;
             out.add(t);
         }
         if(personalise)out.sort((a,b)->Float.compare(score(b),score(a)));
@@ -203,17 +195,20 @@ final class Catalog {
         ArrayList<Title> out=new ArrayList<>();
         for(Title t:input.values()){
             if(t.plex()&&(!lib.linked()||!t.server.equals(lib.server)))continue;
+            if((t.origin==Title.VIDEO||t.origin==Title.CHANNEL)&&!h.tube.visible())continue;
+            if(t.origin==Title.PREVIEW&&!h.accounts.allowDeviceChannels())continue;
             out.add(all.getOrDefault(t.key(),t));
         }
         Collections.reverse(out);return out;
     }
     void rail(String name,List<Title> items,int type){
+        items=h.profileApps.filter(items);
         if(!items.isEmpty())rails.add(new Rail(name,items,type));
     }
     void feature(List<Title> source){
         for(Title t:source){
             if(features.size()>=5)return;
-            if(t.art.isEmpty()||hidden.contains(t.key()))continue;
+            if(t.art.isEmpty()||hidden.contains(t.key())||!h.profileApps.include(t))continue;
             boolean duplicate=false;for(Title f:features)if(f.family().equals(t.family()))duplicate=true;
             if(!duplicate)features.add(t);
         }
@@ -222,17 +217,13 @@ final class Catalog {
         ArrayList<Title> out=new ArrayList<>();
         for(String id:ids){
             Home.App a=h.all.get(id);
-            if(a!=null)out.add(new Title(Title.APP,id,a.name));
+            if(a!=null&&h.profileApps.visible(id))out.add(new Title(Title.APP,id,a.name));
         }
         return out;
     }
     Title shortcut(String id,String label){return new Title(Title.SHORTCUT,id,label);}
     ArrayList<String> gridOrder(){
-        List<String> pkgs=new ArrayList<>(h.all.keySet());
-        pkgs.sort((a,b)->h.all.get(a).name.compareToIgnoreCase(h.all.get(b).name));
-        List<String> savedOrder=Arrays.asList(h.pref.getString("appOrder","").split(","));
-        ArrayList<String> order=new ArrayList<>(savedOrder);order.addAll(h.fav);
-        ArrayList<String> grid=Navigation.order(order,pkgs,Collections.emptySet());
+        ArrayList<String> grid=h.profileApps.visible(h.profileApps.grid());
         return h.simple?h.sortedApps(grid):grid;
     }
     void appPage(){
@@ -289,7 +280,7 @@ final class Catalog {
         }
     }
     void youtubeRows(List<Title> picks){
-        if(!h.services.shown(YOUTUBE))return;
+        if(!h.tube.visible()||!h.services.shown(YOUTUBE))return;
         YouTubeFeed tube=h.tube;
         ArrayList<Title> channels=new ArrayList<>();
         if(tube.hasSetup()){
@@ -467,7 +458,7 @@ final class Catalog {
                 personalized=new ArrayList<>(feed.values());
             }
             ArrayList<Title> clips=combine(12,false,personalized);
-            if(!clips.isEmpty()&&h.youtubePicks&&h.services.shown(YOUTUBE)){
+            if(!clips.isEmpty()&&h.tube.visible()&&h.tube.picks()&&h.services.shown(YOUTUBE)){
                 if(picks.isEmpty())picks.addAll(clips);
                 else for(int j=0;j<Math.min(4,clips.size());j++)picks.add(Math.min(3+5*j,picks.size()),clips.get(j));
             }
@@ -544,6 +535,7 @@ final class Catalog {
         for(Title t:h.tube.subscriptions)if(t.family().contains(q))found.add(t);
         for(Title t:all.values())if(t.family().contains(q))found.add(t);
         found.addAll(remote);
+        found.removeIf(t->!h.profileApps.include(t));
         return found;
     }
 }

@@ -10,7 +10,7 @@ import static uk.plexpoint.tvhome.Screen.*;
 
 /** The first-run flow is a TV surface. Back never destroys an existing profile or layout. */
 final class Welcome {
-    static final int ACCOUNT=0, CHECKING=1, RESTORE=2, START=3, READY=4, OFFLINE=5, INSTALL=6;
+    static final int ACCOUNT=0, CHECKING=1, RESTORE=2, START=3, READY=4, OFFLINE=5, INSTALL=6, PLEX_LINK=7;
     private final Home h;
     private final SetupApps apps=new SetupApps();
     private final SetupStore store;
@@ -20,6 +20,8 @@ final class Welcome {
     private Bitmap light,dark;
     private Drawable logo;
     boolean visible;
+    boolean includeYouTube=true;
+    private boolean offerYouTube(){return adding&&(h.tvDisplay||h.all.containsKey(YOUTUBE));}
     int step,choice;
     private boolean adding,restored,connected,appsOnly;
     private long entered;
@@ -42,7 +44,7 @@ final class Welcome {
     }
     void open(boolean add){
         if(h.guard.locked||h.guard.entering())return;
-        adding=add;appsOnly=false;visible=true;restored=false;connected=false;incoming="";awaitingLayout=false;
+        adding=add;includeYouTube=true;appsOnly=false;visible=true;restored=false;connected=false;incoming="";awaitingLayout=false;
         if(!add)apps.load(store.open(),h.fav);
         if(light==null){
             light=asset("google-sign-in-light.png");dark=asset("google-sign-in-dark.png");
@@ -88,7 +90,9 @@ final class Welcome {
         else next();
     }
     private void next(){
-        if(adding)finish();else show(START);
+        if(!adding)show(START);
+        else if(!h.lib.linked()&&(h.all.containsKey(PLEX)||h.all.containsKey(PLEZY)))show(PLEX_LINK);
+        else finish();
     }
     private String draft(){return h.accounts.prefix()+"welcome.install";}
     private void advance(){
@@ -118,14 +122,13 @@ final class Welcome {
     }
     private void finish(){
         if(!adding&&!restored&&step==READY&&!apps.picked.isEmpty()){
-            List<String> pins=apps.pins(h.fav,h.catalog.gridOrder());
+            List<String> pins=apps.pins(h.fav,h.profileApps.grid());
             if(!pins.isEmpty()&&!pins.equals(h.fav)){
                 h.fav.clear();h.fav.addAll(pins);
                 for(String pkg:h.all.keySet()){
                     if(pins.contains(pkg))h.unpinned.remove(pkg);else h.unpinned.add(pkg);
                 }
-                h.pref.edit().putString("fav",String.join(",",pins))
-                    .putStringSet("homeUnpinned",new LinkedHashSet<>(h.unpinned)).apply();
+                h.profileApps.savePins();
             }
         }
         h.pref.edit().putBoolean("welcome.pending",false).remove(draft()).apply();
@@ -134,6 +137,7 @@ final class Welcome {
     }
     void key(int k){
         if(k==BACK){
+            if(step==PLEX_LINK){finish();return;}
             if(step==CHECKING){h.layouts.cancelLookup();next();return;}
             if(step==RESTORE||step==OFFLINE){next();return;}
             if((step==READY&&!restored)||step==INSTALL){h.pref.edit().remove(draft()).apply();show(START);return;}
@@ -166,7 +170,7 @@ final class Welcome {
             }else if(k==UP||k==DOWN||k==LEFT||k==RIGHT)choice=clamp(choice+(k==UP||k==LEFT?-1:1),tried?3:2);
             h.refresh();return;
         }
-        int count=step==READY?1:2;
+        int count=step==READY?1:step==ACCOUNT&&offerYouTube()?3:2;
         if(k==UP||k==LEFT||k==DOWN||k==RIGHT){
             choice=clamp(choice+(k==UP||k==LEFT?-1:1),count);
             h.refresh();return;
@@ -174,14 +178,20 @@ final class Welcome {
         if(k!=OK)return;
         switch(step){
             case ACCOUNT:
-                if(choice==1){if(adding)leave();else show(START);}
-                else h.google.profile(true);
+                if(choice==0)h.google.profile(true);
+                else if(choice==1&&offerYouTube())includeYouTube=!includeYouTube;
+                else if(adding)leave();else show(START);
+                break;
+            case PLEX_LINK:
+                boolean link=choice==0;
+                finish();
+                if(link)h.shortcut("library");
                 break;
             case RESTORE:
                 if(choice==1){next();return;}
                 if(h.layouts.restore()){
                     restored=true;
-                    if(adding)finish();else show(READY);
+                    if(adding)next();else show(READY);
                 }else show(OFFLINE);
                 break;
             case OFFLINE:
@@ -250,8 +260,14 @@ final class Welcome {
         switch(step){
             case ACCOUNT:
                 title=adding?"Add your account":"Welcome to Simply TV";
-                body=h.tvDisplay||h.all.containsKey(YOUTUBE)?"Save your layout to Google Drive and see videos from your YouTube subscriptions.":
+                body=adding?"Your watchlist and Plex library stay with your profile. "+(offerYouTube()&&includeYouTube?
+                    "Include YouTube to see your subscriptions.":"You can change your services later in Settings."):
+                    h.tvDisplay||h.all.containsKey(YOUTUBE)?"Save your layout to Google Drive and see videos from your YouTube subscriptions.":
                     "Sign in to save your Home screen, wallpaper and favourite apps to Google Drive.";
+                break;
+            case PLEX_LINK:
+                title="Connect your Plex";
+                body="Use your own Plex account for Continue watching and recommendations on this profile.";
                 break;
             case CHECKING:title="Finding your layout";body="Checking Google Drive for a saved Home screen…";break;
             case RESTORE:title="Welcome back";body="A layout from "+h.layouts.date()+" is ready. Restore your pinned apps, rows and appearance on this TV.";break;
@@ -273,8 +289,18 @@ final class Welcome {
             Bitmap mark=choice==0?light:dark;
             if(mark!=null)s.contain(mark,221,388,270,60);
             else button(s,"Sign in with Google","",359,270,0);
-            button(s,adding?"Cancel":h.accounts.linked()?"Keep current profile":"Continue as guest","",435,270,1);
+            if(offerYouTube()){
+                boolean on=choice==1;
+                s.box(86,435,270,58,29,on?WHITE:0x32ffffff);
+                s.text("Include YouTube",108,471,19,on?INK:WHITE,s.medium);
+                s.toggle(292,464,includeYouTube,on);
+            }
+            button(s,adding?"Cancel":h.accounts.linked()?"Keep current profile":"Continue as guest","",offerYouTube()?511:435,270,offerYouTube()?2:1);
             s.text("Manage backups later in Accounts & sign-in.",87,643,17,MUTED,s.regular);
+        }else if(step==PLEX_LINK){
+            button(s,"Connect Plex","library",359,270,0);
+            button(s,"Maybe later","",435,270,1);
+            s.text("You can link Plex later in Your services.",87,643,17,MUTED,s.regular);
         }else if(step==INSTALL){
             store.draw(s,installing,727,191,467,263,31);
             button(s,"Open "+store.name(),"download",369,336,0);

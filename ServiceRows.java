@@ -49,7 +49,7 @@ final class ServiceRows {
         generation++;chart.clear();netflix.clear();prime.clear();other.clear();requestKey="";
         nextChart=nextSchedule=0;loading=chartBusy=false;
     }
-    boolean shown(String id){return h.all.containsKey(id);}
+    boolean shown(String id){return h.profileApps.visible(id);}
     String label(String pkg){
         switch(pkg){
             case PLEX:return "Plex";
@@ -65,8 +65,8 @@ final class ServiceRows {
         }
     }
     boolean supports(String pkg){
-        if(PLEX.equals(pkg))return h.lib.linked()||shown(PLEX)||shown(PLEZY);
-        if(YOUTUBE.equals(pkg))return shown(YOUTUBE)||h.tube.hasSetup();
+        if(PLEX.equals(pkg))return h.profileApps.showPlex()&&(h.lib.linked()||shown(PLEX)||shown(PLEZY));
+        if(YOUTUBE.equals(pkg))return h.tube.visible()&&(shown(YOUTUBE)||!h.all.containsKey(YOUTUBE)&&h.tube.hasSetup());
         return shown(pkg)&&!label(pkg).isEmpty();
     }
     boolean optional(String pkg){return NETFLIX.equals(pkg)||PRIME.equals(pkg);}
@@ -94,7 +94,7 @@ final class ServiceRows {
         for(int i=0;i<PATHS.length;i++)out.add(new Title(Title.SHORTCUT,MUSIC+i,NAMES[i]));
         return out;
     }
-    boolean chartOn(){return shown(YOUTUBE)&&h.pref.contains("nativeSearch")&&h.pref.getBoolean(h.discover.local("chart"),true);}
+    boolean chartOn(){return h.tube.visible()&&shown(YOUTUBE)&&h.pref.contains("nativeSearch")&&h.pref.getBoolean(h.discover.local("chart"),true);}
     void toggleChart(){
         h.pref.edit().putBoolean(h.discover.local("chart"),!chartOn()).apply();
         if(!chartOn())chart.clear();

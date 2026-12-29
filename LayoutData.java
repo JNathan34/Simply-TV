@@ -22,8 +22,12 @@ final class LayoutData {
         return false;
     }
     static boolean watches(String key,String prefix){
-        return key!=null&&(has(SWITCHES,key)||has(NUMBERS,key)||has(APPS,key)||
-            key.startsWith(prefix)&&has(ROWS,key.substring(prefix.length())));
+        if(key==null)return false;
+        if(key.startsWith(prefix)){
+            String field=key.substring(prefix.length());
+            return field.equals("youtubePicks")||has(APPS,field)||has(ROWS,field);
+        }
+        return has(SWITCHES,key)||has(NUMBERS,key);
     }
     private static void require(boolean valid)throws JSONException{
         if(!valid)throw new JSONException("Unsupported layout");
@@ -66,14 +70,16 @@ final class LayoutData {
         JSONObject body=new JSONObject();
         for(String key:SWITCHES){
             boolean def=key.equals("clock12")?clock12:enabled.contains(key);
-            Object v=saved.get(key);body.put(key,v instanceof Boolean?v:def);
+            Object v=saved.get(key);
+            if(key.equals("youtubePicks")&&saved.containsKey(prefix+key))v=saved.get(prefix+key);
+            body.put(key,v instanceof Boolean?v:def);
         }
         for(int i=0;i<NUMBERS.length;i++){
             Object raw=saved.get(NUMBERS[i]);
             body.put(NUMBERS[i],number(raw==null?DEFAULT[i]:raw,i));
         }
         for(String key:APPS){
-            Object raw=saved.get(key);
+            Object raw=saved.get(prefix+key);
             JSONArray values=new JSONArray();
             if(key.equals("homeUnpinned"))values=fromSet(raw);
             else if(raw instanceof String&&!((String)raw).isEmpty())values=new JSONArray(Arrays.asList(((String)raw).split(",")));
@@ -94,7 +100,8 @@ final class LayoutData {
         require(body.length()==SWITCHES.length+NUMBERS.length+APPS.length+ROWS.length);
         Map<String,Object> result=new LinkedHashMap<>();
         for(String key:SWITCHES){
-            Object value=body.get(key);require(value instanceof Boolean);result.put(key,value);
+            Object value=body.get(key);require(value instanceof Boolean);
+            result.put(key.equals("youtubePicks")?prefix+key:key,value);
         }
         for(int i=0;i<NUMBERS.length;i++)result.put(NUMBERS[i],number(body.get(NUMBERS[i]),i));
         Navigation tabs=new Navigation();tabs.flags=(Integer)result.get("topTabs");
@@ -105,7 +112,7 @@ final class LayoutData {
             boolean legacy=set&&!body.has(key);
             List<String> names=items(body.getJSONArray(legacy?"hiddenApps":key),true);
             if(legacy)names.clear();
-            result.put(key,set?new LinkedHashSet<>(names):String.join(",",names));
+            result.put(prefix+key,set?new LinkedHashSet<>(names):String.join(",",names));
         }
         for(String key:ROWS){
             List<String> values=items(body.getJSONArray(key),false);
@@ -123,7 +130,7 @@ final class LayoutData {
                 !remote.getJSONObject("layout").has("hiddenApps")||
                 !local.getJSONObject("layout").has("homeUnpinned"))return false;
         for(String name:new String[]{"fav","appOrder"}){
-            String before=(String)old.remove(name),after=(String)now.remove(name);
+            String before=(String)old.remove(prefix+name),after=(String)now.remove(prefix+name);
             ArrayList<String> ids=new ArrayList<>(Arrays.asList(after.split(",")));
             if(!before.isEmpty())for(String id:before.split(",")){
                 int pos=ids.indexOf(id);

@@ -91,7 +91,7 @@ final class TvSettings {
                 link("person",home.accounts.name,"Switch profile",Panels.PROFILES);
                 link("person","Manage accounts","Add, protect or remove a profile",Panels.MANAGE_ACCOUNTS);
                 link("history","Layout backup",home.layouts.summary(),Panels.DRIVE);
-                link("services","Your services","Channels and TV guide",Panels.SOURCES);
+                link("services","Your services","Plex, YouTube and TV guide",Panels.SOURCES);
                 link("privacy","Profiles & PIN","PIN, idle time and Guest",Panels.ACCOUNT_LOCK);break;
             case 3:
                 toggle("dots","Simple mode",home.simple?"Apps only":"Show only your apps",home.simple,()->home.simpleMode(!home.simple));
@@ -127,7 +127,8 @@ final class TvSettings {
                 row("remote","Run setup again","Sign in or choose your apps",()->home.welcome.open(false));
                 break;
             case 4:
-                link("dots","Your apps","Open, update or uninstall",Panels.MANAGE_APPS);
+                link("person","Apps on this profile","Choose which apps you see",Panels.PROFILE_APPS);
+                link("dots","Your apps","Open, update or uninstall for everyone",Panels.MANAGE_APPS);
                 row("download","Popular apps","Install apps and pin favourites",home.welcome::catalogue);
                 link("download","App updates","Check for updates in each store",Panels.APP_UPDATES);
                 link("edit","Favourites","Visible on For you",Panels.PINS);

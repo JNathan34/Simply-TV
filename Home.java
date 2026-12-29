@@ -28,11 +28,13 @@ public class Home extends Activity {
     static final int[] accents={0xfffafafa,0xffb2dafb,0xffffd6b0,0xffe4cfff};
     final Map<String,App> all=new LinkedHashMap<>();
     final ArrayList<String> fav=new ArrayList<>();
+    final ProfileApps profileApps=new ProfileApps(this);
     // Home choices never remove a launchable app from Apps or search.
     final Set<String> unpinned=new LinkedHashSet<>();
     SharedPreferences pref;
     Accounts accounts;
     Library lib;
+    final PlezyProfiles plezy=new PlezyProfiles(this);
     Artwork art;
     Wallpapers wallpapers;
     Discover discover;
@@ -61,7 +63,7 @@ public class Home extends Activity {
     boolean notifyReady,active,tvDisplay,hidePersonal;
     String pin;
     int landing=FOR_YOU,page=FOR_YOU,theme,nav=FOR_YOU,row=0,hero,size,spotlight;
-    boolean showBadges,highContrast,navSound,clock12,showSpotlight,showClock,rotate,showRecent,showResume,appsFirst,youtubePicks,reduceMotion,simple;
+    boolean showBadges,highContrast,navSound,clock12,showSpotlight,showClock,rotate,showRecent,showResume,appsFirst,reduceMotion,simple;
     long lastSync,lastInput,lastScan,nextRotation,lastMinute=-1;
     long returnStart,frontMs,resetMs,firstFrameMs,buildMs;
     Title detail;
@@ -172,7 +174,7 @@ public class Home extends Activity {
         showSpotlight=pref.getBoolean("showSpotlight",true);
         showBadges=pref.getBoolean("badges",false);showClock=pref.getBoolean("clock",false);rotate=pref.getBoolean("rotate",true);
         showRecent=pref.getBoolean("recent",true);showResume=pref.getBoolean("resume",true);
-        appsFirst=pref.getBoolean("appsFirst",false);youtubePicks=pref.getBoolean("youtubePicks",true);
+        appsFirst=pref.getBoolean("appsFirst",false);
         reduceMotion=pref.getBoolean("motion",false);
     }
     @Override public void onCreate(Bundle state){
@@ -186,13 +188,13 @@ public class Home extends Activity {
         if(!pref.contains("welcome.pending"))
             pref.edit().putBoolean("welcome.pending",!pref.contains("tv5")&&!pref.contains("identity.profiles")).apply();
         appearance();
-        lib=new Library(this);accounts=new Accounts(this);guard=new ProfileGuard(this);google=new GoogleLogin(this);
+        accounts=new Accounts(this);lib=new Library(this);guard=new ProfileGuard(this);google=new GoogleLogin(this);
         art=new Artwork(this);wallpapers=new Wallpapers(this);tube=new YouTubeFeed(this);discover=new Discover(this);
         services=new ServiceRows(this);panels=new Panels(this);finder=new Finder(this);resultsScreen=new GoogleResults(this);
         // Discard the obsolete hide list once. Keep existing app order.
         if(pref.contains("hiddenApps")||!pref.contains("tv5"))
             pref.edit().remove("hiddenApps").putBoolean("tv5",true).apply();
-        unpinned.addAll(pref.getStringSet("homeUnpinned",Collections.emptySet()));
+        profileApps.migrate();
         scan();catalog=new Catalog(this);catalog.build();if(page==SEARCH)finder.rebuild();
         if(simple&&!catalog.rails.isEmpty())row=1;
         frame=new android.widget.FrameLayout(this);
@@ -242,14 +244,20 @@ public class Home extends Activity {
         if(channel!=null)accounts.pair(channel);
     }
     void accountChanged(){
-        layouts.profile();
-        panels.directory.clear();services.clear();lib.applyFilter();tube.profile();discover.profile();catalog.profile();finder.clear();resultsScreen.clear();
-        screen.clearScene();hero=0;resetHome();if(!simple)discover.sync(true);tube.restore();
-        welcome.activated();
+        layouts.profile();returningService="";lastSync=0;
+        appOrderChanged=false;profileApps.load();
+        panels.cleared.remove("plex");panels.cleared.remove("youtube");
+        panels.directory.clear();panels.media=null;screen.channelNames=Collections.emptyMap();
+        services.clear();lib.profile();tube.profile();discover.profile();catalog.profile();finder.clear();resultsScreen.clear();
+        art.profile();hero=0;resetHome();lib.restore();tube.restore();
+        if(!simple){
+            discover.sync(true);tube.checkProfile();
+            if(lib.linked()){lastSync=SystemClock.elapsedRealtime();lib.sync();}
+        }
+        welcome.activated();plezy.identify();
     }
     void layoutRestored(){
         appearance();wallpapers.reload();wallpapers.request();
-        unpinned.clear();unpinned.addAll(pref.getStringSet("homeUnpinned",Collections.emptySet()));
         fav.clear();scan();catalog.profile();screen.clearScene();hero=0;
         resetHome();
     }
@@ -293,12 +301,7 @@ public class Home extends Activity {
         }
         boolean changed=!all.equals(previous);
         if(!changed&&!fav.isEmpty())return false;
-        fav.clear();
-        ArrayList<String> preferred=new ArrayList<>(Arrays.asList(pref.getString("fav",INITIAL).split(",")));
-        preferred.addAll(Arrays.asList(pref.getString("appOrder","").split(",")));
-        ArrayList<String> installed=new ArrayList<>(all.keySet());
-        installed.sort((a,b)->all.get(a).name.compareToIgnoreCase(all.get(b).name));
-        fav.addAll(Navigation.order(preferred,installed,unpinned));
+        profileApps.load();
         for(App app:all.values())app.prepare();
         return true;
     }
@@ -308,7 +311,7 @@ public class Home extends Activity {
         List<String> history=Arrays.asList(pref.getString(accounts.prefix()+"appLaunches","").split(","));
         return Navigation.order(history,manual,Collections.emptySet());
     }
-    ArrayList<String> homeApps(){return sortedApps(fav);}
+    ArrayList<String> homeApps(){return sortedApps(profileApps.visible(fav));}
     void sortHomeApps(boolean recent){
         SharedPreferences.Editor editor=pref.edit().putBoolean(accounts.prefix()+"recentApps",recent);
         if(!recent)editor.remove(accounts.prefix()+"appLaunches");
@@ -331,12 +334,12 @@ public class Home extends Activity {
     private String returningService="";
     void save(){
         landing=tabs.landing(landing);
-        pref.edit().putInt("landing",landing).putInt("topTabs",tabs.flags).putString("fav",android.text.TextUtils.join(",",fav)).putInt("theme",theme).putInt("size",size)
+        pref.edit().putInt("landing",landing).putInt("topTabs",tabs.flags).putString(profileApps.key("fav"),android.text.TextUtils.join(",",fav)).putInt("theme",theme).putInt("size",size)
             .putBoolean("contrast",highContrast).putBoolean("navSound",navSound).putBoolean("clock12",clock12)
             .putBoolean("badges",showBadges).putBoolean("showSpotlight",showSpotlight).putBoolean("clock",showClock).putBoolean("rotate",rotate).putBoolean("recent",showRecent)
             .putBoolean("resume",showResume).putBoolean("appsFirst",appsFirst).putInt("spotlight",spotlight)
-            .putStringSet("homeUnpinned",new LinkedHashSet<>(unpinned))
-            .putBoolean("youtubePicks",youtubePicks).putBoolean("motion",reduceMotion).apply();
+            .putStringSet(profileApps.key("homeUnpinned"),new LinkedHashSet<>(unpinned))
+            .putBoolean("motion",reduceMotion).apply();
         loaded();
     }
     void interacted(){lastInput=SystemClock.elapsedRealtime();nextRotation=lastInput+12000;}
@@ -383,7 +386,7 @@ public class Home extends Activity {
             loaded();if(!floating())services.refresh();
             if(panels.mode==Panels.APP&&!all.containsKey(panels.app))panels.close();
             if(panels.mode==Panels.APP_INFO&&!all.containsKey(panels.app))panels.previous();
-            if(panels.mode==Panels.APP_UPDATES||panels.mode==Panels.PINS||panels.mode==Panels.QUICK_APPS||panels.mode==Panels.QUICK_EDIT||panels.mode==Panels.MANAGE_APPS||panels.mode==Panels.APP_INFO||panels.mode==Panels.ACCOUNT)panels.build();
+            if(panels.mode==Panels.APP_UPDATES||panels.mode==Panels.PINS||panels.mode==Panels.PROFILE_APPS||panels.mode==Panels.QUICK_APPS||panels.mode==Panels.QUICK_EDIT||panels.mode==Panels.MANAGE_APPS||panels.mode==Panels.APP_INFO||panels.mode==Panels.ACCOUNT)panels.build();
         }
         apps.refresh();
     };
@@ -410,7 +413,7 @@ public class Home extends Activity {
             interacted();immersive();sounds.enable();watchApps();remoteBattery.listen();
             ((QuickOverlay)this).showPanel();return;
         }
-        notifyReady=true;guard.resume();voice.resume();interacted();refresh();sounds.enable();
+        notifyReady=true;guard.resume();voice.resume();interacted();refresh();sounds.enable();plezy.identify();
         weather.refresh();
         if(appOrderChanged){
             appOrderChanged=false;loaded();
@@ -525,10 +528,11 @@ public class Home extends Activity {
         int logos=0;for(Title t:catalog.all.values())if(t.plex()&&!t.logo.isEmpty())logos++;
         out.println(prefix+"Home status: google="+accounts.linked()+" photo="+(accounts.photo!=null)+" pixels="+(accounts.photo==null?0:accounts.photo.getWidth())+" weather="+weather.status()+" homeOrder="+(recentApps()?"recent":"manual")+" plexFeed="+catalog.plexFeed()+" deviceAuth="+pref.contains("deviceAuth")+" backup="+layouts.diagnostic()+" driveCompare="+layouts.comparison+" keep="+screen.getKeepScreenOn()+" setup="+welcome.visible+" qr="+google.status+" linked="+lib.linked()+" pairing="+(pin!=null)
             +" watch="+lib.enabledSections().size()+"/"+lib.sections.size()+"/"+lib.watching.size()+" busy="+lib.busy+" recent="+lib.recent.size()+" resume="+lib.resume.size()+" films="+lib.movies.size()+" shows="+lib.shows.size()
-            +" native="+pref.contains("nativeSearch")+" guide="+discover.guide.size()+" videos="+discover.videos().size()+" channels="+discover.personal.size()+" counts="+catalog.counts()+" masked="+hidePersonal+" rails="+catalog.rails.size()+" apps="+all.size()+" pins="+fav.size()
-            +" visible="+all.size()+" spotify="+all.containsKey(SPOTIFY)+"/"+fav.contains(SPOTIFY)+" yt="+tube.diagnostic()+" ytQR="+google.withYouTube+" ytCache="+tube.cacheState
+            +" native="+pref.contains("nativeSearch")+" guide="+discover.guide.size()+" videos="+discover.videos().size()+" channels="+discover.personal.size()+" counts="+catalog.counts()+" masked="+hidePersonal+" rails="+catalog.rails.size()+" apps="+all.size()+" pins="+homeApps().size()
+            +" visible="+profileApps.visible(all.keySet()).size()+" spotify="+all.containsKey(SPOTIFY)+"/"+fav.contains(SPOTIFY)+" yt="+tube.diagnostic()+" ytQR="+google.withYouTube+" ytCache="+tube.cacheState
             +" published="+services.shared.counts()+" ytChecked="+pref.getBoolean(accounts.prefix()+"yt.checked",false)+" intro="+screen.opening()
             +" ytPermission="+(tube.hasSetup()?"granted":tube.mayReuse()?"unchecked":"inactive")+" plexQR="+(lib.pairingQR!=null)
+            +" profiles="+accounts.ids().size()+" ytEnabled="+tube.visible()+" userPlex="+(lib.linked()?"linked":lib.profile.needsLink(pref)?"relink":"off")
             +" homePositions="+catalog.homePositions()
             +" saved="+catalog.saved.size()+" metaLogos="+logos+" loads="+art.heroLoads+"/"+art.cardLoads+"/"+art.logoLoads
             +" alerts="+panels.alertCount+" panel="+(floating()?"overlay":"main")+" page="+page+" nav="+nav+" row="+row+" pos="+(rail()==null?0:rail().pos)+" menu="+panels.mode+" choice="+panels.index+" settings="+panels.tv.section+"/"+panels.tv.action+"/"+panels.tv.inside+" directory="+panels.directory.index+"/"+panels.directory.channels.size()+"/"+panels.directory.letter+"/"+panels.directory.letters+" detail="+(detail!=null)+" titleView="+details.diagnostic()
@@ -568,6 +572,17 @@ public class Home extends Activity {
     }
     void launch(String pkg){
         if(LIVE.equals(pkg)){live();return;}
+        if(PLEZY.equals(pkg)&&plezy.available()){
+            Uri link=plezy.link(null);
+            if(link==null){panels.open(Panels.PLAYER_PROFILE);return;}
+            if(link.getQueryParameter("profile")!=null){
+                if(!openApp(PLEZY,link))toast("Check your Plezy profile in Your services");
+                return;
+            }
+        }
+        launchPlayerApp(pkg);
+    }
+    void launchPlayerApp(String pkg){
         returningFromStore=StoreData.shop(pkg);
         if(StoreData.AMAZON.equals(pkg)){
             if(open(fireStore())||open(new Intent("com.amazon.venezia.ade.SHORTCUT_LAUNCH").setPackage(pkg))||
@@ -658,12 +673,14 @@ public class Home extends Activity {
             case Title.PREVIEW:services.shared.open(t);break;
             case Title.PLEX:
                 if(!lib.linked()||lib.server.isEmpty()||!t.server.equals(lib.server)){toast("Connect your library first");return;}
-                Uri link=Uri.parse("plezy://play").buildUpon().appendQueryParameter("server",lib.server).appendQueryParameter("id",t.id).build();
-                if(!openApp(PLEZY,link)){
+                Uri link=plezy.link(t);
+                if(link==null){panels.open(Panels.PLAYER_PROFILE);return;}
+                if(!profileApps.visible(PLEZY)||!openApp(PLEZY,link)){
+                    if(link.getQueryParameter("profile")!=null){toast("Check your Plezy profile in Your services");return;}
                     Uri target=Uri.parse("plex://watch/video").buildUpon().appendQueryParameter("uri",
                         "server://"+lib.server+"/com.plexapp.plugins.library/library/metadata/"+t.id).build();
-                    if(!openApp(PLEX,target)){
-                        if(all.containsKey(PLEX))launch(PLEX);
+                    if(!profileApps.visible(PLEX)||!openApp(PLEX,target)){
+                        if(profileApps.visible(PLEX))launch(PLEX);
                         else toast("Install Plezy or Plex to watch this title");
                     }
                 }
@@ -811,7 +828,7 @@ public class Home extends Activity {
     };
     void openDashboard(){
         if(guard.handles()||guard.locked||welcome.visible||pin!=null||google.step!=GoogleLogin.Step.OFF||
-            voice.showing()||panels.mode==Panels.PASSWORD||panels.mode==Panels.PROMPT||panels.mode==Panels.MODE_TEST||
+            voice.showing()||panels.mode==Panels.PASSWORD||panels.mode==Panels.PLAYER_NAME||panels.mode==Panels.PROMPT||panels.mode==Panels.MODE_TEST||
             panels.mode==Panels.ACCOUNT||panels.mode==Panels.MOVE||panels.mode==Panels.QUICK_EDIT)return;
         interacted();panels.open(Panels.ACCOUNT);
     }
@@ -862,6 +879,7 @@ public class Home extends Activity {
             panels.push(Panels.QUICK_EDIT);
         }
         else if(panels.mode==Panels.PASSWORD){panels.devices.passwordPress(true);refresh();}
+        else if(panels.mode==Panels.PLAYER_NAME){plezy.input.press(true);refresh();}
         else if(!overlay()&&page==SEARCH&&finder.area==Finder.KEYS){interacted();finder.commitKey(true);}
         else if(panels.mode==0&&pin==null&&google.step==GoogleLogin.Step.OFF)navigate(MENU);
     };
@@ -905,9 +923,12 @@ public class Home extends Activity {
             }
             return true;
         }
-        if(panels.mode==Panels.PASSWORD&&key!=KeyEvent.KEYCODE_VOLUME_UP&&key!=KeyEvent.KEYCODE_VOLUME_DOWN&&key!=KeyEvent.KEYCODE_VOLUME_MUTE){
+        if((panels.mode==Panels.PASSWORD||panels.mode==Panels.PLAYER_NAME)&&key!=KeyEvent.KEYCODE_VOLUME_UP&&key!=KeyEvent.KEYCODE_VOLUME_DOWN&&key!=KeyEvent.KEYCODE_VOLUME_MUTE){
             if(key==KeyEvent.KEYCODE_DEL||e.isPrintingKey()){
-                if(down){panels.devices.input.type(key==KeyEvent.KEYCODE_DEL?-1:e.getUnicodeChar());refresh();}
+                if(down){
+                    TvKeys input=panels.mode==Panels.PASSWORD?panels.devices.input:plezy.input;
+                    input.type(key==KeyEvent.KEYCODE_DEL?-1:e.getUnicodeChar());refresh();
+                }
                 return true;
             }
         }

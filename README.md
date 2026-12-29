@@ -45,7 +45,15 @@ The helper is an optional offline accessibility service. Android sends it remote
 
 [Mac and Linux](docs/INSTALL.md#mac-and-linux) · [Portable kit](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Portable.zip) · [Manual install](docs/INSTALL.md#manual-installation) · [Verify your download](docs/INSTALL.md#verify-a-download)
 
-## Quick settings in 1.3.2
+## Share one TV
+
+Hold **Menu**, select the profile picture and choose **Add account**. A second viewer can turn off **Include YouTube**, sign in with their own Google account and scan their own Plex QR. Switching profiles changes Continue watching, Library, watchlists, searches and subscriptions together.
+
+Use **Settings → Apps → Apps on this profile** to choose which apps you see. Each viewer has their own app order, Home pins and Quick Settings shortcuts. Uninstalling an app removes it for everyone.
+
+On shared TVs, compatible Plezy versions can open the matching Plex Home profile. For YouTube and the official Plex app, choose the viewer inside the player before watching. [Set up profiles, player matching and PINs](docs/PERSONALISE.md#share-a-tv)
+
+## Quick settings
 
 Hold **Menu** to see the connection status, audio output, remote battery when available and recent app installs and updates. Select a notice to open the app’s details. **Clear all** stays at the top right and dims when there’s nothing to clear.
 

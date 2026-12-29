@@ -1156,10 +1156,25 @@ final class Screen extends View {
             box(x,y,w,70,15,selected?accent:label.equals("search")?0x65ffffff:
                 label.length()>1?0x38ffffff:0x19ffffff);
             c.save();c.translate(x+w/2,y+35);c.scale(1.18f,1.18f);
-            if(password&&"search".equals(label))center("Join",0,6.5f,20,color,medium);
+            if(password&&"search".equals(label))center(keys==h.plezy.input?"Save":"Join",0,6.5f,20,color,medium);
             else keySymbol(label,0,0,color,keys.shift);c.restore();
             if(row==0&&!keys.symbols)right(TvKeys.NUM[0].substring(col,col+1),x+w-9,y+19,15,selected?0xff4e4e4e:0xffc6c6c6,regular);
         }
+    }
+    void playerEntry(Panels menu){
+        TvKeys keys=h.plezy.input;
+        softBackground();
+        text(menu.heading,108,108,34,WHITE,medium);
+        sheet(104,142,1072,77,25);
+        symbols.draw("person",149,180,27,accent);
+        float pos=measure(keys.query.substring(0,keys.cursor),23,regular),start=183-Math.max(0,pos-953);
+        c.save();c.clipRect(178,150,1150,210);
+        if(keys.query.isEmpty())text("Name shown in Plezy",187,188,23,MUTED,regular);
+        else text(keys.query,start,188,23,WHITE,regular);
+        box(start+pos,165,2,28,1,accent);c.restore();
+        sheet(104,250,1072,429,31);
+        text("Use a unique name from Plezy’s profile picker",135,303,21,MUTED,medium);
+        keyGrid(keys,true,true);
     }
     void wifiEntry(Panels menu){
         TvKeys keys=menu.devices.input;
@@ -1704,6 +1719,7 @@ final class Screen extends View {
         if(menu.mode==Panels.ACCOUNT){quick.draw(menu,speed);return;}
         if(menu.mode==Panels.QUICK_EDIT){quick.edit(menu,speed);return;}
         if(menu.mode==Panels.PASSWORD){wifiEntry(menu);return;}
+        if(menu.mode==Panels.PLAYER_NAME){playerEntry(menu);return;}
         if(menu.mode==Panels.PROMPT){updatePrompt(menu,speed);return;}
         if(DialogView.used(menu.mode)){dialogs.draw(speed);return;}
         float x=782+(1-speed)*115;
@@ -1716,7 +1732,7 @@ final class Screen extends View {
         if(headIcon)miniApp(menu.app,x+33,50,71,40);
         text(fit(menu.heading,headIcon?306:hasMedia?355:407,27,medium),x+(headIcon?118:hasMedia?86:32),82,27,WHITE,medium);
         float y=menu.sub.isEmpty()?115:paragraph(menu.sub,x+32,120,407,18,0xffd2dce8,regular,menu.mode==Panels.ABOUT||menu.mode==Panels.REMOTE?17:menu.mode==Panels.UPDATE?12:5,24)+12;
-        float rowHeight=menu.mode==Panels.PINS||menu.mode==Panels.APP_UPDATES||menu.mode==Panels.MANAGE_APPS||menu.mode==Panels.QUICK_APPS?62:57;
+        float rowHeight=menu.mode==Panels.PINS||menu.mode==Panels.PROFILE_APPS||menu.mode==Panels.APP_UPDATES||menu.mode==Panels.MANAGE_APPS||menu.mode==Panels.QUICK_APPS?62:57;
         int count=Math.max(1,(int)((671-y)/rowHeight));
         float shift=Math.max(0,Math.min(menu.index-2,menu.rows.size()-count));
         drawerScroll=ease(drawerScroll,shift*rowHeight,50);

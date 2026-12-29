@@ -88,7 +88,7 @@ final class ProfileGuard {
     }
     private void removeProfile(){
         if(!h.accounts.linked())return;
-        h.tube.purge(h.accounts.active);h.accounts.remove();h.accountChanged();
+        h.lib.disconnect();h.tube.purge(h.accounts.active);h.accounts.remove();h.accountChanged();
         if(!showGuest())lock();
         else h.toast("Profile removed");
     }

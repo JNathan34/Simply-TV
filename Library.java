@@ -17,7 +17,7 @@ final class Library {
     static final String API="https://plex.tv/api/v2/";
     final Home home;
     final SharedPreferences prefs;
-    final String client;
+    volatile PlexProfile profile;
     Bitmap pairingQR;
     private boolean pairingSecure;
     final ExecutorService io=Executors.newFixedThreadPool(3);
@@ -53,14 +53,15 @@ final class Library {
     ArrayList<Title> rated=new ArrayList<>();
     ArrayList<Title> recommended=new ArrayList<>();
     String movieSection="";
-    private File snapshot(){return new File(home.getCacheDir(),"library-v5.json");}
     void restore(){
         if(!linked())return;
         final int startEpoch=epoch;
+        final PlexProfile source=profile;
         io.execute(()->{
             try{
-                File file=snapshot();if(!file.exists()||file.length()>3000000)return;
+                File file=source.snapshot;if(!file.exists()||file.length()>3000000)return;
                 JSONObject data=new JSONObject(new String(java.nio.file.Files.readAllBytes(file.toPath()),"UTF-8"));
+                if(!source.client.equals(data.optString("client",source.client)))return;
                 // Parse and index the snapshot on the library worker. The main thread
                 // only swaps the lists if the matching server is still active.
                 String cachedServer=data.optString("server");
@@ -73,7 +74,7 @@ final class Library {
                     item.key();item.family();item.genres();
                 }
                 home.runOnUiThread(()->{
-                    if(home.isDestroyed()||!linked()||!recent.isEmpty()||!movies.isEmpty()||epoch>startEpoch+1)return;
+                    if(home.isDestroyed()||profile!=source||!linked()||!recent.isEmpty()||!watching.isEmpty()||!movies.isEmpty()||epoch>startEpoch+1)return;
                     if(!server.isEmpty()&&!server.equals(cachedServer))return;
                     server=cachedServer;recent=added;sections=sources;watching=next;
                     movieSection=data.optString("movieSection","");recommended=picks;
@@ -82,25 +83,24 @@ final class Library {
             }catch(Exception ignored){}
         });
     }
-    synchronized void storeSnapshot(int e,String id,List<Title> added,List<Title> watching,List<Title> films,List<Title> tv,List<Title> best,Map<String,String> sources,String section,List<Title> picks){
+    synchronized void storeSnapshot(PlexProfile source,int e,String id,List<Title> added,List<Title> watching,List<Title> films,List<Title> tv,List<Title> best,Map<String,String> sources,String section,List<Title> picks){
         try{
-            if(epoch!=e||!linked())return;
-            byte[] raw=new JSONObject().put("server",id).put("sections",WatchSources.snapshot(sources)).put("recent",Title.pack(added)).put("resume",Title.pack(watching))
+            if(profile!=source||epoch!=e||!linked())return;
+            byte[] raw=new JSONObject().put("client",source.client).put("server",id).put("sections",WatchSources.snapshot(sources)).put("recent",Title.pack(added)).put("resume",Title.pack(watching))
                 .put("movieSection",section).put("recommended",Title.pack(picks))
                 .put("movies",Title.pack(films)).put("shows",Title.pack(tv)).put("rated",Title.pack(best)).toString().getBytes("UTF-8");
-            android.util.AtomicFile file=new android.util.AtomicFile(snapshot());FileOutputStream out=file.startWrite();
+            android.util.AtomicFile file=new android.util.AtomicFile(source.snapshot);FileOutputStream out=file.startWrite();
             try{
                 out.write(raw);
-                if(epoch==e&&linked()){
-                    file.finishWrite(out);
-                    new android.util.AtomicFile(new File(home.getCacheDir(),"library-v4.json")).delete();
-                }else file.failWrite(out);
+                if(profile==source&&epoch==e&&linked())file.finishWrite(out);
+                else file.failWrite(out);
             }
             catch(Exception failure){file.failWrite(out);}
         }catch(Exception ignored){}
     }
     void browse(int e,String url,String key){
         browsing=true;
+        final PlexProfile source=profile;
         String selected=server;
         io.execute(()->{
             ArrayList<Title> films=new ArrayList<>(),series=new ArrayList<>(),best=new ArrayList<>();
@@ -108,7 +108,7 @@ final class Library {
             LinkedHashMap<String,String> found=new LinkedHashMap<>();
             String primary="";
             try{
-                JSONArray sections=new JSONObject(json(url+"/library/sections",key,false))
+                JSONArray sections=new JSONObject(json(source,url+"/library/sections",key,false))
                     .getJSONObject("MediaContainer").getJSONArray("Directory");
                 found.putAll(WatchSources.parse(sections));
                 primary=HomePicks.movieSection(sections);
@@ -134,18 +134,18 @@ final class Library {
                     used++;
                     String path=url+"/library/sections/"+id+"/all?X-Plex-Container-Start=0&";
                     try{
-                        for(Title t:getItems(path+"sort=addedAt%3Adesc&X-Plex-Container-Size=48",key)){
+                        for(Title t:getItems(source,path+"sort=addedAt%3Adesc&X-Plex-Container-Size=48",key)){
                             if(dest.size()<72){t.server=selected;t.section=id;dest.add(t);}
                         }
                     }catch(Exception ignored){}
                     try{
-                        for(Title t:getItems(path+"sort=rating%3Adesc&X-Plex-Container-Size=24",key)){
+                        for(Title t:getItems(source,path+"sort=rating%3Adesc&X-Plex-Container-Size=24",key)){
                             t.server=selected;t.section=id;best.add(t);
                         }
                     }catch(Exception ignored){}
                 }
                 if(epoch==e&&!primary.isEmpty()){
-                    String body=json(url+"/hubs/sections/"+primary+"?count=12&includeStations=0",key,false);
+                    String body=json(source,url+"/hubs/sections/"+primary+"?count=12&includeStations=0",key,false);
                     picks.addAll(HomePicks.recommended(new JSONObject(body),selected,primary));
                 }
             }catch(Exception ignored){}
@@ -154,7 +154,7 @@ final class Library {
                 if(!films.isEmpty()||!series.isEmpty()){
                     movies=films;shows=series;rated=best;movieSection=chosen;recommended=picks;
                     ArrayList<Title> a=recent,b=watching;
-                    io.execute(()->storeSnapshot(e,selected,a,b,films,series,best,found,chosen,picks));
+                    io.execute(()->storeSnapshot(source,e,selected,a,b,films,series,best,found,chosen,picks));
                     home.loaded();
                 }
                 browsing=false;
@@ -162,18 +162,21 @@ final class Library {
         });
     }
     void search(String query,int request) {
-        int e=epoch;
-        if(base==null||access==null){home.results(query,request,new ArrayList<Title>());return;}
+        final int e=epoch;
+        final PlexProfile source=profile;
+        final String url=base,token=access,id=server;
+        if(url==null||token==null){home.results(query,request,new ArrayList<Title>());return;}
         io.execute(()->{
             ArrayList<Title> results=new ArrayList<>();
             try {
-                for(Title t:getItems(base+"/search?query="+URLEncoder.encode(query,"UTF-8")+
-                    "&X-Plex-Container-Size=40",access)){t.server=server;results.add(t);}
+                for(Title t:getItems(source,url+"/search?query="+URLEncoder.encode(query,"UTF-8")+
+                    "&X-Plex-Container-Size=40",token)){t.server=id;results.add(t);}
             } catch(Exception ignored){}
             ui(e,()->home.results(query,request,results));
         });
     }
     void details(Title title,int request) {
+        final PlexProfile source=profile;
         final String url=base,token=access;
         final int e=epoch;
         if(url==null||token==null||!title.server.equals(server)||FilmInfo.numeric(title.id).isEmpty())return;
@@ -181,27 +184,27 @@ final class Library {
             FilmInfo info=new FilmInfo(title);
             String path=url+"/library/metadata/"+title.id;
             try{
-                info.read(new JSONObject(json(path+"?includeExtras=1&includeRelated=1",token,false)).getJSONObject("MediaContainer"));
+                info.read(new JSONObject(json(source,path+"?includeExtras=1&includeRelated=1",token,false)).getJSONObject("MediaContainer"));
             }catch(Exception ignored){}
             if(epoch!=e||home.details.ticket!=request)return;
             try{
                 String actor=info.actorPath();
-                if(!actor.isEmpty())info.readTitles(new JSONObject(json(url+actor,token,false))
+                if(!actor.isEmpty())info.readTitles(new JSONObject(json(source,url+actor,token,false))
                     .getJSONObject("MediaContainer").optJSONArray("Metadata"),true);
             }catch(Exception ignored){}
             if(epoch!=e||home.details.ticket!=request)return;
             if(info.similar.isEmpty())try{
-                info.readHubs(new JSONObject(json(path+"/related?count=12",token,false)).getJSONObject("MediaContainer"));
+                info.readHubs(new JSONObject(json(source,path+"/related?count=12",token,false)).getJSONObject("MediaContainer"));
             }catch(Exception ignored){}
             ui(e,()->home.details.apply(info,request));
         });
     }
     Library(Home h) {
         home=h; prefs=h.pref;
-        client=prefs.getString("uuid",UUID.randomUUID().toString());
-        prefs.edit().putString("uuid",client).apply();
+        PlexProfile.migrate(h);
+        profile=new PlexProfile(h);
     }
-    boolean linked(){return prefs.contains("account");}
+    boolean linked(){return profile.linked()&&profile.owner.equals(home.accounts.active);}
     void ui(int e,Runnable r){home.runOnUiThread(()->{if(e==epoch&&!home.isDestroyed()){r.run();home.refresh();}});}
     SecretKey secret() throws Exception {
         KeyStore k=KeyStore.getInstance("AndroidKeyStore"); k.load(null);
@@ -215,9 +218,6 @@ final class Library {
         Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.ENCRYPT_MODE,secret());
         return Base64.encodeToString(c.getIV(),2)+"."+Base64.encodeToString(c.doFinal(token.getBytes("UTF-8")),2);
-    }
-    String readAccount() throws Exception {
-        return unprotect(prefs.getString("account",""));
     }
     String unprotect(String stored) throws Exception {
         String[] fields=stored.split("[.]");
@@ -258,12 +258,13 @@ final class Library {
         }catch(Exception ignored){}
         return 2;
     }
-    okhttp3.Response open(String address,String token,boolean post,boolean image) throws Exception {
+    okhttp3.Response open(PlexProfile source,String address,String token,boolean post,boolean image) throws Exception {
+        if(source!=profile)throw new InterruptedIOException();
         URL url=new URL(address);
         if(!"https".equals(url.getProtocol())||url.getUserInfo()!=null)throw new IOException();
         okhttp3.Request.Builder r=new okhttp3.Request.Builder().url(url)
             .header("Accept",image?"image/*":"application/json")
-            .header("X-Plex-Client-Identifier",client).header("X-Plex-Product","Simply TV")
+            .header("X-Plex-Client-Identifier",source.client).header("X-Plex-Product","Simply TV")
             .header("X-Plex-Device-Name","Fire TV").header("X-Plex-Platform","Android")
             .header("X-Plex-Version",home.updates.current);
         if(token!=null)r.header("X-Plex-Token",token);
@@ -272,8 +273,8 @@ final class Library {
         if(!response.isSuccessful()){int status=response.code();response.close();throw new IOException("HTTP "+status);}
         return response;
     }
-    String json(String address,String token,boolean post) throws Exception {
-        try(okhttp3.Response response=open(address,token,post,false);
+    String json(PlexProfile source,String address,String token,boolean post) throws Exception {
+        try(okhttp3.Response response=open(source,address,token,post,false);
             InputStream in=response.body().byteStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()){
             byte[] buf=new byte[8192];int n;
             while((n=in.read(buf))!=-1){if(out.size()>8000000)throw new IOException();out.write(buf,0,n);}
@@ -286,20 +287,24 @@ final class Library {
         if(pairingSecure)home.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         pairingSecure=false;
     }
-    void cancel(){epoch++;busy=false;finishPairing();status="";}
+    void cancel(){epoch++;busy=browsing=false;finishPairing();status="";}
+    void profile(){
+        cancel();http.dispatcher().cancelAll();lan.clear();home.plezy.clear();
+        profile=new PlexProfile(home);
+        // Detach lists instead of mutating data still owned by a snapshot writer.
+        recent=new ArrayList<>();watching=new ArrayList<>();sections=new LinkedHashMap<>();resume=new ArrayList<>();
+        movies=new ArrayList<>();shows=new ArrayList<>();rated=new ArrayList<>();recommended=new ArrayList<>();
+        movieSection=server=stage=failure="";base=access=null;
+    }
     void disconnect(){
-        cancel();prefs.edit().remove("account").remove("server").apply();
-        recent.clear();watching.clear();sections.clear();resume.clear();movies.clear();shows.clear();rated.clear();browsing=false;
-        movieSection="";recommended.clear();
-        synchronized(this){
-            new android.util.AtomicFile(snapshot()).delete();
-            new android.util.AtomicFile(new File(home.getCacheDir(),"library-v4.json")).delete();
-        }
+        cancel();
+        synchronized(this){profile.forget(prefs);}
         home.art.clearPrivate();
-        server="";base=null;access=null;
+        profile();home.services.shared.clear();
     }
     void pair(){
-        if(busy)return;
+        if(busy||linked())return;
+        final PlexProfile source=profile;
         finishPairing();
         int flag=android.view.WindowManager.LayoutParams.FLAG_SECURE;
         pairingSecure=(home.getWindow().getAttributes().flags&flag)==0;
@@ -308,7 +313,7 @@ final class Library {
         home.refresh();
         io.execute(()->{
             try{
-                JSONObject pin=new JSONObject(json(API+"pins?strong=false",null,true));
+                JSONObject pin=new JSONObject(json(source,API+"pins?strong=false",null,true));
                 String code=pin.getString("code");
                 Bitmap qr=GoogleLogin.makeQR(PlexLink.auth(code));
                 long expires=android.os.SystemClock.elapsedRealtime()+Math.min(900,pin.optInt("expiresIn",300))*1000L;
@@ -317,13 +322,15 @@ final class Library {
                     Thread.sleep(Math.min(2200,Math.max(1,expires-android.os.SystemClock.elapsedRealtime())));
                     if(e!=epoch)return;
                     JSONObject p;
-                    try{p=new JSONObject(json(API+"pins/"+pin.getLong("id"),null,false));}
+                    try{p=new JSONObject(json(source,API+"pins/"+pin.getLong("id"),null,false));}
                     catch(IOException offline){continue;}
                     if(p.isNull("authToken")||p.optString("authToken").isEmpty())continue;
                     String encrypted=protect(p.getString("authToken"));
                     ui(e,()->{
-                        prefs.edit().putString("account",encrypted).apply();
-                        finishPairing();busy=false;sync();
+                        if(profile!=source||!source.owner.equals(home.accounts.active))return;
+                        source.link(prefs,encrypted);profile=new PlexProfile(home);
+                        home.services.shared.clear();
+                        finishPairing();busy=false;sync();home.plezy.identify();
                     });
                     return;
                 }
@@ -331,8 +338,8 @@ final class Library {
             ui(e,()->{finishPairing();busy=false;home.pin="";status="The code expired or Plex is offline.";});
         });
     }
-    ArrayList<Title> getItems(String url,String key) throws Exception {
-        JSONObject data=new JSONObject(json(url,key,false)).getJSONObject("MediaContainer");
+    ArrayList<Title> getItems(PlexProfile source,String url,String key) throws Exception {
+        JSONObject data=new JSONObject(json(source,url,key,false)).getJSONObject("MediaContainer");
         JSONArray items=data.optJSONArray("Metadata");
         ArrayList<Title> out=new ArrayList<>();
         for(int i=0;items!=null&&i<items.length()&&out.size()<72;i++){
@@ -344,12 +351,14 @@ final class Library {
     volatile String base,access;
     void sync(){
         if(!linked()||busy)return;
+        final PlexProfile source=profile;
         busy=true;failure=""; int e=++epoch;status="Refreshing Plex…";
         io.execute(()->{
             String error="Plex unavailable. Check your network or relink.";
             try{
                 stage="resources";
-                JSONArray resources=new JSONArray(json(API+"resources?includeHttps=1&includeRelay=1",readAccount(),false));
+                JSONArray resources=new JSONArray(json(source,API+"resources?includeHttps=1&includeRelay=1",unprotect(source.sealed),false));
+                if(epoch!=e)return;
                 error="No secure Plex server available. Select to retry.";
                 ArrayList<JSONObject> servers=new ArrayList<>();
                 for(int i=0;i<resources.length();i++){
@@ -370,12 +379,12 @@ final class Library {
                         try{
                             stage="recent "+serverNumber+"/"+servers.size()+" pass "+pass+" connection "+i;
                             String limit="?X-Plex-Container-Start=0&X-Plex-Container-Size=72";
-                            ArrayList<Title> added=getItems(url+"/library/recentlyAdded"+limit,key);
+                            ArrayList<Title> added=getItems(source,url+"/library/recentlyAdded"+limit,key);
                             stage="continue";
                             ArrayList<Title> watching;
-                            try{watching=getItems(url+"/hubs/continueWatching/items?X-Plex-Container-Start=0&X-Plex-Container-Size=72",key);}
+                            try{watching=getItems(source,url+"/hubs/continueWatching/items?X-Plex-Container-Start=0&X-Plex-Container-Size=72",key);}
                             catch(Exception ex){
-                                try{watching=getItems(url+"/library/onDeck"+limit,key);}
+                                try{watching=getItems(source,url+"/library/onDeck"+limit,key);}
                                 catch(Exception unavailable){watching=new ArrayList<>();}
                             }
                             if(added.size()+watching.size()==0){error="No films or shows found in Plex.";continue;}
@@ -402,10 +411,10 @@ final class Library {
             ui(e,()->{status=message;busy=false;home.loaded();});
         });
     }
-    byte[] picture(String address,String key,String path,int w,int h,boolean logo) throws Exception {
+    byte[] picture(PlexProfile source,String address,String key,String path,int w,int h,boolean logo) throws Exception {
         if(address==null||key==null||!path.startsWith("/library/")||path.contains("?")||path.contains(".."))return null;
         String q="/photo/:/transcode?width="+w+"&height="+h+(logo?"&format=png":"&minSize=1&upscale=1")+
             "&url="+URLEncoder.encode(path,"UTF-8");
-        try(okhttp3.Response res=open(address+q,key,false,true)){return Artwork.read(res,logo?1200000:4500000);}
+        try(okhttp3.Response res=open(source,address+q,key,false,true)){return Artwork.read(res,logo?1200000:4500000);}
     }
 }

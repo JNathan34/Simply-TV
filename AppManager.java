@@ -99,8 +99,7 @@ final class AppManager {
     private void show(Panels p,String pkg){p.app=pkg;p.push(APP_INFO);}
     void list(Panels p){
         p.heading="Your apps";
-        ArrayList<String> list=h.catalog.gridOrder();
-        list.sort((a,b)->h.all.get(a).name.compareToIgnoreCase(h.all.get(b).name));
+        ArrayList<String> list=h.profileApps.installed();
         for(String pkg:list){
             Entry e=entries.get(pkg);
             String version=e==null?"":e.version;
@@ -126,6 +125,7 @@ final class AppManager {
             p.option("App updates",()->p.push(APP_UPDATES));p.icon("download");
         }
         if(e!=null&&!e.system&&!StoreData.shop(pkg)&&!pkg.equals(Home.LIVE)&&e.name.equals(app.real)&&!pkg.equals(h.getPackageName())){
+            p.sub+=(p.sub.isEmpty()?"":"   ·   ")+"Uninstalling affects all profiles";
             p.option("Uninstall",()->{
                 if(!h.open(new Intent(Intent.ACTION_DELETE,Uri.fromParts("package",app.real,null))))
                     h.toast("Uninstall isn’t available for this app.");

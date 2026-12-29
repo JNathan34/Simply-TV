@@ -12,7 +12,7 @@ final class Panels {
         WIFI_ALLOW=50,BT_ALLOW=51,INSTALL_ALLOW=52,ACCOUNT_LOCK=53,LOCK_TIME=54,DRIVE=55,
         ERASE=56,ERASE_CONFIRM=57,HOME_BUTTON=58,SEARCH_SERVICES=59,RESTORE_LAYOUT=60,REPLACE_LAYOUT=61,APP_UPDATES=62,
         TOP_TABS=63,APPEARANCE=64,SHORTCUTS=65,PHONE=66,PROFILE_DETAILS=67,MANAGE_APPS=68,APP_INFO=69,
-        QUICK_EDIT=70,QUICK_APPS=72,QUICK_CONTROLS=73;
+        QUICK_EDIT=70,QUICK_APPS=72,QUICK_CONTROLS=73,PLAYER_PROFILE=74,PLAYER_NAME=75,PROFILE_APPS=76,LINK_PLEX=77;
     static final String CHART_TOGGLE="Trending on YouTube";
     long drawMinute=-1,lastStatus;
     int quickTile=1,alertCount;
@@ -131,6 +131,11 @@ final class Panels {
         if(h.updates.available())alert("release."+h.updates.version(),"Software update",h.updates.summary(),"download",h.getPackageName(),()->push(UPDATE));
         if(link.equals("Offline"))alert("offline","No connection","Open network settings","wifi",()->push(NETWORK));
         else cleared.remove("offline");
+        if(h.lib.profile.needsLink(h.pref))alert("plex","Connect Plex","Use your own Plex account on this profile","library",PLEX,()->{
+            if(h.floating()){((QuickOverlay)h).route(LINK_PLEX);return;}
+            close();h.shortcut("library");
+        });
+        else cleared.remove("plex");
         if(h.tube.relink())alert("youtube","Reconnect YouTube","Refresh your connection","play",Home.YOUTUBE,()->push(YOUTUBE));
         else cleared.remove("youtube");
         try{
@@ -177,6 +182,7 @@ final class Panels {
             return;
         }
         if(mode==PASSWORD){devices.passwordKey(key);return;}
+        if(mode==PLAYER_NAME){h.plezy.key(key);return;}
         if(!devices.nearby.busyText().isEmpty()||mode==UPDATE&&h.updates.busy()||
             mode==WATCH&&h.lib.sections.isEmpty()&&(h.lib.busy||h.lib.browsing)){
             if(key==BACK||key==LEFT||key==MENU)previous();
@@ -229,7 +235,7 @@ final class Panels {
     void pin(String pkg){
         if(!h.all.containsKey(pkg))return;
         if(h.fav.contains(pkg)){
-            if(h.fav.size()==1){h.toast("Keep at least one favourite app");return;}
+            if(h.homeApps().size()==1){h.toast("Keep at least one favourite app");return;}
             h.fav.remove(pkg);h.unpinned.add(pkg);
         }else{h.unpinned.remove(pkg);h.fav.add(pkg);}
         h.save();
@@ -239,6 +245,8 @@ final class Panels {
         boolean linked=h.accounts.linked();
         switch(mode){
             case ACCOUNT:quick();break;
+            case PLAYER_PROFILE:h.plezy.menu(this);break;
+            case PLAYER_NAME:heading="Plezy profile name";break;
             case QUICK_EDIT:case QUICK_APPS:case QUICK_CONTROLS:dashboard.build();break;
             default:if(devices.current())devices.build();break;
             case MOVE:case PROMPT:case PHONE:return;
@@ -280,7 +288,7 @@ final class Panels {
                 if(!h.lib.resume.isEmpty()){
                     option("Continue watching",()->h.jump("Continue watching"));icon("history");
                 }
-                if(h.services.shown(Home.YOUTUBE)){
+                if(h.tube.visible()&&h.services.shown(Home.YOUTUBE)){
                     option("YouTube",()->h.jump(Catalog.NEW_VIDEO_ROW));icon("play");
                 }
                 option("Your apps",()->h.jump(Catalog.APPS_ROW));icon("dots");
@@ -314,12 +322,14 @@ final class Panels {
             case PROFILE_DETAILS:
                 heading=h.accounts.name;
                 if(!linked){option("Back",this::previous);break;}
+                option("Apps on this profile",()->push(PROFILE_APPS));icon("dots");
+                option("Your services",()->push(SOURCES));icon("services");
                 h.guard.pinOptions(this);
                 option("Remove from this TV",()->push(REMOVE));icon("trash");
                 break;
             case REMOVE:
                 heading="Remove profile?";
-                sub="Clears this profile, YouTube connection, recently opened videos and preferences from this TV. Your Google account stays intact.";
+                sub="Clears this profile’s Plex and YouTube links, watchlist and preferences on this TV. Other profiles keep their connections.";
                 option("Keep profile",this::previous);
                 option("Remove from this TV",h.guard::confirmRemove);break;
             case HOME_BUTTON:
@@ -349,8 +359,8 @@ final class Panels {
                 option("Reset layout",()->{
                     h.tabs.flags=Navigation.DEFAULT;h.landing=FOR_YOU;h.theme=0;h.size=1;h.spotlight=0;h.showClock=h.reduceMotion=h.appsFirst=false;
                     h.showBadges=false;
-                    h.showSpotlight=h.showRecent=h.showResume=h.rotate=h.youtubePicks=true;
-                    h.wallpapers.reset();h.unpinned.clear();h.simple=false;h.pref.edit().remove("simpleMode").remove("homeUnpinned").remove("fav").remove("appOrder")
+                    h.showSpotlight=h.showRecent=h.showResume=h.rotate=true;h.tube.setPicks(true);
+                    h.wallpapers.reset();h.unpinned.clear();h.simple=false;h.pref.edit().remove("simpleMode").remove(h.profileApps.key("homeUnpinned")).remove(h.profileApps.key("fav")).remove(h.profileApps.key("appOrder")).remove(h.profileApps.key("appsHidden"))
                         .remove(h.accounts.prefix()+"recentApps").remove(h.accounts.prefix()+"appLaunches").apply();h.fav.clear();h.scan();h.catalog.resetRows();h.save();h.resetHome();h.toast("Layout restored");
                 });break;
             case SEARCH_SERVICES:
@@ -361,39 +371,51 @@ final class Panels {
                 option("Done",this::previous);
                 break;
             case SOURCES:
-                heading="Your services";sub="Choose your Library services. Press Menu on a video to add its channel.";
+                heading="Your services";
+                sub=h.lib.profile.needsLink(h.pref)?"Link Plex again to keep each profile’s library separate.":
+                    linked?"For "+h.accounts.name+" only. Streaming apps manage their own sign-ins.":"Everyone using Guest can see these rows.";
+                option(h.lib.linked()?"Refresh Plex":"Connect Plex",()->{close();h.shortcut("library");});icon("library");appIcon(Home.PLEX);
                 if(h.lib.linked()){option("Continue watching",()->push(WATCH));icon("library");}
-                if(h.services.supports(Home.YOUTUBE)){
-                    value("YouTube subscriptions",h.tube.hasSetup()?h.tube.busy?"Syncing…":"On":linked?"Allow":"Off",
+                if(h.plezy.available()){
+                    value("Plezy profile",h.plezy.label(),()->push(PLAYER_PROFILE));icon("person");appIcon(Home.PLEZY);
+                }
+                if(h.all.containsKey(Home.YOUTUBE)||h.tube.hasSetup()||!h.tube.visible()){
+                    value("YouTube",!h.tube.visible()?"Off":h.tube.hasSetup()?h.tube.busy?"Syncing…":"Connected":"Options",
                         ()->push(YOUTUBE));icon("play");appIcon(Home.YOUTUBE);
                 }
-                toggle("YouTube in top picks",h.youtubePicks,()->{h.youtubePicks=!h.youtubePicks;h.save();});icon("like");
                 toggle("UK programme guide",h.discover.guideOn(),()->{
                     h.pref.edit().putBoolean(h.discover.local("guide"),!h.discover.guideOn()).apply();h.discover.sync(true);h.loaded();
                 });icon("guide");
                 value("Search services",h.finder.listings.enabled()?"TVmaze on":"TVmaze off",()->push(SEARCH_SERVICES));icon("search-apps");
-                if(h.pref.contains("nativeSearch")&&h.services.shown(Home.YOUTUBE))
-                    {toggle(CHART_TOGGLE,h.services.chartOn(),h.services::toggleChart);icon("entertainment");}
                 for(String id:new String[]{NETFLIX,PRIME})if(h.services.shown(id)){
                     toggle(h.services.label(id)+" releases",h.services.enabled(id),()->h.services.toggle(id));
                     icon("play");appIcon(id);
                 }
-                for(int i=0;i<Discover.CHANNELS.length;i++){
+                if(h.tube.visible())for(int i=0;i<Discover.CHANNELS.length;i++){
                     int n=i;toggle(Discover.CHANNELS[n],h.discover.enabled(n),()->h.discover.toggleChannel(Discover.IDS[n],Discover.CHANNELS[n]));icon("play");appIcon(Home.YOUTUBE);
                 }
-                for(Map.Entry<String,String> channel:h.discover.personal.entrySet())
+                if(h.tube.visible())for(Map.Entry<String,String> channel:h.discover.personal.entrySet())
                     {toggle(channel.getValue(),true,()->h.discover.toggleChannel(channel.getKey(),channel.getValue()));icon("play");appIcon(Home.YOUTUBE);}
-                option(h.lib.linked()?"Refresh Plex":"Connect Plex",()->{close();h.shortcut("library");});icon("library");appIcon(Home.PLEX);
                 if(h.lib.linked()){option("Disconnect Plex",()->push(DISCONNECT));icon("undo");}
                 option("Refresh all services",()->{close();h.discover.sync(true);h.tube.sync(true);h.lib.sync();h.toast("Refreshing your services");});icon("refresh");
                 break;
             case YOUTUBE:
-                heading="YouTube subscriptions";
+                heading="YouTube";
+                toggle("Show YouTube on this profile",h.tube.visible(),h.tube::toggleVisible);
+                if(!h.tube.visible()){
+                    sub="YouTube rows, search and sync are off. The app is still available in Apps.";
+                    if(h.pref.contains(h.accounts.prefix()+"yt.grant")||h.pref.getBoolean(h.accounts.prefix()+"yt.expired",false))
+                        option("Disconnect YouTube",()->push(YT_REMOVE));
+                    break;
+                }
                 boolean connected=h.tube.hasSetup();
                 sub=connected?h.tube.status()+"\nPicks come from your subscriptions. YouTube Home stays in the app.":
                     "Allow this Google profile to show uploads from your subscriptions. Anyone using this profile can see them.";
                 if(!linked)option("Choose a Google profile",()->push(PROFILES));
                 else if(!connected)option("Allow with Google",()->h.google.start(true));
+                toggle("YouTube in top picks",h.tube.picks(),()->{h.tube.setPicks(!h.tube.picks());h.loaded();});
+                if(h.pref.contains("nativeSearch")&&h.services.shown(Home.YOUTUBE))
+                    toggle(CHART_TOGGLE,h.services.chartOn(),h.services::toggleChart);
                 if(connected){
                     if(!h.tube.subscriptions.isEmpty())value("All subscriptions",Integer.toString(h.tube.subscriptions.size()),()->push(SUBS));
                     option(h.tube.busy?"Syncing…":"Refresh subscriptions",()->h.tube.sync(true));
@@ -425,16 +447,16 @@ final class Panels {
                 option("Keep videos",this::previous);
                 option("Clear list",()->{h.tube.forget(null);previous();});break;
             case DISCONNECT:
-                heading="Disconnect Plex?";sub="Clears Plex access, artwork and saved Plex titles for every profile on this TV.";
+                heading="Disconnect Plex?";sub="Removes Plex and saved Plex titles from this profile only. Other profiles keep their libraries.";
                 option("Keep connected",this::previous);
-                option("Disconnect",()->{h.lib.disconnect();h.catalog.forgetLibrary();h.finder.clear();h.resetHome();});break;
+                option("Disconnect",()->{h.lib.disconnect();h.catalog.forgetLibrary();h.finder.clear();h.resultsScreen.clear();h.resetHome();});break;
+            case PROFILE_APPS:h.profileApps.menu(this);break;
             case MANAGE_APPS:h.apps.list(this);break;
             case APP_INFO:h.apps.details(this);break;
             case APP_UPDATES:SetupStore.updates(this,h);break;
             case PINS:
-                heading="Favourite apps";sub="Choose your home screen apps.";
-                ArrayList<String> apps=new ArrayList<>(h.all.keySet());
-                apps.sort((a,b)->h.all.get(a).name.compareToIgnoreCase(h.all.get(b).name));
+                heading="Favourite apps";sub="Choose Home shortcuts for this profile.";
+                ArrayList<String> apps=h.profileApps.visible(h.profileApps.installed());
                 for(String id:apps){toggle(h.all.get(id).name,h.fav.contains(id),()->pin(id));appIcon(id);}
                 break;
             case APP:

@@ -48,6 +48,7 @@ final class Discover {
         return i>=0?enabled(i):personal.containsKey(channel);
     }
     LinkedHashMap<String,String> selected(){
+        if(!home.tube.visible())return new LinkedHashMap<>();
         LinkedHashMap<String,String> wanted=new LinkedHashMap<>(personal);
         for(int i=0;i<IDS.length;i++)if(enabled(i))wanted.put(IDS[i],CHANNELS[i]);
         return wanted;
