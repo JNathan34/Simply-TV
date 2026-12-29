@@ -153,7 +153,7 @@ final class Screen extends View {
     }
     int gap(Rail r){return r.title()||r.style==Rail.CHANNELS?24:20;}
     float width(Rail r){return Navigation.across(columns(r),gap(r));}
-    float height(Rail r){return r.style==Rail.COMMANDS?66:r.style==Rail.CATEGORIES?100:width(r)*.5625f;}
+    float height(Rail r){return r.style==Rail.COMMANDS?PILL_HEIGHT:r.style==Rail.CATEGORIES?100:width(r)*.5625f;}
     float step(Rail r){return width(r)+gap(r);}
     float extent(Rail r){
         if(r.style==Rail.GRID){
@@ -337,12 +337,6 @@ final class Screen extends View {
     void settingsPane(float x,float y,float w,float ht,float r){
         box(x,y,w,ht,r,h.highContrast?0xff171717:0x1affffff);
         outline(x+.5f,y+.5f,w-1,ht-1,r-.5f,1,0x28ffffff);
-    }
-    void glass(float x,float y,float w,float ht,float r,boolean strong){
-        if(strong){sheet(x,y,w,ht,r);return;}
-        frost(x,y,w,ht,r,64);
-        gradient(x,y,w,ht,0x38ffffff,0x21ffffff,false,r);
-        outline(x+.55f,y+.55f,w-1.1f,ht-1.1f,r,1,0x3bffffff);
     }
     float ease(float current,float target,float speed){return ease(current,target,speed,.3f);}
     float ease(float current,float target,float speed,float threshold){
@@ -866,7 +860,21 @@ final class Screen extends View {
         shadow(false);
     }
     void card(Title t,float x,float y,float w,float ht,boolean focus,float z,int style){
-        float radius=style==Rail.CATEGORIES?19:t.origin==Title.SHORTCUT&&style==Rail.COMMANDS?ht/2:t.origin==Title.APP?15:14;
+        // Actions use the search field's fill for focus. Only artwork needs
+        // the frame and scale used by the cards below.
+        if(style==Rail.COMMANDS){
+            String icon;
+            switch(t.id){
+                case "search":icon="search-apps";break;
+                case "library":icon=h.lib.linked()?"refresh":"library";break;
+                case "profile-apps":icon="add";break;
+                case "library-rows":icon="edit";break;
+                default:icon=t.id;
+            }
+            actionPill(t.title,icon,x,y+(ht-PILL_HEIGHT)/2,w,focus);
+            return;
+        }
+        float radius=style==Rail.CATEGORIES?19:t.origin==Title.APP?15:14;
         c.save();
         if(focus){
             float scale=1+(h.simple&&style==Rail.GRID?.064f:Math.min(.05f,8f/w))*z;
@@ -887,15 +895,7 @@ final class Screen extends View {
             shadow(true);center(fit(t.title,w-24,21,medium),x+w/2,y+ht*.5f+7,21,WHITE,medium);shadow(false);
         }
         else if(t.origin==Title.CHANNEL||t.origin==Title.SHORTCUT&&t.id.startsWith("youtube-"))channel(t,x,y,w,ht,radius);
-        else if(t.origin==Title.SHORTCUT){
-            if(focus)box(x,y,w,ht,radius,accent);else glass(x,y,w,ht,radius,false);
-            int fg=focus?INK:WHITE;
-            boolean icon=t.id.equals("edit")||t.id.equals("visible");
-            String label=fit(t.title,w-(icon?72:32),19.5f,medium);
-            float cx=x+w/2;
-            if(icon)glyph(t.id,cx-(measure(label,19.5f,medium)+14)*.5f,y+ht*.5f,fg);
-            center(label,cx+(icon?21:0),y+ht*.5f+6.7f,19.5f,fg,medium);
-        }else{
+        else{
             Bitmap b=images.get(t,Artwork.CARD);
             boolean wide=b!=null&&ServiceData.landscape(b.getWidth(),b.getHeight());
             if(!wide&&t.origin==Title.GUIDE)programmeCard(t,x,y,w,ht,radius);
@@ -1222,18 +1222,26 @@ final class Screen extends View {
         center("Would you like to install it now?",640,405,21,0xffe7e7e7,regular);
         for(int i=0;i<2;i++){
             float x=410+i*238;
-            boolean on=m.index==i;box(x,443,222,59,30,on?accent:0x22ffffff);
-            center(i==0?"Install now":"Later",x+111,480,21,on?INK:WHITE,medium);
+            actionPill(i==0?"Install now":"Later","",x,444,222,m.index==i);
         }
         c.restore();
     }
-    // Search, microphone and title actions share the same edge-free surface.
+    // Text actions and the search field share the same borderless surface.
     private static final float PILL_HEIGHT=56;
     private void glassPill(float x,float y,float w,boolean focused){
         final float r=PILL_HEIGHT/2;
         if(focused||h.highContrast){box(x,y,w,PILL_HEIGHT,r,focused?accent:0xff222222);return;}
         frost(x,y,w,PILL_HEIGHT,r,64);
         gradient(x,y,w,PILL_HEIGHT,0x38ffffff,0x21ffffff,false,r);
+    }
+    void actionPill(String label,String icon,float x,float y,float w,boolean focus){
+        glassPill(x,y,w,focus);
+        int ink=focus?INK:WHITE;
+        float cy=y+PILL_HEIGHT/2,gap=icon.isEmpty()?0:36;
+        String shown=fit(label,w-gap-32,20,medium);
+        float left=x+(w-measure(shown,20,medium)-gap)/2;
+        if(gap!=0)symbols.draw(icon,left+12,cy,25,ink);
+        text(shown,left+gap,cy+7,20,ink,medium);
     }
     void microphone(float cx,float cy,int color){
         box(cx-4.8f,cy-12,9.6f,15.3f,5,color);
@@ -1513,7 +1521,6 @@ final class Screen extends View {
         right((d.index+1)+" of "+d.channels.size(),1196,80,18,MUTED,medium);
         float start=82,width=1116f/ChannelDirectory.ABC.length();
         box(start-5,116,1126,54,28,0x253e587d);
-        outline(start-5,116,1126,54,28,1.1f,0x36e1eeff);
         letters.setTextAlign(Paint.Align.CENTER);
         for(int i=0;i<d.first.length;i++){
             float cx=start+(i+.5f)*width;
@@ -1568,10 +1575,7 @@ final class Screen extends View {
             center("Your apps",640,310,40,WHITE,medium);
             center("Choose what appears on this profile. Other profiles stay the same.",640,354,21,WHITE,regular);
             shadow(false);
-            if(focus)box(525,393,230,60,30,accent);else glass(525,393,230,60,30,false);
-            int ink=focus?INK:WHITE;
-            symbols.draw("add",564,423,25,ink);
-            center("Choose apps",659,430,21,ink,medium);
+            actionPill("Choose apps","add",525,395,230,focus);
         }
         else{
             if(!simplePage()&&h.showSpotlight){
@@ -1581,7 +1585,7 @@ final class Screen extends View {
                 center("No visible apps",640,315,33,WHITE,medium);
                 center("Press OK to choose apps",640,362,22,WHITE,regular);
             }else if(h.page==LIBRARY&&h.catalog.rails.isEmpty()){
-                glass(82,205,616,257,30,true);
+                sheet(82,205,616,257,30);
                 text("Your library",121,279,36,WHITE,regular);
                 paragraph("Open a title and choose Watchlist to save it here. Your likes and unfinished titles will appear here too.",121,331,510,21,0xffe5ecf5,regular,3,30);
             }
@@ -1876,7 +1880,7 @@ final class Screen extends View {
             String msg=h.notice();
             if(!msg.isEmpty()){
                 float w=Math.min(980,measure(msg,19,medium)+62);
-                glass((1280-w)/2,625,w,56,28,true);center(msg,640,660,19,WHITE,medium);
+                sheet((1280-w)/2,625,w,56,28);center(msg,640,660,19,WHITE,medium);
             }
         }
         else if(h.guard.entering())h.guard.draw(this);
@@ -1914,7 +1918,7 @@ final class Screen extends View {
             String msg=h.notice();
             if(!msg.isEmpty()){
                 float width=Math.min(990,measure(msg,19,medium)+62);
-                glass((1280-width)/2,625,width,56,28,true);center(msg,640,660,19,WHITE,medium);
+                sheet((1280-width)/2,625,width,56,28);center(msg,640,660,19,WHITE,medium);
             }
         }
         if(opening!=null){

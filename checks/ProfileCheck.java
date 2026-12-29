@@ -22,7 +22,7 @@ public class ProfileCheck extends Instrumentation {
     private Throwable failure;
     private final Bundle status=new Bundle();
     private static volatile boolean offline;
-    private static volatile String feature,secondClient;
+    private static volatile String feature,secondClient,backup;
     private static volatile CountDownLatch requestStarted,releaseResponse;
     private static final String TEST="tv.simply.profilecheck";
     public void onCreate(Bundle b){super.onCreate(b);start();}
@@ -79,7 +79,7 @@ public class ProfileCheck extends Instrumentation {
     void shot(String name)throws Throwable{
         // A newly added viewer may have motion on even if the previous one didn't.
         // Let the wizard finish its entrance before sampling it.
-        if(name.equals("picker")||name.equals("link")||name.equals("adding"))SystemClock.sleep(360);
+        if(name.equals("picker")||name.equals("link")||name.equals("adding")||name.equals("ready"))SystemClock.sleep(360);
         main(()->{
             check(h.google.step==GoogleLogin.Step.OFF,"not on credential screen");
             Bitmap b=Bitmap.createBitmap(1280,720,Bitmap.Config.ARGB_8888);
@@ -117,7 +117,12 @@ public class ProfileCheck extends Instrumentation {
             feature=((FormBody)r.body()).value(0);
             body="{\"device_code\":\"sample\",\"verification_url\":\"https://google.com/device\",\"user_code\":\"TEST-ONLY\",\"expires_in\":120}";
         }else if(path.equals("/token"))body="{\"access_token\":\"tv-test\",\"scope\":\"openid profile\"}";
-        else if(path.equals("/refresh"))body="{\"access_token\":\"test-read\",\"scope\":\""+GoogleAuth.YOUTUBE+"\"}";
+        else if(path.equals("/refresh"))body="{\"access_token\":\"test-read\",\"scope\":\""+GoogleAuth.YOUTUBE+" "+GoogleAuth.DRIVE+"\"}";
+        else if(backup!=null&&path.equals("/drive/v3/files")){
+            body="{\"files\":[{\"id\":\"draft\",\"version\":\"1\",\"size\":"+backup.getBytes("UTF-8").length+
+                ",\"ownedByMe\":true,\"shared\":false,\"trashed\":false,\"mimeType\":\"application/json\",\"appProperties\":{\"simplyTvLayout\":\"1\"}}]}";
+        }
+        else if(backup!=null&&path.equals("/drive/v3/files/draft"))body=backup;
         else if(path.endsWith("/userinfo"))body="{\"sub\":\"second-viewer\",\"name\":\"Sam\"}";
         else if(path.equals("/api/v2/user")){
             check("second".equals(token)&&client.equals(secondClient),"wrong account lookup");
@@ -343,7 +348,94 @@ public class ProfileCheck extends Instrumentation {
             check(!h.lib.linked(),"cancelled QR silently linked original viewer");
         });
     }
+    void setupAndCommands()throws Throwable{
+        main(()->{
+            check(!h.lib.linked(),"unexpected player session");
+            h.simpleMode(false);h.reduceMotion=true;
+            h.profileApps.choose(Collections.emptySet());
+            h.pref.edit().putBoolean(h.personal("welcome.review"),true).apply();
+        });
+        quit();create(false);
+        main(()->{
+            check(h.welcome.visible&&h.welcome.step==Welcome.START,"unfinished app selection not resumed");
+            check(h.welcome.apps.picked.isEmpty(),"review copied another viewer's apps");
+            h.welcome.apps.focus=h.welcome.apps.items.indexOf(PLEZY);
+            check(h.welcome.apps.focus>=0,"missing app in interrupted setup");
+            h.navigate(OK);
+            check(h.homeApps().isEmpty(),"draft changed live selection");
+        });
+        quit();create(false);
+        main(()->{
+            check(h.welcome.apps.picked.equals(Collections.singleton(PLEZY)),"draft lost on restart");
+            check(h.homeApps().isEmpty(),"draft published on restart");
+            h.navigate(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            check(h.welcome.step==Welcome.PLEX_LINK,"missing optional Plex step");
+            h.navigate(DOWN);h.navigate(OK);
+            check(h.welcome.step==Welcome.READY&&h.pin==null,"skip Plex changed sign-in");
+            h.navigate(OK);
+            check(!h.welcome.visible&&!h.pref.contains(h.personal("welcome.review"))
+                &&!h.pref.contains(h.personal("welcome.picks")),"finish setup");
+            check(h.homeApps().equals(Collections.singletonList(PLEZY)),"draft not applied");
+            status.putString("setupReview","PASS");
+            h.selectPage(LIBRARY);h.wallpapers.request();h.screen.reconcile();
+            check(h.catalog.rails.size()==1&&h.catalog.rails.get(0).style==Catalog.Rail.COMMANDS,"missing Library actions");
+            check(h.screen.height(h.catalog.rails.get(0))==56,"different action heights");
+        });
+        until("commandsWallpaper",()->h.wallpapers.shown>=0);
+        shot("commands");keys(DOWN,RIGHT);
+        main(()->check("library".equals(h.rail().item().id),"Connect Plex not reachable"));
+        shot("commands-focus");keys(LEFT,OK);
+        main(()->{
+            check(h.page==SEARCH,"Find a title did not open Search");
+            status.putString("commandActions","PASS");
+        });
+        quit();create(false);
+        main(()->{
+            check(!h.welcome.visible,"completed viewer asked to set up again");
+            h.profileApps.choose(Collections.emptySet());
+            String current=h.accounts.active;
+            byte[] same=new JSONObject().put("id",current).put("name","Returning").put("photo","")
+                .toString().getBytes("UTF-8");
+            h.welcome.open(true);
+            h.welcome.signed(h.accounts.accept(same,"",false),false);
+            h.guard.imported(current,"Signed in");
+            check(!h.welcome.visible&&h.homeApps().isEmpty(),"existing empty profile was asked to set up again");
+            status.putString("returningUser","PASS");
+        });
+    }
+    void restoredSelection()throws Throwable{
+        main(()->{
+            String id=String.join("",Collections.nCopies(64,"c"));
+            byte[] profile=new JSONObject().put("id",id).put("name","New viewer").put("photo","")
+                .toString().getBytes("UTF-8");
+            h.welcome.open(true);
+            String imported=h.accounts.accept(profile,"",false);
+            Map<String,Object> saved=new HashMap<>();
+            saved.put("fixture.appsSelected",new HashSet<>(Arrays.asList(BBC,"app.other.device")));
+            backup=LayoutData.capture(saved,"fixture.",true,System.currentTimeMillis()).toString();
+            h.layouts.connect(imported,GoogleAuth.signIn(h).grant(h,imported,"test-restore"));
+            h.welcome.signed(imported,true);h.guard.imported(imported,"Signed in");
+        });
+        until("driveReview",()->h.welcome.step==Welcome.RESTORE);
+        keys(OK);
+        main(()->{
+            check(h.welcome.visible&&h.welcome.step==Welcome.START,"restored viewer bypassed app selection");
+            check(h.welcome.apps.picked.equals(Collections.singleton(BBC)),"restored apps missing from review");
+            h.welcome.apps.focus=h.welcome.apps.items.indexOf(BBC);h.navigate(OK);
+            h.welcome.apps.focus=h.welcome.apps.items.indexOf(SPOTIFY);h.navigate(OK);
+            h.navigate(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+            check(h.welcome.step==Welcome.READY,"unexpected service request");
+            h.navigate(OK);
+            check(h.catalog.gridOrder().equals(Collections.singletonList(SPOTIFY)),"edited restore did not persist");
+            check(h.pref.getStringSet(h.personal("appsSelected"),Collections.emptySet()).contains("app.other.device"),
+                "review discarded an unavailable app from another device");
+            h.guard.choose(b);
+            check(h.catalog.gridOrder().isEmpty()&&!h.welcome.visible,"restore affected previous viewer");
+            status.putString("restoreAndEdit","PASS");
+        });
+    }
     void test()throws Throwable{
+        reportAppProfiles();
         create(true);
         main(()->{
             h.pref.edit().clear().putBoolean("welcome.pending",false).putString("identity.active",A)
@@ -399,7 +491,10 @@ public class ProfileCheck extends Instrumentation {
         until("qr",()->h.lib.pairingQR!=null);
         until("secondPlex",()->h.lib.linked()&&h.lib.resume.size()==1&&h.lib.movies.size()>0&&h.lib.profile.snapshot.isFile());
         until("personalPlayer",()->h.plezy.link(null)!=null&&"0123456789abcdef".equals(h.plezy.link(null).getQueryParameter("profile")));
+        main(()->check(h.welcome.visible&&h.welcome.step==Welcome.READY,"new profile skipped setup finish"));
+        shot("ready");keys(OK);
         main(()->{
+            check(!h.welcome.visible&&!h.pref.contains(h.personal("welcome.review")),"setup persisted after completion");
             verifyProgress(.82f);
             check(h.lib.enabledSections().size()==2&&!h.lib.profile.snapshot.equals(original),"shared cache or filters");
             check(!h.lib.profile.client.equals(FIRST),"same client");
@@ -495,7 +590,30 @@ public class ProfileCheck extends Instrumentation {
         appChoices(b);
         viewerSettings();
         lateApproval();
+        setupAndCommands();
+        restoredSelection();
         quit();
+    }
+    /** Read-only device capability check. No profile IDs, names or account data. */
+    private void reportAppProfiles(){
+        Context ctx=getTargetContext();
+        PackageManager pm=ctx.getPackageManager();
+        android.app.admin.DevicePolicyManager policy=ctx.getSystemService(android.app.admin.DevicePolicyManager.class);
+        LauncherApps launcher=ctx.getSystemService(LauncherApps.class);
+        status.putBoolean("managedUsers",pm.hasSystemFeature(PackageManager.FEATURE_MANAGED_USERS));
+        status.putInt("visibleProfiles",launcher.getProfiles().size());
+        try{
+            status.putBoolean("canProvision",policy!=null&&policy.isProvisioningAllowed(
+                android.app.admin.DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE));
+        }catch(RuntimeException unsupported){status.putString("canProvision","unavailable");}
+        int plex=0,youtube=0;
+        for(UserHandle user:launcher.getProfiles()){
+            try{
+                if(launcher.isPackageEnabled(PLEX,user))plex++;
+                if(launcher.isPackageEnabled(YOUTUBE,user))youtube++;
+            }catch(RuntimeException inaccessible){ /* Ignore unavailable profiles. */ }
+        }
+        status.putInt("plexInstalls",plex);status.putInt("youtubeInstalls",youtube);
     }
     public void onStart(){
         try{test();finish(Activity.RESULT_OK,status);}

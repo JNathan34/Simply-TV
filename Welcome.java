@@ -16,22 +16,23 @@ final class Welcome {
     private final SetupStore store;
     private String installing="";
     private boolean tried;
-    private final Rect bounds=new Rect();
     private Bitmap light,dark;
     private Drawable logo;
     boolean visible;
     boolean includeYouTube=true;
     private boolean offerYouTube(){return adding&&(h.tvDisplay||h.all.containsKey(YOUTUBE));}
     int step,choice;
-    private boolean adding,restored,connected,appsOnly;
+    private boolean adding,restored,connected,appsOnly,newViewer;
     private long entered;
     private String incoming="";
     private boolean awaitingLayout;
     Welcome(Home home){
         h=home;store=new SetupStore(h);
         if(h.floating())return;
+        if(h.guard.pinned(h.accounts.active))return;
         String pending=h.pref.getString(draft(),"");
-        if(!pending.isEmpty()&&!h.guard.pinned(h.accounts.active)){
+        if(needsReview())resumeReview(pending);
+        else if(!pending.isEmpty()){
             open(false);connected=h.accounts.linked();
             apps.load(new ArrayList<>(apps.items),Arrays.asList(pending.split(",")));
             advance();
@@ -44,7 +45,7 @@ final class Welcome {
     }
     void open(boolean add){
         if(h.guard.locked||h.guard.entering())return;
-        adding=add;includeYouTube=true;appsOnly=false;visible=true;restored=false;connected=false;incoming="";awaitingLayout=false;
+        adding=add;includeYouTube=true;appsOnly=newViewer=false;visible=true;restored=false;connected=false;incoming="";awaitingLayout=false;
         if(!add)apps.load(store.open(),h.catalog.gridOrder());
         if(light==null){
             light=asset("google-sign-in-light.png");dark=asset("google-sign-in-dark.png");
@@ -74,11 +75,29 @@ final class Welcome {
         // A PIN challenge must take precedence over this setup view.
         if(h.guard.pinned(id))visible=false;
     }
+    private boolean needsReview(){
+        return h.accounts.linked()&&h.pref.getBoolean(h.personal("welcome.review"),false);
+    }
+    // A new profile can also arrive via the companion or survive a restart
+    // while the viewer is in the store. Never reopen setup for a completed one.
+    private void resumeReview(String pending){
+        if(h.guard.inaccessible())return;
+        open(true);connected=newViewer=true;
+        if(pending.isEmpty())next();
+        else{
+            apps.load(store.open(),Arrays.asList(pending.split(",")));
+            advance();
+            if(step==INSTALL)tried=true;
+        }
+    }
     void activated(){
-        if(incoming.isEmpty())return;
+        if(incoming.isEmpty()){
+            if(needsReview())resumeReview(h.pref.getString(draft(),""));
+            return;
+        }
         boolean same=incoming.equals(h.accounts.active);incoming="";
         if(!same||h.guard.locked||h.guard.entering())return;
-        visible=true;connected=true;
+        visible=true;connected=true;newViewer=needsReview();
         if(awaitingLayout){
             show(CHECKING);
             h.layouts.find(true);
@@ -91,16 +110,22 @@ final class Welcome {
         else next();
     }
     private void next(){
-        if(!restored&&(!adding||h.profileApps.empty())){
-            apps.load(adding?store.open():new ArrayList<>(apps.items),h.catalog.gridOrder());
+        if(newViewer||(!restored&&!adding)){
+            List<String> selected=h.catalog.gridOrder();
+            if(newViewer&&!restored&&h.pref.contains(picks())){
+                selected=Arrays.asList(h.pref.getString(picks(),"").split(","));
+            }
+            apps.load(adding?store.open():new ArrayList<>(apps.items),selected);
             show(START);
         }else offerPlex();
     }
     private void offerPlex(){
         if(!h.lib.linked()&&h.profileApps.showPlex())show(PLEX_LINK);
+        else if(newViewer)show(READY);
         else finish();
     }
     private String draft(){return h.accounts.prefix()+"welcome.install";}
+    private String picks(){return h.personal("welcome.picks");}
     private void advance(){
         apps.picked.removeIf(id->!h.all.containsKey(id)&&StoreData.brand(id)==null);
         installing=apps.missing(h.all.keySet());
@@ -108,7 +133,7 @@ final class Welcome {
         if(!installing.isEmpty()||h.pref.contains(draft()))
             h.pref.edit().putString(draft(),String.join(",",apps.picked)).apply();
         if(!installing.isEmpty())show(INSTALL);
-        else if(adding){applyApps();offerPlex();}
+        else if(adding||newViewer){applyApps();offerPlex();}
         else show(READY);
     }
     void resume(){
@@ -136,20 +161,25 @@ final class Welcome {
             if(!h.fav.contains(id))h.fav.add(id);
         }
         h.profileApps.savePins();
-        h.profileApps.pick(apps.picked,appsOnly);
+        Set<String> choices=new LinkedHashSet<>(apps.picked);
+        // Keep pins for other devices when reviewing a restored layout here.
+        if(restored||newViewer)for(String id:h.pref.getStringSet(h.personal("appsSelected"),Collections.emptySet()))
+            if(!h.all.containsKey(id))choices.add(id);
+        h.profileApps.pick(choices,appsOnly);
+        if(newViewer)h.pref.edit().remove(picks()).apply();
     }
     private void finish(){
-        if(!adding&&!restored&&step==READY)applyApps();
-        h.pref.edit().putBoolean("welcome.pending",false).remove(draft()).apply();
+        if(!adding&&!newViewer&&!restored&&step==READY)applyApps();
+        h.pref.edit().putBoolean("welcome.pending",false).remove(draft()).remove(picks()).remove(h.personal("welcome.review")).apply();
         leave();h.resetHome();
         if(h.accounts.linked())h.layouts.resume();
     }
     void key(int k){
         if(k==BACK){
-            if(step==PLEX_LINK){finish();return;}
+            if(step==PLEX_LINK){if(newViewer)show(READY);else finish();return;}
             if(step==CHECKING){h.layouts.cancelLookup();next();return;}
             if(step==RESTORE||step==OFFLINE){next();return;}
-            if((step==READY&&!restored)||step==INSTALL){h.pref.edit().remove(draft()).apply();show(START);return;}
+            if((step==READY&&!restored&&!newViewer)||step==INSTALL){h.pref.edit().remove(draft()).apply();show(START);return;}
             if(step==READY){finish();return;}
             if(step==START&&appsOnly){leave();return;}
             if(step==START&&connected){finish();return;}
@@ -159,7 +189,10 @@ final class Welcome {
         }
         if(step==CHECKING)return;
         if(step==START){
-            if(k==OK&&!apps.ready())apps.toggle();
+            if(k==OK&&!apps.ready()){
+                apps.toggle();
+                if(newViewer)h.pref.edit().putString(picks(),String.join(",",apps.picked)).apply();
+            }
             else if(k==OK||k==android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)advance();
             else apps.move(k==LEFT?-1:k==RIGHT?1:0,k==UP?-1:k==DOWN?1:0);
             h.refresh();return;
@@ -193,14 +226,14 @@ final class Welcome {
                 break;
             case PLEX_LINK:
                 boolean link=choice==0;
-                finish();
+                if(newViewer)show(READY);else finish();
                 if(link)h.shortcut("library");
                 break;
             case RESTORE:
                 if(choice==1){next();return;}
                 if(h.layouts.restore()){
                     restored=true;
-                    if(adding)next();else show(READY);
+                    if(adding||newViewer)next();else show(READY);
                 }else show(OFFLINE);
                 break;
             case OFFLINE:
@@ -212,13 +245,7 @@ final class Welcome {
     }
     private void button(Screen s,String label,String icon,float y,float w,int i){
         boolean on=step==START?apps.ready():choice==i;
-        int ink=on?INK:WHITE;
-        s.box(86,y,w,58,29,on?WHITE:0x32ffffff);
-        float text=s.measure(label,20,s.medium),cx=86+w/2,cy=y+29;
-        s.letters.getTextBounds(label,0,label.length(),bounds);
-        float gap=icon.isEmpty()?0:32,left=cx-(text+gap)*.5f;
-        if(gap>0)s.symbols.draw(icon,left+10,cy,26,ink);
-        s.text(label,left+gap,cy-bounds.exactCenterY(),20,ink,s.medium);
+        s.actionPill(label,icon,86,y+1,w,on);
     }
     private void tip(Screen s,String icon,String title,String caption,float y){
         s.disc(817,y,24,0x20ffffff);s.symbols.draw(icon,817,y,26,WHITE);
@@ -259,8 +286,8 @@ final class Welcome {
         s.gradient(0,0,1280,720,0xd50b0b0c,0x00000000,true);
         if(logo!=null){logo.setBounds(80,56,128,104);logo.draw(s.c);}
         s.text("Simply TV",logo==null?86:141,89,26,WHITE,s.medium);
-        int stage=step==START||step==INSTALL?1:step==READY?2:0;
-        if(!adding&&!appsOnly)for(int i=0;i<3;i++)s.box(1092+36*i,76,28,5,3,i==stage?WHITE:0x56ffffff);
+        int stage=step==START||step==INSTALL||step==PLEX_LINK?1:step==READY?2:0;
+        if(!appsOnly)for(int i=0;i<3;i++)s.box(1092+36*i,76,28,5,3,i==stage?WHITE:0x56ffffff);
         float a=h.reduceMotion?1:Navigation.smooth(Math.max(0,Math.min(1,(s.now-entered)/270f)));
         if(a<1)s.more=true;
         s.c.save();s.c.translate(0,16*(1-a));s.global=Math.round(255*a);
@@ -276,7 +303,7 @@ final class Welcome {
                 break;
             case PLEX_LINK:
                 title="Connect your Plex";
-                body="Use your own Plex account for Continue watching and recommendations on this profile.";
+                body="Link your Plex library to this profile for Continue watching and recommendations. The Plex app keeps its own sign-in.";
                 break;
             case CHECKING:title="Finding your layout";body="Checking Google Drive for a saved Home screen…";break;
             case RESTORE:title="Welcome back";body="A layout from "+h.layouts.date()+" is ready. Restore your pinned apps, rows and appearance on this TV.";break;
@@ -289,7 +316,7 @@ final class Welcome {
                 break;
             default:title=restored?"Your layout is ready":"You’re all set";
                 body=restored?"Your Home screen, wallpaper and favourites are ready on this TV.":
-                    apps.picked.isEmpty()?"Choose apps any time in Settings under Apps.":"Your favourite apps are ready on Home. You can change them any time from Apps.";
+                    apps.picked.isEmpty()?"Choose apps any time in Settings under Apps.":"Your apps are ready. You can change them in Settings under Apps on this profile.";
         }
         float size=53;
         s.text(title,84,208,size,WHITE,s.medium);
@@ -323,7 +350,7 @@ final class Welcome {
         }else if(step==RESTORE||step==OFFLINE){
             button(s,step==RESTORE?"Restore layout":"Try again",step==RESTORE?"history":"refresh",357,300,0);
             button(s,adding?"Keep current layout":"Continue without it","",432,300,1);
-            s.text("App installs, PINs and service sign-ins stay separate.",87,639,17,MUTED,s.regular);
+            s.text("Restoring a layout leaves sign-ins in other apps unchanged.",87,639,17,MUTED,s.regular);
         }else{
             button(s,"Start watching","play",366,257,0);
             s.settingsPane(765,183,430,329,34);

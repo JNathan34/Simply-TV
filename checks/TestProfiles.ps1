@@ -16,7 +16,7 @@ if((Resolve-Path -LiteralPath "$out\classes").Path -ne "$root\build\profile-chec
 Get-ChildItem -LiteralPath "$out\classes" -File -Filter *.class -Recurse | Remove-Item
 $libs=foreach($dep in 'okhttp','okio','kotlin','zxing'){Get-SimplyDependency $dep}
 $sources=foreach($source in Get-ChildItem -LiteralPath $root -File -Filter '*.java'){
-    if($source.Name -notin 'Library.java','GoogleLogin.java','YouTubeFeed.java'){$source.FullName;continue}
+    if($source.Name -notin 'Library.java','GoogleLogin.java','YouTubeFeed.java','LayoutSync.java'){$source.FullName;continue}
     $code=Get-Content -Raw -LiteralPath $source.FullName
     $code=$code.Replace('OkHttpClient.Builder()','OkHttpClient.Builder().addInterceptor(ProfileCheck::respond)')
     if(!$code.Contains('ProfileCheck::respond')){throw "Missing fixture for $source"}
@@ -46,12 +46,12 @@ if($install -notcontains 'Success'){throw "Fixture install failed. $install"}
 try{
     $result=& $adb -s $Device shell am instrument -w "$id/uk.plexpoint.tvhome.ProfileCheck"
     $result
+    if(!($result -match 'INSTRUMENTATION_CODE: -1')){throw 'Profile checks failed'}
     if($Screenshots){
-        foreach($name in 'adding','picker','link','services','hidden','player','apps','empty','wallpaper','library','opening','simple'){
+        foreach($name in 'adding','picker','link','ready','commands','commands-focus','services','hidden','player','apps','empty','wallpaper','library','opening','simple'){
             & $adb -s $Device exec-out run-as $id cat "files/$name.png" > "$out\$name.png"
         }
     }
-    if(!($result -match 'INSTRUMENTATION_CODE: -1')){throw 'Profile checks failed'}
 }finally{
     & $adb -s $Device uninstall $id
 }

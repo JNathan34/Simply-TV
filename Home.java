@@ -783,12 +783,12 @@ public class Home extends Activity {
             else if(key==OK){if(google.step==GoogleLogin.Step.FAILED)google.retry();else google.stop();}
             return;
         }
-        if(welcome.visible){if(vertical)screen.showScrollBar();welcome.key(key);return;}
         if(pin!=null){
             if(key==BACK)lib.cancel();
             else if(key==OK&&pin.isEmpty())lib.pair();
             return;
         }
+        if(welcome.visible){if(vertical)screen.showScrollBar();welcome.key(key);return;}
         if(panels.mode!=0){if(vertical)screen.showScrollBar();panels.key(key);return;}
         if(resultsScreen.showing){resultsScreen.key(key);return;}
         if(key==MENU){context();return;}

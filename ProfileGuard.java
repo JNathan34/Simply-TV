@@ -158,9 +158,9 @@ final class ProfileGuard {
         if(picked&&h.panels.mode==PROFILES&&h.panels.members.indexOf(id)==h.panels.index){
             h.screen.quick.endSwitch();h.screen.settingsView.selectProfile(wasLocked,fromPin);
         }
-        if(picked&&id.equals(h.accounts.active)){h.resetHome();return;}
+        if(picked&&id.equals(h.accounts.active)){h.resetHome();h.welcome.activated();return;}
         h.accounts.activate(id,true);h.accountChanged();
-        if(manage&&id.equals(h.accounts.active)&&h.accounts.linked()){
+        if(manage&&!h.welcome.visible&&id.equals(h.accounts.active)&&h.accounts.linked()){
             h.panels.open(SETTINGS);
             TvSettings tv=h.panels.tv;
             tv.section=2;tv.action=1;tv.inside=true;tv.build();

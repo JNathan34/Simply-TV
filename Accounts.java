@@ -101,7 +101,8 @@ final class Accounts {
         if(ids.size()>1)edit.putBoolean("identity.sharedTV",true);
         // An empty selection is deliberate. An existing account signing in
         // again must retain its own apps, even if that selection is empty.
-        if(adding)edit.putStringSet("local."+id+".appsSelected",java.util.Collections.emptySet());
+        if(adding)edit.putStringSet("local."+id+".appsSelected",java.util.Collections.emptySet())
+            .putBoolean("local."+id+".welcome.review",true);
         if(adding&&!includeYouTube)edit.putBoolean("local."+id+".yt.hidden",true);
         if(includeYouTube&&!youtube.isEmpty())edit.putString("local."+id+".yt.grant",youtube).remove("local."+id+".yt.expired")
             .remove("local."+id+".yt.off");
