@@ -756,7 +756,7 @@ public class Home extends Activity {
         if(nav==SEARCH&&(finder.area==Finder.NAV||finder.area==Finder.FIELD)){panels.open(Panels.SEARCH_SERVICES);return;}
         if(nav==LIBRARY&&row==0){panels.open(Panels.LIBRARY_LAYOUT);return;}
         Catalog.Rail r=rail();
-        if(page!=SEARCH&&profileApps.empty()){panels.open(Panels.PROFILE_APPS);return;}
+        if(r!=null&&page!=SEARCH&&profileApps.empty()){panels.open(Panels.PROFILE_APPS);return;}
         if(r!=null&&r.style==Catalog.Rail.MUSIC)panels.app(SPOTIFY);
         else if(r!=null&&r.style==Catalog.Rail.CHANNELS)panels.open(Panels.YOUTUBE);
         else if(r!=null&&r.item()!=null&&r.item().origin==Title.SHORTCUT)panels.open(Panels.SOURCES);

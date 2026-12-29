@@ -326,12 +326,7 @@ final class Welcome {
             s.text("App installs, PINs and service sign-ins stay separate.",87,639,17,MUTED,s.regular);
         }else{
             button(s,"Start watching","play",366,257,0);
-            if(h.highContrast)s.box(765,183,430,329,34,0xea101010);
-            else{
-                s.frost(765,183,430,329,34,38);
-                s.gradient(765,183,430,329,0x15ffffff,0x24100c12,false,34);
-                s.outline(765,183,430,329,34,1,0x35ffffff);
-            }
+            s.settingsPane(765,183,430,329,34);
             s.shadow(true);
             tip(s,"remote","Select","Open an app or a title",247);
             tip(s,"reorder","Menu","Reorder rows and pin apps",345);

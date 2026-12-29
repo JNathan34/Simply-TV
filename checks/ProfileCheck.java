@@ -254,7 +254,11 @@ public class ProfileCheck extends Instrumentation {
             h.panels.open(Panels.PROFILE_APPS);h.navigate(OK);
             check(h.homeApps().isEmpty()&&h.catalog.gridOrder().isEmpty(),"empty choice not saved");
             check(h.panels.rows.size()==h.all.size()+1,"installed choices lost");
-            h.panels.close();h.resetHome();h.navigate(DOWN);
+            h.panels.close();h.resetHome();h.navigate(MENU);
+            check(h.panels.mode==Panels.ACCOUNT,"empty Home top menu should open Quick Settings");
+            h.panels.close();h.navigate(DOWN);h.navigate(MENU);
+            check(h.panels.mode==Panels.PROFILE_APPS,"empty Home tile menu should open app choices");
+            h.panels.close();
             for(Catalog.Rail r:h.catalog.rails)check("profile-apps".equals(r.item().id),"empty Home had recommendations");
             h.navigate(OK);check(h.panels.mode==Panels.PROFILE_APPS,"empty chooser not reachable");
             h.panels.close();
