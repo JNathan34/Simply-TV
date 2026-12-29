@@ -160,6 +160,7 @@ final class QuickView {
             s.box(x,y,w,88,24,on?s.accent:o.enabled?0x39ffffff:0x19ffffff);
             if(anchored)s.outline(x,y,w,88,24,2,0xafffffff);
             if(!o.pkg.isEmpty()){
+                if(on&&!moving)h.appOpening.focus(o.pkg,x,y,w,88);
                 s.shortcutMark(o.pkg,o.name,x+w/2,y+44,on);
             }else if(o.icon.equals("ambient")){
                 landscape(x,y,w,88,on);

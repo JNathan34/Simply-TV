@@ -70,9 +70,9 @@ final class Finder {
         if(h.services.enabled(PRIME))enabled.add(SearchRows.PRIME);
         if(h.services.enabled(NETFLIX))enabled.add(SearchRows.NETFLIX);
         if(h.services.shown(BBC))enabled.add(SearchRows.BBC);
-        if(!LIVE.equals(h.guideApp("ITV1")))enabled.add(SearchRows.ITV);
-        if(!LIVE.equals(h.guideApp("Channel 4")))enabled.add(SearchRows.FOUR);
-        if(!LIVE.equals(h.guideApp("Channel 5")))enabled.add(SearchRows.FIVE);
+        if(h.services.broadcaster("ITV1"))enabled.add(SearchRows.ITV);
+        if(h.services.broadcaster("Channel 4"))enabled.add(SearchRows.FOUR);
+        if(h.services.broadcaster("Channel 5"))enabled.add(SearchRows.FIVE);
         if(h.services.shown(LIVE))enabled.add(SearchRows.LIVE);
         if(h.services.shown(SPOTIFY))enabled.add(SearchRows.SPOTIFY);
         ArrayList<Title> local=h.catalog.matches(query,remote);
@@ -86,7 +86,9 @@ final class Finder {
             String name=row.getKey();
             int style=name.equals(SearchRows.APPS)?Catalog.Rail.APPS:name.equals(SearchRows.CHANNELS)?Catalog.Rail.CHANNELS:
                 name.equals(SearchRows.SPOTIFY)?Catalog.Rail.MUSIC:Catalog.Rail.WIDE;
-            add(name,row.getValue(),style);list.addAll(row.getValue());
+            List<Title> visible=h.profileApps.filter(row.getValue());
+            if(visible.isEmpty())continue;
+            browse.add(new Catalog.Rail(name,visible,style));list.addAll(visible);
         }
     }
     void shelves(){
@@ -196,7 +198,7 @@ final class Finder {
         h.handler.removeCallbacks(submit);h.handler.removeCallbacks(timeout);h.spotifySearch.cancel();listings.clear();
         queued=waiting=youtubeBusy=submitted=focusWhenReady=false;videoIssue="";request++;
         remote.clear();youtube.clear();music.clear();browse.clear();shelf=preview=0;lift=0;
-        if(query.trim().length()>=2&&h.lib.linked()&&h.lib.base!=null){
+        if(query.trim().length()>=2&&h.profileApps.showPlex()&&h.lib.linked()&&h.lib.base!=null){
             queued=waiting=true;h.handler.postDelayed(submit,390);
         }
         rebuild();h.refresh();

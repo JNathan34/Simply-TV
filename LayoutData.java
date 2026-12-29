@@ -11,6 +11,7 @@ final class LayoutData {
         "recent","resume","appsFirst","youtubePicks","motion","paperHome"};
     static final String[] NUMBERS={"topTabs","landing","theme","size","spotlight","paper","paperTime","paperDelay","paperBrightness"};
     static final String[] APPS={"fav","appOrder","homeUnpinned"};
+    private static final String[] PERSONAL={"simpleMode","recentApps"};
     static final String[] ROWS={"compactOrder","compactHidden","libraryOrder","libraryHidden"};
     private static final int TAB_MASK=Navigation.MASK;
     private static final int[] MAX={TAB_MASK,6,3,2,3,7,4,60,10};
@@ -25,9 +26,10 @@ final class LayoutData {
         if(key==null)return false;
         if(key.startsWith(prefix)){
             String field=key.substring(prefix.length());
-            return field.equals("youtubePicks")||has(APPS,field)||has(ROWS,field);
+            return has(SWITCHES,field)||has(NUMBERS,field)||has(APPS,field)||has(ROWS,field)
+                ||has(PERSONAL,field)||field.equals("appsSelected");
         }
-        return has(SWITCHES,key)||has(NUMBERS,key);
+        return false;
     }
     private static void require(boolean valid)throws JSONException{
         if(!valid)throw new JSONException("Unsupported layout");
@@ -70,23 +72,31 @@ final class LayoutData {
         JSONObject body=new JSONObject();
         for(String key:SWITCHES){
             boolean def=key.equals("clock12")?clock12:enabled.contains(key);
-            Object v=saved.get(key);
-            if(key.equals("youtubePicks")&&saved.containsKey(prefix+key))v=saved.get(prefix+key);
+            Object v=saved.get(prefix+key);
             body.put(key,v instanceof Boolean?v:def);
         }
+        for(String key:PERSONAL)body.put(key,Boolean.TRUE.equals(saved.get(prefix+key)));
         for(int i=0;i<NUMBERS.length;i++){
-            Object raw=saved.get(NUMBERS[i]);
+            Object raw=saved.get(prefix+NUMBERS[i]);
             body.put(NUMBERS[i],number(raw==null?DEFAULT[i]:raw,i));
+        }
+        Set<String> selected=null;
+        if(saved.containsKey(prefix+"appsSelected")){
+            selected=new LinkedHashSet<>(items(fromSet(saved.get(prefix+"appsSelected")),true));
+            body.put("appsSelected",new JSONArray(selected));
         }
         for(String key:APPS){
             Object raw=saved.get(prefix+key);
             JSONArray values=new JSONArray();
             if(key.equals("homeUnpinned"))values=fromSet(raw);
             else if(raw instanceof String&&!((String)raw).isEmpty())values=new JSONArray(Arrays.asList(((String)raw).split(",")));
-            body.put(key,new JSONArray(items(values,true)));
+            List<String> names=items(values,true);
+            if(selected!=null)names.retainAll(selected);
+            body.put(key,new JSONArray(names));
         }
         for(String key:ROWS){
             Object raw=saved.get(prefix+key);
+            if(key.equals("libraryHidden")&&raw==null)raw=Collections.singleton("Spotify");
             JSONArray values=key.endsWith("Hidden")?fromSet(raw):raw==null?new JSONArray():new JSONArray((String)raw);
             body.put(key,new JSONArray(items(values,false)));
         }
@@ -97,15 +107,23 @@ final class LayoutData {
         Object stamp=file.get("saved");
         require((stamp instanceof Long||stamp instanceof Integer)&&file.getLong("saved")>0);
         JSONObject body=file.getJSONObject("layout");
-        require(body.length()==SWITCHES.length+NUMBERS.length+APPS.length+ROWS.length);
+        int extra=body.has("appsSelected")?1:0;
+        for(String key:PERSONAL)if(body.has(key))extra++;
+        require(body.length()==SWITCHES.length+NUMBERS.length+APPS.length+ROWS.length+extra);
         Map<String,Object> result=new LinkedHashMap<>();
         for(String key:SWITCHES){
             Object value=body.get(key);require(value instanceof Boolean);
-            result.put(key.equals("youtubePicks")?prefix+key:key,value);
+            result.put(prefix+key,value);
         }
-        for(int i=0;i<NUMBERS.length;i++)result.put(NUMBERS[i],number(body.get(NUMBERS[i]),i));
-        Navigation tabs=new Navigation();tabs.flags=(Integer)result.get("topTabs");
-        result.put("landing",tabs.landing((Integer)result.get("landing")));
+        for(String key:PERSONAL)if(body.has(key)){
+            Object value=body.get(key);require(value instanceof Boolean);
+            result.put(prefix+key,value);
+        }
+        if(body.has("appsSelected"))
+            result.put(prefix+"appsSelected",new LinkedHashSet<>(items(body.getJSONArray("appsSelected"),true)));
+        for(int i=0;i<NUMBERS.length;i++)result.put(prefix+NUMBERS[i],number(body.get(NUMBERS[i]),i));
+        Navigation tabs=new Navigation();tabs.flags=(Integer)result.get(prefix+"topTabs");
+        result.put(prefix+"landing",tabs.landing((Integer)result.get(prefix+"landing")));
         for(String key:APPS){
             boolean set=key.equals("homeUnpinned");
             // Accept the original layout file without hiding apps on the new device.
@@ -117,6 +135,7 @@ final class LayoutData {
         for(String key:ROWS){
             List<String> values=items(body.getJSONArray(key),false);
             if(key.equals("compactHidden"))values.remove("Your apps");
+            if(key.equals("libraryHidden")&&!body.has("simpleMode"))values.add("Spotify");
             result.put(prefix+key,key.endsWith("Hidden")?new LinkedHashSet<>(values):new JSONArray(values).toString());
         }
         return result;

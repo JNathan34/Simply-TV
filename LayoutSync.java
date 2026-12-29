@@ -207,6 +207,16 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
         applying=true;
         try{
             SharedPreferences.Editor e=h.pref.edit();
+            // Older backups only stored pins and grid order. Never use the
+            // entire device inventory when restoring to a brand-new profile.
+            if(h.profileApps.empty()&&!pending.containsKey(h.personal("appsSelected"))){
+                Set<String> choices=new LinkedHashSet<>();
+                for(String field:new String[]{"fav","appOrder"}){
+                    String value=(String)pending.get(h.personal(field));
+                    if(value!=null&&!value.isEmpty())Collections.addAll(choices,value.split(","));
+                }
+                e.putStringSet(h.personal("appsSelected"),choices);
+            }
             for(Map.Entry<String,Object> item:pending.entrySet()){
                 String name=item.getKey();Object value=item.getValue();
                 if(!LayoutData.watches(name,h.accounts.prefix()))return false;
@@ -227,7 +237,7 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
         if(p.mode==Panels.RESTORE_LAYOUT||p.mode==Panels.REPLACE_LAYOUT){
             boolean restore=p.mode==Panels.RESTORE_LAYOUT;
             p.heading=restore?"Restore layout?":"Replace Drive backup?";
-            p.sub=restore?"Apply the backup from "+date()+" to this TV. This replaces its appearance and app order. Accounts, PINs and watch history stay on this TV.":
+            p.sub=restore?"Use the backup from "+date()+" for this profile’s appearance, apps and rows? Other profiles, PINs and watch history stay the same.":
                 "This backup is different from the one on this TV. Saving now replaces the copy in Google Drive.";
             p.option("Cancel",p::previous);
             p.option(restore?"Restore layout":"Replace backup",()->{

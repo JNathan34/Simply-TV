@@ -137,7 +137,7 @@ These examples show the update screens on a Fire TV using a sample release and p
 | No ADB option | Check the device name under About. This release requires Android-based Fire OS 7 or newer with ADB available. Vega OS and Fire OS 6 or earlier cannot run this build. |
 | Can’t connect | Recheck the TV address and network. Guest Wi-Fi and VPNs may isolate devices. Use a private IPv4 address without a port. Never expose port 5555 on the internet. |
 | No prompt | Leave the TV awake, switch ADB Debugging off and on, then retry. A previously authorised PC may connect without a prompt. |
-| App missing | Check the Apps grid. To show an installed app on Home, press **Menu → Pin to home** on its tile. Otherwise install it from your TV’s store. |
+| App missing | Check **Settings → Apps → Apps on this profile** first. To show a selected app on Home, press **Menu → Pin to home** on its tile. Find new apps in **Settings → Apps → Popular apps**. |
 | Black or empty home | Press Home once, wait for the TV to reconnect, then check **Settings → Accounts & sign-in → Your services**. Apps and ambient wallpapers work without a linked account. |
 | Google sign-in fails | Check the connection, back out and request a new code. See [Google sign-in help](GOOGLE.md). |
 | Download finishes but the TV can’t verify it | On Fire OS 7 with 1.3.0 or older, follow the [one-time upgrade](#updates-and-removal). On a newer build, check the download source and try again. Keep signature checks enabled. |

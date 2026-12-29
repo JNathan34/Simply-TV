@@ -16,6 +16,8 @@ final class Showcase {
             h.pref.edit().putString("local.sample.plex.account","sample").putStringSet("identity.profiles",Collections.singleton("sample"))
                 .putString("identity.name.sample","Alex").putString("identity.active","sample").apply();
             h.accounts.active="sample";
+            h.pref.edit().putStringSet(h.personal("appsSelected"),new LinkedHashSet<>(h.all.keySet())).apply();
+            h.profileApps.load();
             h.lib.profile();h.lib.server="sample";
             h.accounts.name="Alex";
             h.catalog.profile();

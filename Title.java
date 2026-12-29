@@ -75,14 +75,18 @@ final class Title {
         a.score=(float)m.optDouble("audienceRating",m.optDouble("rating",0));
         a.summary=m.optString("summary","").replaceAll("\\s+"," ").trim();
         a.tagline=m.optString("tagline","").trim();
-        a.art=privatePath(m.optString("art",m.optString("grandparentArt","")));
+        a.art=privatePath(m.optString("art"));
+        if(a.art.isEmpty())a.art=privatePath(m.optString("grandparentArt"));
+        if(a.art.isEmpty())a.art=privatePath(m.optString("parentArt"));
         a.thumb=privatePath(m.optString("thumb",a.art));
         JSONArray images=m.optJSONArray("Image");
         for(int i=0;images!=null&&i<images.length();i++){
             JSONObject img=images.optJSONObject(i);
-            if(img!=null&&img.optString("type").equalsIgnoreCase("clearLogo")){
-                a.logo=privatePath(img.optString("url"));break;
-            }
+            if(img==null)continue;
+            String type=img.optString("type");
+            if(a.logo.isEmpty()&&type.equalsIgnoreCase("clearLogo"))a.logo=privatePath(img.optString("url"));
+            if(a.art.isEmpty()&&(type.equalsIgnoreCase("background")||type.equalsIgnoreCase("coverArt")))
+                a.art=privatePath(img.optString("url"));
         }
         if(a.episode){
             a.season="S"+m.optInt("parentIndex")+" E"+m.optInt("index")+"   "+a.title;
@@ -120,6 +124,10 @@ final class Title {
             t.season=ep.optString("airtime");
             if(!ep.isNull("summary")&&!ep.optString("summary").isEmpty())desc=ep.optString("summary");
             t.art=ServiceData.still(ep);
+        }
+        if(t.art.isEmpty()){
+            t.art=ServiceData.programmeImage(t.id);
+            t.thumb=ServiceData.programmeAlternate(t.id);
         }
         t.summary=desc.equals("null")?"":Html.fromHtml(desc,Html.FROM_HTML_MODE_COMPACT).toString().trim().replaceAll("\\s+"," ");
         t.sub=words(t.season,t.provider,t.genre);

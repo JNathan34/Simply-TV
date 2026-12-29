@@ -7,12 +7,12 @@ import java.util.*;
  * grid and pinned shortcuts change when somebody switches profile. */
 final class ProfileApps {
     private final Home h;
-    private final Set<String> hidden=new LinkedHashSet<>();
+    private final Set<String> selected=new LinkedHashSet<>();
+    private boolean empty;
     ProfileApps(Home h){this.h=h;}
     String key(String field){return h.accounts.prefix()+field;}
 
-    // Take one independent copy of the existing layout for each existing viewer.
-    // A new profile added afterwards starts with all installed apps.
+    // Only legacy installations have unscoped fields.
     void migrate(){
         SharedPreferences prefs=h.pref;
         SharedPreferences.Editor e=prefs.edit();
@@ -31,43 +31,63 @@ final class ProfileApps {
         }
         e.apply();
     }
+    // Take a snapshot for all existing viewers at the same time. A package
+    // installed later on somebody else's profile is never implicitly selected.
+    private void migrateSelection(){
+        if(h.all.isEmpty()||h.pref.getBoolean("profileAppSelection",false))return;
+        SharedPreferences.Editor edit=h.pref.edit();
+        Set<String> owners=h.accounts.ids();
+        owners.add(h.accounts.active);
+        for(String owner:owners){
+            String prefix="local."+owner+".";
+            if(h.pref.contains(prefix+"appsSelected"))continue;
+            Set<String> chosen=new LinkedHashSet<>();
+            if(!h.pref.getBoolean("welcome.pending",false)){
+                chosen.addAll(h.all.keySet());
+                chosen.removeAll(h.pref.getStringSet(prefix+"appsHidden",Collections.emptySet()));
+            }
+            edit.putStringSet(prefix+"appsSelected",chosen).remove(prefix+"appsHidden");
+        }
+        edit.putBoolean("profileAppSelection",true).apply();
+    }
     ArrayList<String> installed(){
         ArrayList<String> list=new ArrayList<>(h.all.keySet());
         list.sort((a,b)->h.all.get(a).name.compareToIgnoreCase(h.all.get(b).name));
         return list;
     }
     void load(){
-        hidden.clear();hidden.addAll(h.pref.getStringSet(key("appsHidden"),Collections.emptySet()));
+        migrateSelection();
+        selected.clear();selected.addAll(h.pref.getStringSet(key("appsSelected"),Collections.emptySet()));
+        empty=Collections.disjoint(selected,h.all.keySet());
         h.unpinned.clear();h.unpinned.addAll(h.pref.getStringSet(key("homeUnpinned"),Collections.emptySet()));
         ArrayList<String> preferred=new ArrayList<>(Arrays.asList(h.pref.getString(key("fav"),Home.INITIAL).split(",")));
         preferred.addAll(Arrays.asList(h.pref.getString(key("appOrder"),"").split(",")));
         ArrayList<String> installed=installed();
         h.fav.clear();h.fav.addAll(Navigation.order(preferred,installed,h.unpinned));
-        // A package can be uninstalled outside the launcher. Preserve a way in.
-        if(!installed.isEmpty()&&hidden.containsAll(installed)){
-            hidden.remove(installed.get(0));saveVisibility();
-        }
-        if(!installed.isEmpty()&&hidden.containsAll(h.fav)){
+        if(!empty&&Collections.disjoint(selected,h.fav)){
             for(String id:installed)if(visible(id)){
                 h.fav.add(id);h.unpinned.remove(id);savePins();break;
             }
         }
         if(h.panels.mode!=Panels.QUICK_EDIT)h.panels.dashboard.layout=null;
     }
-    boolean visible(String id){return h.all.containsKey(id)&&!hidden.contains(id);}
+    boolean empty(){return empty;}
+    boolean visible(String id){return selected.contains(id)&&h.all.containsKey(id);}
     boolean showPlex(){
-        return (!hidden.contains(Home.PLEX)&&!hidden.contains(Home.PLEZY))||visible(Home.PLEX)||visible(Home.PLEZY);
+        return visible(Home.PLEX)||visible(Home.PLEZY);
     }
     boolean include(Title item){
-        if(hidden.isEmpty())return true;
         if(item.plex())return showPlex();
-        if(item.origin==Title.VIDEO||item.origin==Title.CHANNEL)return !hidden.contains(Home.YOUTUBE);
-        if(item.origin==Title.PREVIEW)return !hidden.contains(item.feed);
-        if(item.origin==Title.APP)return !hidden.contains(item.id);
+        if(item.origin==Title.VIDEO||item.origin==Title.CHANNEL)return visible(Home.YOUTUBE);
+        if(item.origin==Title.PREVIEW)return visible(item.feed);
+        if(item.origin==Title.GUIDE)return visible(h.guideApp(item.provider));
+        if(item.origin==Title.APP)return visible(item.id);
+        if(item.origin==Title.SHORTCUT&&item.id.startsWith("youtube-"))return visible(Home.YOUTUBE);
+        if(item.origin==Title.SHORTCUT&&(item.id.startsWith(ServiceRows.MUSIC)||item.id.startsWith(SpotifySearch.PREFIX)))
+            return visible(Home.SPOTIFY);
         return true;
     }
     List<Title> filter(List<Title> items){
-        if(hidden.isEmpty())return items;
         for(Title item:items)if(!include(item)){
             ArrayList<Title> filtered=new ArrayList<>(items);
             filtered.removeIf(t->!include(t));return filtered;
@@ -96,22 +116,36 @@ final class ProfileApps {
         h.pref.edit().putString(key("fav"),String.join(",",h.fav))
             .putStringSet(key("homeUnpinned"),new LinkedHashSet<>(h.unpinned)).apply();
     }
-    private void saveVisibility(){
-        h.pref.edit().putStringSet(key("appsHidden"),new LinkedHashSet<>(hidden)).apply();
+    void choose(Collection<String> ids){
+        Set<String> wanted=new LinkedHashSet<>(ids);
+        h.pref.edit().putStringSet(key("appsSelected"),wanted).apply();
+        load();
+        // A deselected service must disappear from search, spotlight and
+        // quick tiles as well as the app grid, without revoking its login.
+        // The schedule cache is public and refresh() already keys it by the
+        // enabled providers. Toggling a local app need not reload every row.
+        h.services.shared.clear();h.finder.clear();h.resultsScreen.clear();h.screen.clearScene();
+        h.loaded();h.services.refresh();
     }
     void toggle(String id){
         if(!h.all.containsKey(id))return;
-        if(visible(id)){
-            if(visible(h.all.keySet()).size()<=1){h.toast("Keep at least one app");return;}
-            hidden.add(id);
-        }else hidden.remove(id);
-        saveVisibility();load();
-        h.services.shared.clear();
-        h.finder.clear();h.resultsScreen.clear();h.screen.clearScene();h.loaded();
+        Set<String> wanted=new LinkedHashSet<>(selected);
+        if(!wanted.remove(id))wanted.add(id);
+        choose(wanted);
+    }
+    void pick(Collection<String> ids,boolean add){
+        Set<String> wanted=add?new LinkedHashSet<>(selected):new LinkedHashSet<>();
+        wanted.addAll(ids);
+        choose(wanted);
     }
     void menu(Panels p){
         p.heading="Apps on this profile";
-        p.sub="Choose which apps you see. Other profiles and installed apps stay the same.";
+        p.sub="Choose apps for Home, Apps and Library. Other profiles stay the same.";
+        if(!h.all.isEmpty()){
+            boolean all=selected.containsAll(h.all.keySet());
+            p.option(all?"Clear selection":"Select all",()->choose(all?Collections.emptySet():h.all.keySet()));
+            p.icon(all?"hide":"check");
+        }
         for(String id:installed()){
             p.toggle(h.all.get(id).name,visible(id),()->toggle(id));p.appIcon(id);
         }

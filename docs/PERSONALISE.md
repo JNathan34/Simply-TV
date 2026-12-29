@@ -90,11 +90,11 @@ Choose **12-hour** or **24-hour** in **Settings → System → Date & time**, or
 
 During setup or in **Settings → Apps → Popular apps**, use the arrows and **Select** to pick streaming apps for Home. A tick means selected. A download arrow means the app still needs to be installed. A plus adds an installed app to Home. Unticking an app leaves it installed.
 
-Choose **Continue**, then open the store for each missing app. Confirm the download there and use **Back** to return. Simply TV checks for the installed app before moving on. If a listing is unavailable, try store search or **Skip this app**. Availability varies by country, account and device. The store handles any prices and permissions. Simply TV cannot confirm purchases or install silently. If you skip every app your current pins stay in place.
+Choose **Continue**, then open the store for each missing app. Confirm the download there and use **Back** to return. Simply TV checks for the installed app before moving on. If a listing is unavailable, try store search or **Skip this app**. Availability varies by country, account and device. The store handles any prices and permissions. If you skip all apps on a new profile, select **Choose apps** on Home when you’re ready.
 
 [![Popular streaming apps available during setup](images/choose-apps.webp)](images/choose-apps.webp)
 
-1. Open **Apps** and choose the **Appstore** tile. On a Fire TV this opens the Amazon Appstore. On devices with Google Play, choose the Play Store tile. Find and install your app there. Come back to Simply TV to use it. A provider may offer different apps for phones and TVs.
+1. Open **Apps** and choose the **Appstore** tile. On a Fire TV this opens the Amazon Appstore. On devices with Google Play, choose the Play Store tile. Find and install your app there. Back in Simply TV, switch it on in **Settings → Apps → Apps on this profile**. A provider may offer different apps for phones and TVs.
 2. Open **Settings → Apps → Favourites**. Select an app to pin or unpin it. Keep at least one favourite.
 3. Tap **Menu** on a tile and choose **Move**. Move it with the four arrows. Press Select to save or Back to cancel. Moving an app in the grid also updates the relative order of your pinned apps.
 4. For an update, press **Menu → Check for updates**. Simply TV opens the listing in the app’s store. For store-wide options, open **Settings → Apps → App updates**. Sideloaded apps can require an update from their publisher.
@@ -103,11 +103,11 @@ Choose **Continue**, then open the store for each missing app. Confirm the downl
 
 **On an Android phone** use the [launcher APK](INSTALL.md#other-android-devices). Swipe to move the highlight, tap anywhere to select and hold for Menu. Android Back returns to the previous screen. If the provider publishes different versions, check the TV listing first. Google Play decides what can be installed. The phone version can still require touch. Simply TV opens installed apps using their TV entry point when available.
 
-**Settings → Apps → Apps on this profile** starts with every supported app switched on. Switch one off to remove its tile from Home, Apps, Simple mode and search for the current viewer. Switch it back on here to restore it. These choices stay on this TV. Signing out of an app and disconnecting a service are separate actions.
+**Settings → Apps → Apps on this profile** lets each viewer choose from the apps installed on the TV. New profiles start empty unless you restore a layout. Choose **Select all** for the whole list or switch apps on individually. **Clear selection** removes all the tiles from this profile. You can add them back here at any time. Selecting an app controls whether it appears in Home, Apps, Simple mode, Library and search. The apps themselves stay installed. Uninstalling from **Settings → Apps → Your apps** affects everyone.
 
 [![A sample viewer switches off YouTube in Apps on this profile](images/profile-apps.png)](images/profile-apps.png)
 
-**Unpin from home** removes only the shortcut on For you. Pins, app order, recently opened apps and the six Quick Settings tiles are personal to each viewer. Existing profiles start with a copy of the previous layout after an upgrade. Simply TV filters system utilities, promotional shortcuts and Amazon Game Center.
+**Unpin from home** removes only the shortcut on For you. Each viewer has their own pins, app order, recent apps, Quick Settings tiles, tabs, row choices, Simple mode, wallpaper, screensaver and clock. Display, audio output, Wi-Fi and Bluetooth belong to the TV. Existing profiles start with a copy of the previous layout after an upgrade. Simply TV filters system utilities, promotional shortcuts and Amazon Game Center.
 
 **Settings → Apps → Your apps** lists the installed versions for the whole TV, including apps switched off on your profile. Choose an app for **Open**, its store listing where available, and **Uninstall** for removable apps. Android asks for confirmation. **Uninstall affects everyone on this TV.** Some system apps can only be managed in Fire TV settings.
 
@@ -192,7 +192,7 @@ Home and Library have separate layouts for each profile. Rows without content st
 |---|---|
 | Plex | Browse movies and shows from your linked server. Look further down for highly rated titles and genre collections when enough titles share a genre. |
 | YouTube | See recent uploads from connected subscriptions, newest first. With a configured search key, **What’s trending** uses the [YouTube UK popularity chart](https://developers.google.com/youtube/v3/docs/videos/list). Toggle it under **Settings → Accounts & sign-in → Your services → YouTube**. |
-| Spotify | Open your library, Liked Songs or a featured playlist in Spotify. Its own app handles your sign-in and playback. |
+| Spotify | Off by default in Library. Add Spotify to your profile, then choose **Customise Library → Add a row → Spotify**. Spotify handles sign-in and playback. |
 | Live TV | Browse the UK programme guide. For stations without a dedicated installed app, the guide button opens the device's Live TV guide when available. |
 | BBC iPlayer | Browse today’s BBC listings and open iPlayer. Some programmes may only be available live or at a later date. |
 | Prime Video and Netflix | With the app installed and visible, the release rows follow the UK programme guide by default. Toggle each under **Settings → Accounts & sign-in → Your services**. Existing explicit choices are kept. |
@@ -217,14 +217,14 @@ Choose **Sign in with Google** on the welcome screen or **Continue as guest**. L
 
 **Layout backup** saves your wallpaper choice, top tabs, app order, pins and unpinned apps, rows and appearance in **Simply TV layout.json** in the signed-in account’s My Drive. Keep that file private. Once you approve Google Drive access, automatic backup starts after setup. A matching backup offers **Restore layout** on a new TV. If you skip the restore, automatic backup stays paused to protect the saved copy.
 
-Use **Settings → Accounts & sign-in → Layout backup** to save now, switch automatic backups on or off, or restore a layout later. A restore changes this TV’s shared appearance and app order. Row preferences belong to the active profile. Apps still need to be installed on the receiving device. PINs, Wi-Fi details, watch history and other app sign-ins stay out of the backup.
+Use **Settings → Accounts & sign-in → Layout backup** to save now, switch automatic backups on or off, or restore a layout later. A restore updates the current viewer’s appearance, wallpaper, tabs, Simple mode, selected apps, order and rows. Apps still need to be installed on the receiving device. PINs, Wi-Fi details, watch history and other app sign-ins stay out of the backup.
 
 Quick settings buttons, weather and recent app use are local to this device. Installing a streaming app and linking it to your account are separate steps.
 
 Google sign-in can include permission to read subscriptions and uploads. Simply TV checks for permission already granted to the current profile. If you need to add it, choose **Settings → Accounts & sign-in → Your services → YouTube → Allow with Google** and approve the same account. YouTube’s own Home feed stays in the YouTube app.
 
 - The subscriptions row starts with **All subscriptions**, followed by individual channels. **All subscriptions** has an A–Z index. Use Menu to jump to the letters and Rewind or Fast Forward to skip to the previous or next initial.
-- **New from your subscriptions** appears in Library. Look for **YouTube** on For you. To restore it if hidden, choose **Customise home → Add a row → YouTube**. Automatic refreshes check a rotating group of up to 32 channels. For a large account, choose **YouTube → Check every channel for uploads** to visit all synced channels, up to 1,000. This can take several minutes and uses more YouTube API quota. Up to 90 recent videos are retained. **YouTube in top picks** under **Your services → YouTube** controls recommendations in the mixed row. **Open YouTube Home** opens YouTube for its own recommendations.
+- **YouTube** shows recent uploads from your subscriptions in Library and personalised picks on For you. To restore it if hidden, choose **Customise home → Add a row → YouTube**. Automatic refreshes check a rotating group of up to 32 channels. For a large account, choose **YouTube → Check every channel for uploads** to visit all synced channels, up to 1,000. This can take several minutes and uses more YouTube API quota. Up to 90 recent videos are retained. **YouTube in top picks** under **Your services → YouTube** controls recommendations in the mixed row. **Open YouTube Home** opens YouTube for its own recommendations.
 - **Remember videos I open** keeps up to 36 recent links opened from Simply TV for up to 29 days. Opening a video doesn't prove you watched it. Pause or clear the list in the YouTube panel.
 - Tap Menu on a video to add or remove its channel from Library. You can turn off preset channels and the UK programme guide in **Your services**.
 
@@ -234,7 +234,7 @@ Google sign-in can include permission to read subscriptions and uploads. Simply 
 
 1. Hold **Menu**, select the profile picture next to the cog and choose **Add account**.
 2. Switch **Include YouTube** off to skip YouTube. Choose **Sign in with Google** and use the new viewer’s Google account on their phone. Using the same Google account again selects the existing profile.
-3. If Plex or Plezy is installed, choose **Connect Plex** and scan the QR while signed in to the new viewer’s Plex account. Choose **Maybe later** to skip it. You can come back through **Settings → Accounts & sign-in → Your services**.
+3. Choose the apps you want on this profile. If you select Plex or Plezy, choose **Connect Plex** and scan the QR while signed in to the new viewer’s Plex account. Choose **Maybe later** to skip it. You can come back through **Settings → Accounts & sign-in → Your services**.
 4. Switch back using the same profile picture. Each profile has its own Plex connection, Continue watching, saved titles, library filters, YouTube subscriptions, recent video opens and search history. Two people can share a Plex server and have different progress on the same title. If they link the same Plex account, Plex will report that account’s progress for both.
 
 On an upgrade from 1.3.2 or earlier, the old Plex link goes to the only named profile, or to Guest if that was the only viewer. When there were already several named profiles, each person needs to link Plex again. Simply TV can’t tell which person owned the old shared connection. Hold **Menu** and select the **Connect Plex** notification to get a fresh QR code.

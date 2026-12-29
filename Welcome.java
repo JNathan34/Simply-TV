@@ -12,7 +12,7 @@ import static uk.plexpoint.tvhome.Screen.*;
 final class Welcome {
     static final int ACCOUNT=0, CHECKING=1, RESTORE=2, START=3, READY=4, OFFLINE=5, INSTALL=6, PLEX_LINK=7;
     private final Home h;
-    private final SetupApps apps=new SetupApps();
+    final SetupApps apps=new SetupApps();
     private final SetupStore store;
     private String installing="";
     private boolean tried;
@@ -45,7 +45,7 @@ final class Welcome {
     void open(boolean add){
         if(h.guard.locked||h.guard.entering())return;
         adding=add;includeYouTube=true;appsOnly=false;visible=true;restored=false;connected=false;incoming="";awaitingLayout=false;
-        if(!add)apps.load(store.open(),h.fav);
+        if(!add)apps.load(store.open(),h.catalog.gridOrder());
         if(light==null){
             light=asset("google-sign-in-light.png");dark=asset("google-sign-in-dark.png");
             try{
@@ -60,6 +60,7 @@ final class Welcome {
         open(false);
         if(!visible)return;
         appsOnly=true;
+        apps.picked.clear();
         show(START);
     }
     private void show(int scene){
@@ -90,17 +91,25 @@ final class Welcome {
         else next();
     }
     private void next(){
-        if(!adding)show(START);
-        else if(!h.lib.linked()&&(h.all.containsKey(PLEX)||h.all.containsKey(PLEZY)))show(PLEX_LINK);
+        if(!restored&&(!adding||h.profileApps.empty())){
+            apps.load(adding?store.open():new ArrayList<>(apps.items),h.catalog.gridOrder());
+            show(START);
+        }else offerPlex();
+    }
+    private void offerPlex(){
+        if(!h.lib.linked()&&h.profileApps.showPlex())show(PLEX_LINK);
         else finish();
     }
     private String draft(){return h.accounts.prefix()+"welcome.install";}
     private void advance(){
+        apps.picked.removeIf(id->!h.all.containsKey(id)&&StoreData.brand(id)==null);
         installing=apps.missing(h.all.keySet());
         tried=false;
         if(!installing.isEmpty()||h.pref.contains(draft()))
             h.pref.edit().putString(draft(),String.join(",",apps.picked)).apply();
-        show(installing.isEmpty()?READY:INSTALL);
+        if(!installing.isEmpty())show(INSTALL);
+        else if(adding){applyApps();offerPlex();}
+        else show(READY);
     }
     void resume(){
         if(visible&&step==INSTALL){
@@ -120,17 +129,17 @@ final class Welcome {
         leave();
         h.layouts.cancelLookup();
     }
-    private void finish(){
-        if(!adding&&!restored&&step==READY&&!apps.picked.isEmpty()){
-            List<String> pins=apps.pins(h.fav,h.profileApps.grid());
-            if(!pins.isEmpty()&&!pins.equals(h.fav)){
-                h.fav.clear();h.fav.addAll(pins);
-                for(String pkg:h.all.keySet()){
-                    if(pins.contains(pkg))h.unpinned.remove(pkg);else h.unpinned.add(pkg);
-                }
-                h.profileApps.savePins();
-            }
+    private void applyApps(){
+        if(appsOnly&&apps.picked.isEmpty())return;
+        for(String id:apps.picked)if(!h.profileApps.visible(id)||appsOnly){
+            h.unpinned.remove(id);
+            if(!h.fav.contains(id))h.fav.add(id);
         }
+        h.profileApps.savePins();
+        h.profileApps.pick(apps.picked,appsOnly);
+    }
+    private void finish(){
+        if(!adding&&!restored&&step==READY)applyApps();
         h.pref.edit().putBoolean("welcome.pending",false).remove(draft()).apply();
         leave();h.resetHome();
         if(h.accounts.linked())h.layouts.resume();
@@ -180,7 +189,7 @@ final class Welcome {
             case ACCOUNT:
                 if(choice==0)h.google.profile(true);
                 else if(choice==1&&offerYouTube())includeYouTube=!includeYouTube;
-                else if(adding)leave();else show(START);
+                else if(adding)leave();else next();
                 break;
             case PLEX_LINK:
                 boolean link=choice==0;

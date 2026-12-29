@@ -33,8 +33,8 @@ public final class LayoutBackupCheck {
         prefs.put(A+"compactHidden",new HashSet<>(Arrays.asList("Your apps","Top picks for you")));
         prefs.put(A+"libraryOrder",new JSONArray(Arrays.asList("YouTube","Spotify","BBC iPlayer")).toString());
         prefs.put(A+"libraryHidden",Collections.singleton("Trending on YouTube"));
-        prefs.put("paper",7);prefs.put("paperDelay",60);prefs.put("paperBrightness",0);
-        prefs.put("landing",Navigation.LIBRARY);prefs.put("topTabs",0);
+        prefs.put(A+"paper",7);prefs.put(A+"paperDelay",60);prefs.put(A+"paperBrightness",0);
+        prefs.put(A+"landing",Navigation.LIBRARY);prefs.put(A+"topTabs",0);
         prefs.put("youtubePicks",true);prefs.put(A+"youtubePicks",false);
         String encoded=LayoutData.capture(prefs,A,true,TIME).toString();
         check(!new JSONObject(encoded).getJSONObject("layout").getBoolean("youtubePicks"),"use active profile picks");
@@ -67,18 +67,36 @@ public final class LayoutBackupCheck {
         check(restored.get(B+"compactHidden").equals(Collections.singleton("Top picks for you")),"required apps row");
         check(restored.get(B+"libraryOrder").equals(prefs.get(A+"libraryOrder")),"library order");
         check(restored.get(B+"libraryHidden").equals(prefs.get(A+"libraryHidden")),"hidden library row");
-        check(restored.get("landing").equals(Navigation.FOR_YOU),"hidden landing fallback");
-        check(restored.get("clock12").equals(true)&&restored.get("paperBrightness").equals(0),"appearance");
+        check(restored.get(B+"landing").equals(Navigation.FOR_YOU),"hidden landing fallback");
+        check(restored.get(B+"clock12").equals(true)&&restored.get(B+"paperBrightness").equals(0),"appearance");
+        check(!LayoutData.watches("paper",A)&&!LayoutData.watches(B+"simpleMode",A)&&
+            !LayoutData.watches(A+"session.after",A)&&!LayoutData.watches(A+"weatherEnabled",A),"non-portable or other profile");
+        Map<String,Object> separate=new HashMap<>(prefs);
+        separate.put(A+"appsSelected",Collections.singleton("com.spotify.tv.android"));
+        separate.put(A+"simpleMode",true);separate.put(A+"recentApps",true);
+        separate.put(B+"appsSelected",Collections.singleton("org.other.app"));
+        JSONObject owned=LayoutData.capture(separate,A,false,TIME);
+        check(!owned.toString().contains("org.other.app")&&!owned.toString().contains("com.mobileiq"),"other apps in backup");
+        Map<String,Object> copy=LayoutData.decode(owned,B);
+        check(copy.get(B+"simpleMode").equals(true)&&copy.get(B+"recentApps").equals(true),"restore viewer preferences");
+        check(copy.get(B+"appsSelected").equals(separate.get(A+"appsSelected")),"restore chosen apps");
+        separate.put(A+"appsSelected",Collections.emptySet());
+        check(LayoutData.decode(LayoutData.capture(separate,A,true,TIME),B).get(B+"appsSelected").equals(Collections.emptySet()),"empty selection survives restore");
+        JSONObject original=new JSONObject(encoded);
+        original.getJSONObject("layout").remove("simpleMode");original.getJSONObject("layout").remove("recentApps");
+        copy=LayoutData.decode(original,B);
+        check(copy.get(B+"paper").equals(7)&&!copy.containsKey(B+"appsSelected")&&
+            ((Set<?>)copy.get(B+"libraryHidden")).contains("Spotify"),"original layout remains portable");
         int combinations=0;
         for(int mask=0;mask<=Navigation.MASK;mask++){
             if(!Navigation.valid(mask))continue;
             Navigation nav=new Navigation();nav.restore(mask);
-            prefs.put("topTabs",nav.flags);
+            prefs.put(A+"topTabs",nav.flags);
             for(int landing=1;landing<=6;landing++){
                 combinations++;
-                prefs.put("landing",landing);
+                prefs.put(A+"landing",landing);
                 restored=LayoutData.decode(LayoutData.capture(prefs,A,true,TIME),B);
-                check(restored.get("landing").equals(nav.landing(landing)),"inconsistent tabs");
+                check(restored.get(B+"landing").equals(nav.landing(landing)),"inconsistent tabs");
             }
         }
         for(String key:new String[]{"identity.name","prefix","yt.grant","pin","layout.grant"})corrupt(key,"x");

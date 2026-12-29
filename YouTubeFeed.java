@@ -48,7 +48,7 @@ final class YouTubeFeed {
     boolean hasSetup(){return visible()&&h.accounts.linked()&&h.pref.contains(key("grant"));}
     boolean relink(){return visible()&&h.accounts.linked()&&h.pref.getBoolean(key("expired"),false);}
     boolean recording(){return visible()&&h.accounts.linked()&&h.pref.getBoolean(key("remember"),true);}
-    boolean picks(){return h.pref.getBoolean(h.accounts.prefix()+"youtubePicks",h.pref.getBoolean("youtubePicks",true));}
+    boolean picks(){return h.pref.getBoolean(h.accounts.prefix()+"youtubePicks",true);}
     void setPicks(boolean on){h.pref.edit().putBoolean(h.accounts.prefix()+"youtubePicks",on).apply();}
     void toggleVisible(){
         boolean show=!visible();

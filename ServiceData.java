@@ -27,11 +27,17 @@ final class ServiceData {
         FOOTBALL="https://assets.aboutamazon.com/cf/d7/59f9605f41c29e343b961cc96053/about-amazon-hero-c1n00320.jpg";
     static String programmeImage(String show){
         switch(show){
+            // The UK championship has its own entry with no episode stills.
+            // These are the two wide backgrounds from Channel 4's Countdown.
+            case "53870":return "https://static.tvmaze.com/uploads/images/original_untouched/333/834812.jpg";
             case "79168":case "79169":case "10330":case "10333":return NEWS;
             case "59591":return FOOTBALL;
             case "95317":return STEPBACK;
             default:return "";
         }
+    }
+    static String programmeAlternate(String show){
+        return "53870".equals(show)?"https://static.tvmaze.com/uploads/images/original_untouched/320/801189.jpg":"";
     }
     static boolean publisherImage(String url){
         return NEWS.equals(url)||STEPBACK.equals(url)||FOOTBALL.equals(url);
@@ -58,16 +64,27 @@ final class ServiceData {
         String original=image(picture.optString("original"));
         return original.isEmpty()?image(picture.optString("medium")):original;
     }
-    static String recentStill(JSONArray episodes){
+    static String recentStill(JSONArray episodes){return recentStill(episodes,"");}
+    static String recentStill(JSONArray episodes,String skip){
         for(int i=episodes.length()-1;i>=0;i--){
             String image=still(episodes.optJSONObject(i));
-            if(!image.isEmpty())return image;
+            if(!image.isEmpty()&&!image.equals(skip))return image;
         }
         return "";
     }
+    static int latestSeason(JSONArray seasons){
+        int highest=-1,id=0;
+        for(int i=0;i<seasons.length();i++){
+            JSONObject row=seasons.optJSONObject(i);
+            if(row==null||row.optInt("id")<=0||row.optInt("number")<=highest||row.optInt("episodeOrder",-1)==0)continue;
+            highest=row.optInt("number");id=row.optInt("id");
+        }
+        return id;
+    }
     // TVmaze stores show posters separately from wide backdrops. Prefer a
     // 16:9 HD background. Exclude portrait posters, strips and square artwork.
-    static String art(JSONArray images,boolean logo){
+    static String art(JSONArray images,boolean logo){return art(images,logo,"");}
+    static String art(JSONArray images,boolean logo,String skip){
         String best="";
         double quality=-Double.MAX_VALUE;
         for(int i=0;i<images.length();i++){
@@ -80,7 +97,7 @@ final class ServiceData {
             if(original==null)continue;
             int w=original.optInt("width"),h=original.optInt("height");
             String url=logo?guideLogo(original.optString("url")):image(original.optString("url"));
-            if(url.isEmpty()||!landscape(w,h)||!logo&&w<360)continue;
+            if(url.isEmpty()||url.equals(skip)||!landscape(w,h)||!logo&&w<360)continue;
             double score=Math.min(1920,w)-800*Math.abs(w/(double)h-16.0/9)-(w>2800?350:0);
             if(img.optBoolean("main"))score+=25;
             if(!logo&&!"background".equals(type))score-=2100;
@@ -116,6 +133,7 @@ final class ServiceData {
         return "";
     }
     static String rowName(String name){
+        if("New from your subscriptions  ·  YouTube".equals(name))return "YouTube";
         if("BBC iPlayer  ·  Today on the BBC".equals(name))return "BBC iPlayer";
         if("Recent releases  ·  Prime Video".equals(name))return "Prime Video";
         if("Recent releases  ·  Netflix".equals(name))return "Netflix";

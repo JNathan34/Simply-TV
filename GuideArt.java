@@ -13,11 +13,13 @@ final class GuideArt {
     private boolean busy;
     private int serial;
     private static final class Result {
-        final String image,logo;
+        final String image,alternate,logo;
         final long until;
-        Result(String image,String logo,long until){this.image=image;this.logo=logo;this.until=until;}
+        Result(String image,String alternate,String logo,long until){
+            this.image=image;this.alternate=alternate;this.logo=logo;this.until=until;
+        }
         void apply(Title t){
-            if(t.art.isEmpty())t.art=image;
+            if(t.art.isEmpty()){t.art=image;t.thumb=alternate;}
             if(t.logo.isEmpty())t.logo=logo;
         }
     }
@@ -27,7 +29,7 @@ final class GuideArt {
         if(t.origin!=Title.GUIDE||!t.art.isEmpty()||!h.active||!h.updates.production()||h.guard.handles())return;
         if(!t.replacedStill){
             String image=ServiceData.programmeImage(t.id);
-            if(!image.isEmpty()){t.art=image;return;}
+            if(!image.isEmpty()){t.art=image;t.thumb=ServiceData.programmeAlternate(t.id);return;}
         }
         Result result=memory.get(t.id);
         if(result!=null&&result.until>System.currentTimeMillis()){result.apply(t);return;}
@@ -49,7 +51,7 @@ final class GuideArt {
         guide.io.execute(()->{
             Result found;
             try{found=fetch(id);}
-            catch(Exception unavailable){found=new Result("","",System.currentTimeMillis()+300000);}
+            catch(Exception unavailable){found=new Result("","","",System.currentTimeMillis()+300000);}
             final Result value=found;
             h.handler.post(()->{
                 if(serial!=generation||h.isDestroyed())return;
@@ -72,22 +74,28 @@ final class GuideArt {
         if(!record.isEmpty())try{
             JSONObject data=new JSONObject(record);
             long until=data.optLong("until");
-            if(until>now&&(data.optInt("v")==3||!data.optString("wide").isEmpty()))return new Result(ServiceData.image(data.optString("wide")),
+            if(until>now&&(data.optInt("v")==4||!data.optString("wide").isEmpty()))return new Result(
+                ServiceData.image(data.optString("wide")),ServiceData.image(data.optString("alternate")),
                 ServiceData.guideLogo(data.optString("logo")),until);
         }catch(JSONException invalid){}
         String url="https://api.tvmaze.com/shows/"+id;
         JSONArray all=new JSONArray(guide.get(url+"/images",1700000));
         String image=ServiceData.art(all,false),logo=ServiceData.art(all,true);
+        String alternate=ServiceData.art(all,false,image);
         if(image.isEmpty()){
             // Some release lists have no picture for the current episode and
             // no show backdrop. Use a real wide still from the same series.
-            try{
-                JSONArray episodes=new JSONArray(guide.get(url+"/episodes",1800000));
-                image=ServiceData.recentStill(episodes);
-            }catch(java.io.IOException unavailable){
-                // Long-running shows may exceed the bounded episode response.
-                // A title card remains usable without a large download.
+            JSONArray episodes;
+            try{episodes=new JSONArray(guide.get(url+"/episodes",1800000));}
+            catch(java.io.IOException unavailable){
+                // A long-running series can exceed the response cap. Keep the
+                // same bound and look only in its latest season in that case.
+                int season=ServiceData.latestSeason(new JSONArray(guide.get(url+"/seasons",600000)));
+                episodes=season<=0?new JSONArray():new JSONArray(guide.get(
+                    "https://api.tvmaze.com/seasons/"+season+"/episodes",1800000));
             }
+            image=ServiceData.recentStill(episodes);
+            alternate=ServiceData.recentStill(episodes,image);
         }
         long until=now+(image.isEmpty()?12L:168L)*3600000;
         SharedPreferences.Editor edit=cache.edit();
@@ -97,7 +105,8 @@ final class GuideArt {
             catch(JSONException invalid){edit.remove(key);}
         }
         if(existing.size()>=320)edit.remove(existing.keySet().iterator().next());
-        edit.putString(id,new JSONObject().put("v",3).put("wide",image).put("logo",logo).put("until",until).toString()).apply();
-        return new Result(image,logo,until);
+        edit.putString(id,new JSONObject().put("v",4).put("wide",image).put("alternate",alternate)
+            .put("logo",logo).put("until",until).toString()).apply();
+        return new Result(image,alternate,logo,until);
     }
 }

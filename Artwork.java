@@ -127,7 +127,6 @@ final class Artwork {
         if(t==null||t.origin>Title.GUIDE)return "";
         if(mode==LOGO)return t.logo;
         if(t.origin==Title.GUIDE)return t.art;
-        if(t.plex()&&!t.episode)return t.art;
         if(mode==CARD&&t.episode&&!t.thumb.isEmpty())return t.thumb;
         return t.art.isEmpty()?t.thumb:t.art;
     }
@@ -210,8 +209,9 @@ final class Artwork {
                     if(t.plex()&&address==null)stale=true;
                     byte[] data=stale?null:local!=null?localImage(local):download(source,t,src,mode,address,access,w,h);
                     image=decodeFor(t,mode,data,w,h);
-                    if(image==null&&!stale&&mode!=LOGO&&(t.origin==Title.VIDEO||t.episode)){
+                    if(image==null&&!stale&&mode!=LOGO&&(t.origin==Title.VIDEO||t.origin==Title.GUIDE||t.plex())){
                         String fallback=src.equals(t.thumb)?t.art:t.thumb;
+                        if(t.origin==Title.GUIDE&&fallback.isEmpty())fallback=ServiceData.programmeImage(t.id);
                         if(!fallback.isEmpty()&&!src.equals(fallback)){
                             data=download(source,t,fallback,mode,address,access,w,h);
                             image=decodeFor(t,mode,data,w,h);

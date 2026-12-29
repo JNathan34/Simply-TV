@@ -50,6 +50,10 @@ final class ServiceRows {
         nextChart=nextSchedule=0;loading=chartBusy=false;
     }
     boolean shown(String id){return h.profileApps.visible(id);}
+    boolean broadcaster(String station){
+        String app=h.guideApp(station);
+        return !LIVE.equals(app)&&shown(app);
+    }
     String label(String pkg){
         switch(pkg){
             case PLEX:return "Plex";
@@ -66,7 +70,7 @@ final class ServiceRows {
     }
     boolean supports(String pkg){
         if(PLEX.equals(pkg))return h.profileApps.showPlex()&&(h.lib.linked()||shown(PLEX)||shown(PLEZY));
-        if(YOUTUBE.equals(pkg))return h.tube.visible()&&(shown(YOUTUBE)||!h.all.containsKey(YOUTUBE)&&h.tube.hasSetup());
+        if(YOUTUBE.equals(pkg))return h.tube.visible()&&shown(YOUTUBE);
         return shown(pkg)&&!label(pkg).isEmpty();
     }
     boolean optional(String pkg){return NETFLIX.equals(pkg)||PRIME.equals(pkg);}

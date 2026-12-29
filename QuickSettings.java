@@ -58,7 +58,7 @@ final class QuickSettings {
                 String id=key.substring(4);
                 Home.App a=h.all.get(id);
                 if(a==null||!h.profileApps.visible(id))action("Your apps","dots",MANAGE_APPS);
-                else{p.option(a.name,()->{p.close();h.launch(id);});p.appIcon(id);}
+                else{p.option(a.name,()->h.appOpening.run(id,()->{p.close();h.launch(id);}));p.appIcon(id);}
         }
     }
     private Option last(){return p.rows.get(p.rows.size()-1);}

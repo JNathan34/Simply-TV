@@ -81,8 +81,8 @@ final class Discover {
             return new String(Artwork.read(res,limit),"UTF-8");
         }
     }
-    boolean enabled(int n){return home.pref.getBoolean(local("channel."+n),home.pref.getBoolean("channel."+n,false));}
-    boolean guideOn(){return home.pref.getBoolean(local("guide"),home.pref.getBoolean("guide",true));}
+    boolean enabled(int n){return home.pref.getBoolean(local("channel."+n),false);}
+    boolean guideOn(){return home.pref.getBoolean(local("guide"),true);}
     long age(String file){return System.currentTimeMillis()-new File(home.getCacheDir(),file+".json").lastModified();}
     void save(String file,ArrayList<Title> entries){
         try{

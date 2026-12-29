@@ -90,7 +90,7 @@ final class AppManager {
             if(real.equals(h.getPackageName())){
                 p.alert("change:"+n,"Simply TV",text,"download",real,()->p.push(ABOUT));continue;
             }
-            for(Home.App a:h.all.values())if(a.real.equals(real)){
+            for(Home.App a:h.all.values())if(a.real.equals(real)&&h.profileApps.visible(a.pkg)){
                 p.alert("change:"+n,a.name,text,n.startsWith("+")?"add":"download",a.pkg,()->show(p,a.pkg));
                 break;
             }

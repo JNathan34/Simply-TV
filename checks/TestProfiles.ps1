@@ -47,7 +47,7 @@ try{
     $result=& $adb -s $Device shell am instrument -w "$id/uk.plexpoint.tvhome.ProfileCheck"
     $result
     if($Screenshots){
-        foreach($name in 'adding','link','services','hidden','player','apps'){
+        foreach($name in 'adding','picker','link','services','hidden','player','apps','empty','wallpaper','library','opening','simple'){
             & $adb -s $Device exec-out run-as $id cat "files/$name.png" > "$out\$name.png"
         }
     }

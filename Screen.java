@@ -307,13 +307,11 @@ final class Screen extends View {
         }
         c.restore();
     }
-    // The same 85% neutral surface for every centred dialog, including scans.
-    // The screen behind it is dimmed separately. Text and focus stay opaque.
+    // Menus over controls or video need more separation than a wallpaper.
+    // Keep just two treatments and use the same one across each surface.
     void modal(float x,float y,float w,float ht,float r){
-        if(settingsSurface){settingsPane(x,y,w,ht,r);return;}
-        if(h.highContrast)box(x,y,w,ht,r,0xff111111);
-        else gradient(x,y,w,ht,0xd9232323,0xd9111111,false,r);
-        outline(x+.5f,y+.5f,w-1,ht-1,r-.5f,1,0x39ffffff);
+        if(settingsSurface)settingsPane(x,y,w,ht,r);
+        else sheet(x,y,w,ht,r);
     }
     void sheet(float x,float y,float w,float ht,float r){
         // A live page or video can contain text. Let a little of it through
@@ -835,17 +833,17 @@ final class Screen extends View {
         text(fit(t.title,room,font,medium),x+14,y+ht-16,font,WHITE,medium);
         if(h.showBadges)appBadge(SPOTIFY,x+w-22,y+ht-22);
     }
-    // The guide may have no landscape image at all. In that case put the
-    // title at the centre of a wide card instead of leaving a blank poster.
+    // Last resort for missing, expired or portrait-only art from any service.
+    // Use a scenic photograph, never another programme's artwork.
+    void coverPhoto(Title t,float x,float y,float w,float ht,float radius){
+        Bitmap photo=h.wallpapers.cover(t.id);
+        if(photo!=null)banner(photo,x,y,w,ht,radius);
+        else scenery(x,y,w,ht,radius);
+    }
     void programmeCard(Title t,float x,float y,float w,float ht,float radius){
-        int key=t.id.hashCode()&Integer.MAX_VALUE;
-        int tone=colors[key%colors.length];
-        gradient(x,y,w,ht,tone,0xff17171a,true,radius);
-        c.save();clip(x,y,w,ht,radius);
-        float cx=x+w*(.8f+(key%4)*.07f),cy=y+ht*(.04f+(key%3)*.15f);
-        for(int i=4;i>=1;i--)disc(cx,cy,ht*(.25f+.255f*i),i%2==0?0x0fffffff:0x0bffffff);
-        gradient(x,y,w,ht,0x00ffffff,0x97000000,false);
-        c.restore();
+        coverPhoto(t,x,y,w,ht,radius);
+        gradient(x,y,w,ht,0x29000000,0xab050506,false,radius);
+        shadow(true);
         String name=t.title;
         if(name.endsWith(" on Prime Video"))name=name.substring(0,name.length()-15);
         float font=Math.min(24,ht*.178f),limit=w-34;
@@ -862,6 +860,7 @@ final class Screen extends View {
         }else center(name,x+w/2,where+font*.35f,font,WHITE,bold);
         String meta=Title.words(t.season.isEmpty()?t.year:t.season,t.provider);
         text(fit(meta,w-(h.showBadges?58:24),13.5f,medium),x+14,y+ht-14,13.5f,0xffdedede,medium);
+        shadow(false);
     }
     void card(Title t,float x,float y,float w,float ht,boolean focus,float z,int style){
         float radius=style==Rail.CATEGORIES?19:t.origin==Title.SHORTCUT&&style==Rail.COMMANDS?ht/2:t.origin==Title.APP?15:14;
@@ -873,13 +872,14 @@ final class Screen extends View {
             outline(x-3.5f,y-3.5f,w+7,ht+7,radius+3.4f,3.5f,accent);
         }
         if(t.origin==Title.APP){
+            if(focus)h.appOpening.focus(t.id,x,y,w,ht);
             appImage(t.id,x,y,w,ht,radius);
         }else if(style==Rail.MUSIC)musicCard(t,x,y,w,ht,radius);
         else if(style==Rail.CATEGORIES){
             Title art=h.finder.cover(t);
             Bitmap b=art==null?null:images.get(art,Artwork.CARD);
             if(b!=null)banner(b,x,y,w,ht,radius);
-            else gradient(x,y,w,ht,0xff464646,0xff2a2a2a,true,radius);
+            else coverPhoto(t,x,y,w,ht,radius);
             gradient(x,y,w,ht,0x63050505,0xc5070707,false,radius);
             shadow(true);center(fit(t.title,w-24,21,medium),x+w/2,y+ht*.5f+7,21,WHITE,medium);shadow(false);
         }
@@ -898,10 +898,7 @@ final class Screen extends View {
             if(!wide&&t.origin==Title.GUIDE)programmeCard(t,x,y,w,ht,radius);
             else{
                 if(wide)banner(b,x,y,w,ht,radius);
-                else{
-                    int base=colors[(t.id.hashCode()&Integer.MAX_VALUE)%colors.length];
-                    gradient(x,y,w,ht,base,0xff121a28,true,radius);
-                }
+                else coverPhoto(t,x,y,w,ht,radius);
                 label(t,x,y,w,ht,radius);
             }
             if(h.showBadges)serviceBadge(t,x+w-21,y+ht-(t.progress>0?24:20));
@@ -956,6 +953,12 @@ final class Screen extends View {
         if(h.page==FOR_YOU||h.page==LIBRARY){
             if(r.name.equals(Catalog.NEW_VIDEO_ROW)){brand(Title.VIDEO,"YouTube",82,y,.92f);return true;}
             if(r.name.equals(Catalog.PLEX_ROW)){brand(Title.PLEX,"Plex",82,y,.94f);return true;}
+            if(r.name.equals("Movies on Plex")||r.name.equals("Shows on Plex")||r.name.equals("Highly rated on Plex")){
+                String label=r.name.substring(0,r.name.length()-5);
+                shadow(true);text(label,82,y,20.5f,WHITE,medium);shadow(false);
+                brand(Title.PLEX,"Plex",82+measure(label,20.5f,medium)+7,y,.82f);
+                return true;
+            }
             if(!r.list.isEmpty()&&(r.list.get(0).origin==Title.GUIDE||r.style==Rail.MUSIC)){
                 String id=h.guideApp(r.name);
                 if(!LIVE.equals(id)&&wordmark(id,82,y,23)>0)return true;
@@ -1142,7 +1145,7 @@ final class Screen extends View {
             String empty=f.canYouTube()?"Press Search to check YouTube":"No matches on this TV";
             center(empty,640,260,21,WHITE,medium);
         }else center("Enter a title, an app or a channel",640,260,21,WHITE,regular);
-        smoked(104,315,1072,362,31);
+        settingsPane(104,315,1072,362,31);
         keyGrid(f.keys,f.area==Finder.KEYS,false);
         c.restore();
     }
@@ -1163,24 +1166,24 @@ final class Screen extends View {
     }
     void playerEntry(Panels menu){
         TvKeys keys=h.plezy.input;
-        softBackground();
+        settingsBackground();
         text(menu.heading,108,108,34,WHITE,medium);
-        sheet(104,142,1072,77,25);
+        settingsPane(104,142,1072,77,25);
         symbols.draw("person",149,180,27,accent);
         float pos=measure(keys.query.substring(0,keys.cursor),23,regular),start=183-Math.max(0,pos-953);
         c.save();c.clipRect(178,150,1150,210);
         if(keys.query.isEmpty())text("Name shown in Plezy",187,188,23,MUTED,regular);
         else text(keys.query,start,188,23,WHITE,regular);
         box(start+pos,165,2,28,1,accent);c.restore();
-        sheet(104,250,1072,429,31);
+        settingsPane(104,250,1072,429,31);
         text("Use a unique name from Plezy’s profile picker",135,303,21,MUTED,medium);
         keyGrid(keys,true,true);
     }
     void wifiEntry(Panels menu){
         TvKeys keys=menu.devices.input;
-        softBackground();
+        settingsBackground();
         text(fit(menu.heading,1028,34,medium),108,108,34,WHITE,medium);
-        sheet(104,142,1072,77,25);
+        settingsPane(104,142,1072,77,25);
         symbols.draw("privacy",149,180,27,accent);
         boolean eye=menu.devices.eyeFocused,visible=menu.devices.revealPassword;
         int count=keys.query.codePointCount(0,keys.query.length());
@@ -1195,7 +1198,7 @@ final class Screen extends View {
         box(957,154,205,53,27,eye?accent:0x2affffff);
         symbols.draw(visible?"hide":"visible",984,180,23,eye?INK:WHITE);
         text(visible?"Hide password":"Show password",1006,187,18.5f,eye?INK:WHITE,medium);
-        sheet(104,250,1072,429,31);
+        settingsPane(104,250,1072,429,31);
         text(eye?"Down to return to the keyboard":"Select Join to connect",135,303,21,MUTED,medium);
         right(visible?"Hides after 15 seconds":"Menu to show password",1142,303,18,MUTED,regular);
         keyGrid(keys,!eye,true);
@@ -1220,10 +1223,6 @@ final class Screen extends View {
             center(i==0?"Install now":"Later",x+111,480,21,on?INK:WHITE,medium);
         }
         c.restore();
-    }
-    void smoked(float x,float y,float width,float height,float radius){
-        if(h.highContrast)box(x,y,width,height,radius,0xff111111);
-        else gradient(x,y,width,height,0xe61c1c1c,0xe6121212,false,radius);
     }
     // Search, microphone and title actions share the same edge-free surface.
     private static final float PILL_HEIGHT=56;
@@ -1560,6 +1559,17 @@ final class Screen extends View {
         if(h.detail!=null){detail(t);return;}
         c.save();c.clipRect(0,118,1280,720);
         if(h.page==SEARCH)search();
+        else if(h.profileApps.empty()){
+            boolean focus=h.row>0;
+            shadow(true);
+            center("Your apps",640,310,40,WHITE,medium);
+            center("Choose what appears on this profile. Other profiles stay the same.",640,354,21,WHITE,regular);
+            shadow(false);
+            if(focus)box(525,393,230,60,30,accent);else glass(525,393,230,60,30,false);
+            int ink=focus?INK:WHITE;
+            symbols.draw("add",564,423,25,ink);
+            center("Choose apps",659,430,21,ink,medium);
+        }
         else{
             if(!simplePage()&&h.showSpotlight){
                 if(showChannel)channelLead(h.rail().item());
@@ -1660,6 +1670,8 @@ final class Screen extends View {
         photo(0,0,1280,720,0,true);
         gradient(0,0,760,720,0x85070e1c,0x00070e1c,true);
         gradient(0,0,1280,170,0x65030a14,0x00030a14,false);
+        // Keep bright skies legible without putting an opaque block on the photo.
+        gradient(484,0,796,720,0x00000000,0x67000000,true);
         gradient(0,170,1280,430,0x00050911,0xf7080b12,false);
         box(0,600,1280,120,0,0xf7080b12);
         shadow(true);
@@ -1671,7 +1683,7 @@ final class Screen extends View {
         outline(203,288,39,23,5,1.5f,0xccebf1ff);center("4K",222.5f,305,15,WHITE,medium);
         shadow(false);
         float x=795+(1-phase(drawerStart,180))*36;
-        sheet(x,36,408,288,28);
+        settingsPane(x,36,408,288,28);
         for(int i=0;i<Wallpapers.OPTIONS;i++){
             float y=47+i*54;boolean on=focus==i;
             int col=on?INK:WHITE;
@@ -1723,8 +1735,7 @@ final class Screen extends View {
         if(menu.mode==Panels.PROMPT){updatePrompt(menu,speed);return;}
         if(DialogView.used(menu.mode)){dialogs.draw(speed);return;}
         float x=782+(1-speed)*115;
-        if(settingsSurface)settingsPane(x,25,472,670,34);
-        else sheet(x,25,472,670,34);
+        modal(x,25,472,670,34);
         c.save();clip(x+1,26,470,668,33);
         boolean headIcon=(menu.mode==Panels.APP||menu.mode==Panels.APP_INFO)&&h.all.containsKey(menu.app);
         boolean hasMedia=h.showBadges&&menu.mode==Panels.TITLE&&menu.media!=null;
@@ -1785,7 +1796,7 @@ final class Screen extends View {
     }
     private void phoneSheet(){
         PhoneInput form=h.phone;
-        softBackground();modal(164,143,952,434,40);
+        settingsBackground();settingsPane(164,143,952,434,40);
         symbols.draw("phone",240,219,31,0xffe1e8f2);
         text("Phone search",269,227,20,0xffe1e8f2,medium);
         if(!form.message.isEmpty()){
@@ -1813,8 +1824,8 @@ final class Screen extends View {
         Bitmap bits=google?g.qr:h.lib.pairingQR;
         boolean failed=google?g.step==GoogleLogin.Step.FAILED:h.pin!=null&&h.pin.isEmpty();
         String name=google?g.withYouTube?"Allow YouTube access":"Sign in with Google":"Sign in with Plex";
-        softBackground();
-        modal(164,143,952,434,40);
+        settingsBackground();
+        settingsPane(164,143,952,434,40);
         text(name,225,278,39,WHITE,medium);
         if(bits!=null){
             String link=google?g.url:"plex.tv/link";
@@ -1835,6 +1846,7 @@ final class Screen extends View {
         }
     }
     @Override protected void onDraw(Canvas canvas){
+        h.appOpening.clearFocus();
         now=SystemClock.uptimeMillis();dt=lastFrame==0?16.7f:Math.min(45,Math.max(1,now-lastFrame));lastFrame=now;
         more=false;scenic=settingsSurface=false;global=255;accent=accents[h.theme];
         c=canvas;c.save();
@@ -1883,11 +1895,11 @@ final class Screen extends View {
             if(h.panels.editing())h.panels.editor.draw(this);
             else if(showingDirectory)directory();
             else if(h.panels.mode==Panels.PROFILES)settingsView.profiles();
-            else if(h.panels.contains(Panels.SETTINGS)){
+            else if(h.panels.mode==Panels.PROFILE_APPS||DialogView.used(h.panels.mode)){
+                settingsSurface=true;settingsBackground();
+            }else if(h.panels.contains(Panels.SETTINGS)){
                 settingsSurface=h.panels.mode!=Panels.SETTINGS&&h.pin==null&&h.google.step==GoogleLogin.Step.OFF;
-                // Reveal wallpaper through the pane, never a second layer of menu labels.
-                if(settingsSurface&&(DialogView.used(h.panels.mode)||h.panels.mode==Panels.PASSWORD))settingsBackground();
-                else settingsView.settings();
+                if(h.panels.mode!=Panels.PASSWORD&&h.panels.mode!=Panels.PLAYER_NAME)settingsView.settings();
             }
             else if(h.panels.contains(Panels.PROFILES))softBackground();
             else{
@@ -1908,6 +1920,7 @@ final class Screen extends View {
             opening.draw(c,now-openingAt,false);c.restore();
         }
         else settingsView.arrival();
+        h.appOpening.draw(this);
         c.restore();h.ready();
         if(more&&h.active)postInvalidateOnAnimation();
     }

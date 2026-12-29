@@ -31,20 +31,27 @@ final class Wallpapers {
     Wallpapers(Home home){
         h=home;
         reload();
+        if(!h.floating())small(index);
+    }
+    void profile(){
+        generation++;
+        target=shown=-1;
+        prior=image=frost=null;
+        reload();request();
     }
     void reload(){
-        index=clamp(h.pref.getInt("paper",0),FILES.length);
-        interval=clamp(h.pref.getInt("paperTime",2),INTERVALS.length);
-        onHome=h.pref.getBoolean("paperHome",false);
-        delay=SessionPolicy.minutes(h.pref.getInt("paperDelay",h.pref.getBoolean("paperIdle",true)?3:0));
-        brightness=SessionPolicy.brightness(h.pref.getInt("paperBrightness",7));
+        index=clamp(h.pref.getInt(h.personal("paper"),0),FILES.length);
+        interval=clamp(h.pref.getInt(h.personal("paperTime"),2),INTERVALS.length);
+        onHome=h.pref.getBoolean(h.personal("paperHome"),false);
+        delay=SessionPolicy.minutes(h.pref.getInt(h.personal("paperDelay"),h.pref.getBoolean(h.personal("paperIdle"),true)?3:0));
+        brightness=SessionPolicy.brightness(h.pref.getInt(h.personal("paperBrightness"),7));
         schedule();
     }
     void schedule(){next=SystemClock.elapsedRealtime()+INTERVALS[interval]*60000L;}
     void save(){
-        h.pref.edit().putInt("paper",index).putInt("paperTime",interval)
-                .putBoolean("paperHome",onHome).putBoolean("paperIdle",delay>0)
-                .putInt("paperDelay",delay).putInt("paperBrightness",brightness).apply();
+        h.pref.edit().putInt(h.personal("paper"),index).putInt(h.personal("paperTime"),interval)
+                .putBoolean(h.personal("paperHome"),onHome).putBoolean(h.personal("paperIdle"),delay>0)
+                .putInt(h.personal("paperDelay"),delay).putInt(h.personal("paperBrightness"),brightness).apply();
         schedule();h.refresh();
     }
     void reset(){index=0;interval=2;delay=3;brightness=7;onHome=false;save();}
@@ -148,6 +155,15 @@ final class Wallpapers {
             });
         }
         return thumbnails[id];
+    }
+    // A local, non-personal photo is available even when a provider is
+    // offline. Reuse the small gallery images and keep decoding off the UI.
+    Bitmap cover(String id){
+        Bitmap preferred=small(Math.floorMod(id.hashCode(),FILES.length));
+        if(preferred!=null)return preferred;
+        if(image!=null)return image;
+        for(Bitmap photo:thumbnails)if(photo!=null)return photo;
+        return null;
     }
     // Keep glass aligned with the landscape behind it. The worker filters only a
     // small copy, never the full resolution display bitmap or the UI thread.

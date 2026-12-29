@@ -37,6 +37,8 @@ public class ProfileCheck extends Instrumentation {
             Context context=getTargetContext();
             check(TEST.equals(context.getPackageName()),"test identity");
             if(clean)context.getSharedPreferences("tv",0).edit().clear().commit();
+            SharedPreferences prefs=context.getSharedPreferences("tv",0);
+            boolean legacy=!prefs.getBoolean("profileAppSelection",false)&&prefs.contains("identity.active");
             Intent i=new Intent(context,Home.class);
             ActivityInfo info=context.getPackageManager().getActivityInfo(i.getComponent(),0);
             h=(Home)newActivity(Home.class,new ContextThemeWrapper(context,info.getThemeResource()),new Binder(),
@@ -46,10 +48,15 @@ public class ProfileCheck extends Instrumentation {
             h.all.remove("uk.plexpoint.tvhome");
             // Supply just the app directory entries on a bare test emulator. No
             // real intents leave the fixture. The real TV keeps its own entries.
-            for(String name:new String[]{PLEZY,YOUTUBE,SPOTIFY,NETFLIX})if(!h.all.containsKey(name)){
+            for(String name:new String[]{PLEZY,YOUTUBE,SPOTIFY,NETFLIX,BBC})if(!h.all.containsKey(name)){
                 ResolveInfo slot=new ResolveInfo();slot.activityInfo=info;
-                slot.nonLocalizedLabel=NETFLIX.equals(name)?"Netflix":YOUTUBE.equals(name)?"YouTube":SPOTIFY.equals(name)?"Spotify":"Plezy";
+                slot.nonLocalizedLabel=BBC.equals(name)?"BBC iPlayer":NETFLIX.equals(name)?"Netflix":YOUTUBE.equals(name)?"YouTube":SPOTIFY.equals(name)?"Spotify":"Plezy";
                 h.all.put(name,h.new App(slot));
+                if(legacy)for(String owner:h.accounts.ids()){
+                    String key="local."+owner+".appsSelected";
+                    Set<String> installed=new HashSet<>(prefs.getStringSet(key,Collections.emptySet()));
+                    installed.add(name);prefs.edit().putStringSet(key,installed).apply();
+                }
             }
             h.profileApps.load();
             h.reduceMotion=true;
@@ -70,10 +77,26 @@ public class ProfileCheck extends Instrumentation {
         main(()->{throw new IllegalStateException(label+" "+h.google.status+"/"+h.welcome.step+"/"+h.layouts.message+" yt="+h.tube.diagnostic()+"/"+h.tube.cacheState+" plex="+h.lib.stage+" "+h.lib.failure+" resume="+h.lib.resume.size()+" movies="+h.lib.movies.size()+" snapshot="+h.lib.profile.snapshot.exists()+" status="+h.lib.status);});
     }
     void shot(String name)throws Throwable{
+        // A newly added viewer may have motion on even if the previous one didn't.
+        // Let the wizard finish its entrance before sampling it.
+        if(name.equals("picker")||name.equals("link")||name.equals("adding"))SystemClock.sleep(360);
         main(()->{
             check(h.google.step==GoogleLogin.Step.OFF,"not on credential screen");
             Bitmap b=Bitmap.createBitmap(1280,720,Bitmap.Config.ARGB_8888);
             h.screen.draw(new Canvas(b));
+            if("opening".equals(name)){
+                final int[] calls={0};
+                h.reduceMotion=false;
+                h.appOpening.run(SPOTIFY,()->calls[0]++);
+                check(h.appOpening.running(),"launch transition missing");
+                h.appOpening.frame(h.screen,.45f);
+                h.navigate(BACK);
+                check(!h.appOpening.running()&&calls[0]==0,"Back didn't cancel launch");
+                h.reduceMotion=true;
+                h.appOpening.run(SPOTIFY,()->calls[0]++);
+                check(!h.appOpening.running()&&calls[0]==1,"reduced motion should launch immediately");
+                status.putString("appOpening","PASS");
+            }
             try(FileOutputStream stream=h.openFileOutput(name+".png",0)){b.compress(Bitmap.CompressFormat.PNG,100,stream);}
             b.recycle();
         });
@@ -183,7 +206,8 @@ public class ProfileCheck extends Instrumentation {
             h.guard.choose(b);
             check(!h.homeApps().contains(NETFLIX)&&h.catalog.gridOrder().contains(NETFLIX),"copied unpins");
             h.panels.open(Panels.PROFILE_APPS);
-            h.panels.index=h.profileApps.installed().indexOf(YOUTUBE);
+            h.reduceMotion=true;
+            h.panels.index=1+h.profileApps.installed().indexOf(YOUTUBE);
             check(h.panels.rows.get(h.panels.index).pkg.equals(YOUTUBE),"app list order");
             h.navigate(OK);
             check(!h.homeApps().contains(YOUTUBE)&&!h.catalog.gridOrder().contains(YOUTUBE),"hidden tile");
@@ -224,6 +248,79 @@ public class ProfileCheck extends Instrumentation {
             status.putString("appChoices","PASS");
         });
     }
+    void viewerSettings()throws Throwable{
+        main(()->{
+            h.simpleMode(false);
+            h.panels.open(Panels.PROFILE_APPS);h.navigate(OK);
+            check(h.homeApps().isEmpty()&&h.catalog.gridOrder().isEmpty(),"empty choice not saved");
+            check(h.panels.rows.size()==h.all.size()+1,"installed choices lost");
+            h.panels.close();h.resetHome();h.navigate(DOWN);
+            for(Catalog.Rail r:h.catalog.rails)check("profile-apps".equals(r.item().id),"empty Home had recommendations");
+            h.navigate(OK);check(h.panels.mode==Panels.PROFILE_APPS,"empty chooser not reachable");
+            h.panels.close();
+            h.profileApps.toggle(BBC);
+            h.selectPage(LIBRARY);
+            for(Catalog.Rail r:h.catalog.rails)for(Title item:r.list)
+                check(!"library".equals(item.id)&&!item.plex(),"unselected Plex in Library");
+            h.selectPage(FOR_YOU);h.profileApps.toggle(BBC);
+            check(h.profileApps.empty(),"last app cannot be removed");
+            h.all.put("simply.test.later",h.all.get(YOUTUBE));
+            h.profileApps.load();check(!h.profileApps.visible("simply.test.later"),"app installed for somebody else appeared");
+            h.all.remove("simply.test.later");
+            h.size=2;h.theme=3;h.highContrast=false;h.clock12=true;h.showClock=true;h.showBadges=true;h.navSound=false;
+            h.pref.edit().putInt(h.personal("session.after"),10).putBoolean(h.personal("feeds.guide"),false)
+                .putBoolean(h.personal("recentApps"),true).apply();
+            h.reduceMotion=true;h.wallpapers.index=1;h.wallpapers.delay=10;h.wallpapers.brightness=3;
+            h.wallpapers.onHome=true;h.wallpapers.save();h.wallpapers.request();h.save();
+            h.simpleMode(true);
+        });
+        until("wallpaperLoaded",()->h.wallpapers.shown==1);
+        shot("empty");
+        main(()->{
+            h.navigate(OK);check(h.panels.mode==Panels.PROFILE_APPS,"Simple mode missing chooser");
+            h.panels.close();h.panels.open(Panels.WALLPAPERS);
+            for(int i=0;i<Wallpapers.FILES.length;i++)h.wallpapers.small(i);
+        });
+        until("gallery",()->!Arrays.asList(h.wallpapers.thumbnails).contains(null));
+        shot("wallpaper");
+        main(()->{
+            h.panels.close();h.guard.choose(A);
+            check(!h.simple&&h.theme==0&&h.size==1&&!h.showBadges&&h.navSound&&!h.showClock,"other viewer's appearance");
+            check(h.guard.delay()!=10&&!h.recentApps()&&h.discover.guideOn(),"personal controls crossed profiles");
+            check(h.wallpapers.index==0&&h.wallpapers.brightness==7&&!h.wallpapers.onHome,"other viewer's wallpaper");
+            check(!h.profileApps.visible("simply.test.later")&&h.profileApps.visible(YOUTUBE),"other viewer's app selection");
+            h.guard.choose(b);
+            check(h.guard.delay()==10&&h.recentApps()&&!h.discover.guideOn(),"personal controls lost on switch");
+            check(h.simple&&h.page==APPS&&h.profileApps.empty(),"Simple mode lost on switch");
+        });
+        quit();create(false);
+        main(()->{
+            check(h.simple&&h.page==APPS&&h.catalog.gridOrder().isEmpty()&&h.row==1,"empty Simple mode restart");
+            check(h.theme==3&&h.showClock&&h.clock12&&h.showBadges&&!h.navSound&&h.size==2,"appearance lost on restart");
+            check(h.wallpapers.index==1&&h.wallpapers.delay==10&&h.wallpapers.brightness==3&&h.wallpapers.onHome,"wallpaper lost on restart");
+            h.profileApps.toggle(SPOTIFY);h.profileApps.toggle(BBC);
+            check(h.homeApps().size()==2&&!h.profileApps.visible(YOUTUBE),"independent visible apps");
+            h.resetHome();h.row=1;h.rail().pos=0;h.wallpapers.request();
+        });
+        until("simplePhoto",()->h.wallpapers.shown==1);
+        shot("simple");shot("opening");
+        main(()->{
+            h.reduceMotion=false;
+            h.appOpening.run(SPOTIFY,()->{throw new AssertionError("cross-profile launch");});
+            h.guard.choose(A);
+            check(!h.appOpening.running(),"transition survived switch");
+            h.reduceMotion=true;h.selectPage(LIBRARY);
+            check(!h.simple&&h.catalog.libraryMuted.contains("Spotify")&&h.catalog.libraryRows.containsKey("Spotify"),"Spotify not optional");
+            h.catalog.setRow(true,"Spotify",true);
+            check(h.catalog.rails.stream().anyMatch(r->r.name.equals("Spotify")),"Spotify cannot be re-enabled");
+            h.guard.choose(b);h.guard.choose(A);h.selectPage(LIBRARY);
+            check(!h.catalog.libraryMuted.contains("Spotify"),"Spotify preference lost on switch");
+            h.catalog.resetLibrary();check(h.catalog.libraryMuted.contains("Spotify"),"Spotify not off after reset");
+            h.guard.choose(b);check(h.homeApps().size()==2,"app selections crossed profiles");
+            h.simpleMode(false);
+            status.putString("personalSettings","PASS");
+        });
+    }
     void lateApproval()throws Throwable{
         offline=false;requestStarted=new CountDownLatch(1);releaseResponse=new CountDownLatch(1);
         main(()->{check(b.equals(h.accounts.active),"wrong test owner");h.lib.pair();});
@@ -245,8 +342,10 @@ public class ProfileCheck extends Instrumentation {
     void test()throws Throwable{
         create(true);
         main(()->{
-            h.pref.edit().putBoolean("welcome.pending",false).putString("identity.active",A)
+            h.pref.edit().clear().putBoolean("welcome.pending",false).putString("identity.active",A)
                 .putStringSet("identity.profiles",Collections.singleton(A)).putString("identity.name."+A,"Alex")
+                .putBoolean("motion",true).putInt("paper",3).putInt("paperBrightness",2)
+                .putBoolean("clock",true).putInt("size",2).putInt("displayMode",17)
                 .putBoolean("session.hideGuest",false).putBoolean("guide",false)
                 .putString("account",h.lib.protect("first")).putString("uuid",FIRST)
                 .putStringSet("local."+A+".watchSections."+ONLY,Collections.singleton("1")).apply();
@@ -261,18 +360,36 @@ public class ProfileCheck extends Instrumentation {
         until("upgrade",()->h.lib.resume.size()==1&&h.lib.movies.size()>0&&h.lib.profile.snapshot.exists()&&h.tube.uploads.size()==1&&h.tube.recent.size()==1);
         main(()->{
             verifyProgress(.21f);original=h.lib.profile.snapshot;
+            check(h.catalog.libraryRows.containsKey("YouTube")&&!h.catalog.libraryRows.containsKey("New from your subscriptions  ·  YouTube"),"old YouTube label");
+            check(h.catalog.rails.stream().noneMatch(r->r.name.equals("Spotify")),"Spotify default");
+            Set<String> originalApps=new LinkedHashSet<>(h.catalog.gridOrder());
+            h.profileApps.choose(Collections.singleton(BBC));
+            h.selectPage(SEARCH);h.finder.query="Shared movie";h.finder.search();
+            check(!h.finder.queued&&!h.finder.waiting&&h.finder.list.stream().noneMatch(Title::plex),
+                "searching a service excluded from this profile");
+            h.profileApps.choose(originalApps);h.selectPage(LIBRARY);
+            status.putString("searchScope","PASS");
             Title film=h.lib.resume.get(0);
             h.catalog.saved.put(film.key(),film);h.catalog.likes.put(film.key(),film);h.catalog.persist();
             h.catalog.searchHistory("Alex only");h.finder.query="Alex only";h.finder.remote.add(film);
             h.google.start();
         });
         keys(DOWN,OK);shot("adding");keys(UP,OK);
-        until("profileOnly",()->h.welcome.step==Welcome.PLEX_LINK);
+        until("profileOnly",()->h.welcome.step==Welcome.START);
         main(()->{
             check("layout".equals(feature),"YouTube permission requested after opt-out");
             b=h.accounts.active;check(!A.equals(b)&&h.accounts.linked(),"second Google profile");
             check(!h.tube.visible()&&!h.tube.mayReuse()&&!h.services.chartOn(),"hidden YouTube");
             empty();
+            check(!h.showClock&&h.size==1&&h.wallpapers.index==0&&h.wallpapers.brightness==7,"inherited appearance");
+            check(h.homeApps().isEmpty()&&h.catalog.gridOrder().isEmpty()&&h.welcome.apps.picked.isEmpty(),"new profile inherited apps");
+            check(h.pref.getInt("displayMode",0)==17,"display preference not shared");
+            h.welcome.apps.focus=h.welcome.apps.items.indexOf(PLEZY);check(h.welcome.apps.focus>=0,"installed app missing in setup");
+        });
+        shot("picker");keys(OK,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        main(()->{
+            check(h.welcome.step==Welcome.PLEX_LINK,"Plex link step");
+            check(h.homeApps().equals(Collections.singletonList(PLEZY))&&h.catalog.gridOrder().equals(h.homeApps()),"selection not applied");
         });
         shot("link");keys(OK);
         until("qr",()->h.lib.pairingQR!=null);
@@ -315,8 +432,14 @@ public class ProfileCheck extends Instrumentation {
         until("firstOffline",()->h.lib.resume.size()==1&&h.tube.recent.size()==1&&h.tube.uploads.size()==1);
         main(()->{
             verifyProgress(.21f);check(h.tube.picks()&&h.tube.recent.get(0).title.equals("Clip a"),"first videos");
+            check(h.showClock&&h.size==2&&h.wallpapers.index==3&&h.wallpapers.brightness==2,"original settings lost");
             check(h.plezy.link(h.lib.resume.get(0))==null,"offline inherited player profile");
             check(h.lib.enabledSections().size()==1&&h.catalog.saved.size()==1&&h.catalog.likes.size()==1,"restored filter and saves");
+            h.reduceMotion=true;h.wallpapers.request();
+        });
+        until("libraryPhoto",()->h.wallpapers.shown==3);
+        shot("library");
+        main(()->{
             int old=h.lib.epoch;
             h.guard.choose(b);h.lib.ui(old,()->{throw new AssertionError("stale callback accepted");});
             h.guard.choose(A);h.guard.choose(b);
@@ -324,6 +447,7 @@ public class ProfileCheck extends Instrumentation {
         until("rapidSwitch",()->h.lib.resume.size()==1);
         main(()->{
             verifyProgress(.82f);check(!h.tube.visible()&&!h.tube.picks(),"second preferences lost");
+            check(h.homeApps().equals(Collections.singletonList(PLEZY))&&!h.showClock&&h.size==1,"rapid switch mixed settings");
             check("Sam & Co".equals(h.plezy.link(null).getQueryParameter("profile")),"offline player profile");
             h.panels.open(Panels.DISCONNECT);h.panels.key(DOWN);h.panels.key(OK);
             check(!h.lib.linked()&&original.isFile(),"disconnect deleted wrong cache");
@@ -365,6 +489,7 @@ public class ProfileCheck extends Instrumentation {
             status.putString("legacyProfiles","PASS");
         });
         appChoices(b);
+        viewerSettings();
         lateApproval();
         quit();
     }

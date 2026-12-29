@@ -77,10 +77,10 @@ public final class DriveLayoutCheck {
         DriveLayout.File edited=new DriveLayout.File(new JSONObject(file()).put("headRevisionId","content_B").put("version","4"));
         check(content.matches(v1.revision)&&meta.matches(content.revision),"upgrade and metadata changes");
         check(!edited.matches(content.revision)&&!edited.matches(v1.revision),"protect other TV edits");
-        String second=LayoutData.capture(Collections.singletonMap("paper",6),"local.one.",true,200).toString();
+        String second=LayoutData.capture(Collections.singletonMap("local.one.paper",6),"local.one.",true,200).toString();
         DriveLayout.File v2=store.upload(v1,second.getBytes(StandardCharsets.UTF_8));
         check(v2.revision.equals(ID+".2"),"new revision");
-        check(LayoutData.decode(store.download(v2),"local.two.").get("paper").equals(6),"new device restore");
+        check(LayoutData.decode(store.download(v2),"local.two.").get("local.two.paper").equals(6),"new device restore");
         check(stored.equals(second),"roundtrip");
         duplicate=true;
         try{store.latest();throw new AssertionError("ambiguous backup");}catch(DriveLayout.Problem good){}

@@ -19,7 +19,7 @@ The official download includes QR sign-in. You don’t need a PC, a developer pr
 
 With Drive access, automatic backup starts after first setup on an account with no previous backup. Simply TV creates **Simply TV layout.json** in My Drive. The TV looks for its own app marker and checks the owner and sharing status. Keep the file private. Avoid making duplicate copies in Drive.
 
-When you set up another TV, choose the same Google account. Restoring app order, favourites and row choices updates the active profile only. App visibility and Quick Settings pins stay on each TV. Shared settings such as wallpaper and top tabs can change for everyone. If you skip an existing backup, automatic saves stay paused on this TV so it won’t replace the old layout.
+When you set up another TV, choose the same Google account. Restoring a layout updates only the active profile. The layout includes selected apps, favourites, app order, Simple mode, wallpaper, top tabs and rows. Quick Settings pins, weather, PINs and recent app activity stay on each TV. If you skip an existing backup, automatic saves stay paused on this TV so it won’t replace the old layout.
 
 Open **Settings → Accounts & sign-in → Layout backup** to back up now, restore, pause changes, reconnect or disconnect. To erase the cloud copy, turn off automatic saves on your TVs and delete the file in My Drive. Removing a TV profile clears its local connection.
 

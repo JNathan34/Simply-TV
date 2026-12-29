@@ -35,7 +35,7 @@ final class DevicePanels {
     void back(){row("undo","Back",p::previous);}
     private void clock(boolean twelve){
         h.clock12=twelve;
-        h.pref.edit().putBoolean("clock12",twelve).apply();
+        h.pref.edit().putBoolean(h.personal("clock12"),twelve).apply();
         p.previous();
     }
     boolean granted(String key){return h.checkSelfPermission(key)==PackageManager.PERMISSION_GRANTED;}
@@ -59,7 +59,7 @@ final class DevicePanels {
                     value(h.clock12?"check":"clock","12-hour",Screen.clockText(true,now),()->clock(true));
                     value(h.clock12?"clock":"check","24-hour",Screen.clockText(false,now),()->clock(false));
                     if(!h.simple)toggle("clock","Show clock on Home",h.showClock,()->{
-                        h.showClock=!h.showClock;h.pref.edit().putBoolean("clock",h.showClock).apply();
+                        h.showClock=!h.showClock;h.pref.edit().putBoolean(h.personal("clock"),h.showClock).apply();
                     });
                     break;
                 case STORAGE:

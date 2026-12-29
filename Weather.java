@@ -32,10 +32,10 @@ final class Weather {
         }
     }
     Weather(Home h){home=h;}
-    boolean enabled(){return home.pref.getBoolean(OPTION,false);}
+    boolean enabled(){return home.pref.getBoolean(home.personal(OPTION),false);}
     void set(boolean on){
         if(on==enabled())return;
-        home.pref.edit().putBoolean(OPTION,on).apply();
+        home.pref.edit().putBoolean(home.personal(OPTION),on).apply();
         clear();refresh();home.refresh();
     }
     void clear(){

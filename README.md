@@ -49,7 +49,7 @@ The helper is an optional offline accessibility service. Android sends it remote
 
 Hold **Menu**, select the profile picture and choose **Add account**. A second viewer can turn off **Include YouTube**, sign in with their own Google account and scan their own Plex QR. Switching profiles changes Continue watching, Library, watchlists, searches and subscriptions together.
 
-Use **Settings → Apps → Apps on this profile** to choose which apps you see. Each viewer has their own app order, Home pins and Quick Settings shortcuts. Uninstalling an app removes it for everyone.
+New profiles start with no apps selected. Choose apps during setup or open **Settings → Apps → Apps on this profile**. Each viewer has their own app grid, pins, shortcuts, wallpaper, tabs and Simple mode setting. Display and connection settings apply to the whole TV. Uninstalling an app removes it for everyone.
 
 On shared TVs, compatible Plezy versions can open the matching Plex Home profile. For YouTube and the official Plex app, choose the viewer inside the player before watching. [Set up profiles, player matching and PINs](docs/PERSONALISE.md#share-a-tv)
 

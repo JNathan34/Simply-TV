@@ -196,6 +196,12 @@ final class ReleaseCheck {
             check(!pub.isEmpty()&&ServiceData.publisherImage(pub)&&!ServiceData.publisherImage(pub+"?other"),"publisher whitelist");
         }
         check(ServiceData.programmeImage("7916").isEmpty(),"no fuzzy image reuse");
+        String special=ServiceData.programmeImage("53870"),other=ServiceData.programmeAlternate("53870");
+        check(!special.equals(other)&&!ServiceData.image(special).isEmpty()&&!ServiceData.image(other).isEmpty(),"Countdown landscape artwork and backup");
+        check(ServiceData.programmeImage("77625").isEmpty(),"unrelated Countdown series");
+        check("YouTube".equals(ServiceData.rowName("New from your subscriptions  ·  YouTube")),"preserve subscription row preference");
+        JSONArray seasons=new JSONArray("[{\"id\":7,\"number\":33},{\"id\":9,\"number\":34,\"episodeOrder\":0},{\"id\":8,\"number\":2}]");
+        check(ServiceData.latestSeason(seasons)==7,"bounded seasonal artwork lookup");
         check(ServiceData.netflixId("https://www.netflix.com/gb/title/12345678?src=guide").equals("12345678"),"extract just the catalogue id");
         for(String url:new String[]{"http://netflix.com/title/1234567","https://netflix.com.evil/title/1234567","https://netflix.com/title/../photo","javascript:void(0)","https://netflix.com@other.example/title/1234567"})
             check(ServiceData.netflixId(url).isEmpty(),"reject unrelated deep links");

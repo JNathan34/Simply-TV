@@ -25,7 +25,8 @@ final class GuideSearch {
     void submit(String term,int request){
         if(term.length()<2||request==lastRequest||!enabled()||!h.updates.production()||h.discover.io.isShutdown())return;
         if(!h.services.enabled(Home.NETFLIX)&&!h.services.enabled(Home.PRIME)&&
-            !h.services.shown(Home.BBC)&&Home.LIVE.equals(h.guideApp("ITV1"))&&Home.LIVE.equals(h.guideApp("Channel 4")))return;
+            !h.services.shown(Home.BBC)&&!h.services.broadcaster("ITV1")&&
+            !h.services.broadcaster("Channel 4")&&!h.services.broadcaster("Channel 5"))return;
         lastRequest=request;
         final int serial=++generation;
         busy=true;state="searching";

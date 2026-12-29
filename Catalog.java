@@ -85,7 +85,7 @@ final class Catalog {
             if(!s.isEmpty()&&!order.contains(s))order.add(s);
         }
         libraryRows.clear();libraryOrder.clear();libraryMuted.clear();
-        for(String row:h.pref.getStringSet(key("libraryHidden"),Collections.<String>emptySet()))libraryMuted.add(ServiceData.rowName(row));
+        for(String row:h.pref.getStringSet(key("libraryHidden"),Collections.singleton("Spotify")))libraryMuted.add(ServiceData.rowName(row));
         JSONArray library=stored("libraryOrder");
         for(int i=0;i<library.length();i++){
             String name=ServiceData.rowName(library.optString(i));
@@ -139,7 +139,7 @@ final class Catalog {
         h.loaded();
     }
     void resetRows(){order.clear();muted.clear();muted.addAll(EXTRA_ROWS);persistRows(false);}
-    void resetLibrary(){libraryOrder.clear();libraryMuted.clear();persistRows(true);}
+    void resetLibrary(){libraryOrder.clear();libraryMuted.clear();libraryMuted.add("Spotify");persistRows(true);}
     void setRow(boolean library,String name,boolean show){
         if(!choices(library).containsKey(name)||name.equals(APPS_ROW))return;
         if(show)hiddenRows(library).remove(name);else hiddenRows(library).add(name);
@@ -361,13 +361,18 @@ final class Catalog {
         }
         return counts.toString();
     }
+    private List<Title> emptyActions(){
+        Title service=h.profileApps.showPlex()?shortcut("library",lib.linked()?"Refresh library":"Connect Plex")
+            :shortcut("profile-apps","Choose apps");
+        return Arrays.asList(shortcut("search","Find a title"),service);
+    }
     void library(List<Title> programmes){
         ServiceRows services=h.services;
         rail("Watchlist",active(saved),Rail.WIDE);
         rail("Continue watching",lib.resume,Rail.WIDE);
         rail("Liked",active(likes),Rail.WIDE);
         if(services.supports(YOUTUBE)){
-            rail("New from your subscriptions  ·  YouTube",ServiceData.newest(h.tube.uploads,hidden),Rail.WIDE);
+            rail(NEW_VIDEO_ROW,ServiceData.newest(h.tube.uploads,hidden),Rail.WIDE);
             if(services.chartOn())rail("What’s trending  ·  YouTube UK",visibleTitles(services.chart),Rail.WIDE);
         }
         List<Title> movies=combine(64,false,visibleTitles(lib.movies)),shows=combine(64,false,visibleTitles(lib.shows));
@@ -396,7 +401,7 @@ final class Catalog {
         if(rails.isEmpty()&&!libraryRows.isEmpty()){
             rail("Your library",Collections.singletonList(shortcut("library-rows","Choose Library rows")),Rail.COMMANDS);
         }else if(rails.isEmpty()){
-            rail("Your library",Arrays.asList(shortcut("search","Find a title"),shortcut("library",lib.linked()?"Refresh library":"Connect Plex")),Rail.COMMANDS);
+            rail("Your library",emptyActions(),Rail.COMMANDS);
         }
     }
     void build(){
@@ -423,7 +428,11 @@ final class Catalog {
         for(List<Title> group:h.services.other.values())for(Title item:group)all.putIfAbsent(item.key(),item);
         affinity.clear();
         addInterests(lib.resume,.16f);addInterests(active(saved),.5f);addInterests(active(likes),1.25f);
-        if(page==APPS)appPage();
+        if(page!=SEARCH&&h.profileApps.empty()){
+            if(page==FOR_YOU)editable.clear();
+            if(page==LIBRARY)libraryRows.clear();
+            rail(APPS_ROW,Collections.singletonList(shortcut("profile-apps","Choose apps")),Rail.COMMANDS);
+        }else if(page==APPS)appPage();
         else if(page==LIBRARY){
             library(programmes);
         }else if(page==MOVIES||page==SHOWS){
@@ -441,7 +450,7 @@ final class Catalog {
                 rail("New trailers on YouTube",discover.channels.get(Discover.IDS[4]),Rail.WIDE);
             if(!movie)appendVideo();
             if(features.isEmpty())feature(movie?videos:programmes);
-            if(rails.isEmpty())rail("Explore",Arrays.asList(shortcut("search","Search titles"),shortcut("library",lib.linked()?"Refresh library":"Link Plex")),Rail.COMMANDS);
+            if(rails.isEmpty())rail("Explore",emptyActions(),Rail.COMMANDS);
         }else if(page==FOR_YOU){
             ArrayList<Title> picks=combine(120,true,lib.movies,lib.shows,lib.rated,lib.recent);
             ArrayList<Title> personalized=YouTubeData.picks(h.tube.subscriptions,h.tube.uploads,h.tube.recent,

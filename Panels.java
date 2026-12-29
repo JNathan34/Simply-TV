@@ -131,12 +131,12 @@ final class Panels {
         if(h.updates.available())alert("release."+h.updates.version(),"Software update",h.updates.summary(),"download",h.getPackageName(),()->push(UPDATE));
         if(link.equals("Offline"))alert("offline","No connection","Open network settings","wifi",()->push(NETWORK));
         else cleared.remove("offline");
-        if(h.lib.profile.needsLink(h.pref))alert("plex","Connect Plex","Use your own Plex account on this profile","library",PLEX,()->{
+        if(h.profileApps.showPlex()&&h.lib.profile.needsLink(h.pref))alert("plex","Connect Plex","Use your own Plex account on this profile","library",PLEX,()->{
             if(h.floating()){((QuickOverlay)h).route(LINK_PLEX);return;}
             close();h.shortcut("library");
         });
         else cleared.remove("plex");
-        if(h.tube.relink())alert("youtube","Reconnect YouTube","Refresh your connection","play",Home.YOUTUBE,()->push(YOUTUBE));
+        if(h.profileApps.visible(Home.YOUTUBE)&&h.tube.relink())alert("youtube","Reconnect YouTube","Refresh your connection","play",Home.YOUTUBE,()->push(YOUTUBE));
         else cleared.remove("youtube");
         try{
             if(android.provider.Settings.Global.getInt(h.getContentResolver(),android.provider.Settings.Global.ADB_ENABLED,0)==1){
@@ -282,10 +282,10 @@ final class Panels {
                 heading="Quick actions";
                 sub=devices.accessPanel.fire?"This remote’s microphone works with Alexa.":"Voice input isn’t available on this device.";
                 option("Search this TV",h::typeSearch);icon("search");
-                if(!h.lib.recent.isEmpty()){
+                if(h.profileApps.showPlex()&&!h.lib.recent.isEmpty()){
                     option("What’s new on Plex",()->h.jump("Recently added"));icon("play");
                 }
-                if(!h.lib.resume.isEmpty()){
+                if(h.profileApps.showPlex()&&!h.lib.resume.isEmpty()){
                     option("Continue watching",()->h.jump("Continue watching"));icon("history");
                 }
                 if(h.tube.visible()&&h.services.shown(Home.YOUTUBE)){
@@ -339,7 +339,7 @@ final class Panels {
                     if(h.landing==id)index=rows.size();
                     value(Navigation.NAMES[id],h.landing==id?"Current":"",()->{
                         h.landing=h.tabs.landing(id);
-                        h.pref.edit().putInt("landing",h.landing).apply();
+                        h.pref.edit().putInt(h.personal("landing"),h.landing).apply();
                         previous();
                     });
                 }
@@ -360,7 +360,7 @@ final class Panels {
                     h.tabs.flags=Navigation.DEFAULT;h.landing=FOR_YOU;h.theme=0;h.size=1;h.spotlight=0;h.showClock=h.reduceMotion=h.appsFirst=false;
                     h.showBadges=false;
                     h.showSpotlight=h.showRecent=h.showResume=h.rotate=true;h.tube.setPicks(true);
-                    h.wallpapers.reset();h.unpinned.clear();h.simple=false;h.pref.edit().remove("simpleMode").remove(h.profileApps.key("homeUnpinned")).remove(h.profileApps.key("fav")).remove(h.profileApps.key("appOrder")).remove(h.profileApps.key("appsHidden"))
+                    h.wallpapers.reset();h.unpinned.clear();h.simple=false;h.pref.edit().remove(h.personal("simpleMode")).remove(h.profileApps.key("homeUnpinned")).remove(h.profileApps.key("fav")).remove(h.profileApps.key("appOrder")).remove(h.profileApps.key("appsHidden"))
                         .remove(h.accounts.prefix()+"recentApps").remove(h.accounts.prefix()+"appLaunches").apply();h.fav.clear();h.scan();h.catalog.resetRows();h.save();h.resetHome();h.toast("Layout restored");
                 });break;
             case SEARCH_SERVICES:
@@ -457,6 +457,7 @@ final class Panels {
             case PINS:
                 heading="Favourite apps";sub="Choose Home shortcuts for this profile.";
                 ArrayList<String> apps=h.profileApps.visible(h.profileApps.installed());
+                if(apps.isEmpty()){option("Choose apps",()->push(PROFILE_APPS));icon("add");}
                 for(String id:apps){toggle(h.all.get(id).name,h.fav.contains(id),()->pin(id));appIcon(id);}
                 break;
             case APP:

@@ -39,7 +39,7 @@ final class ProfileGuard {
     boolean pinned(String id){return !Accounts.GUEST.equals(id)&&pref.contains(key(id));}
     boolean entering(){return task!=Task.NONE;}
     boolean showGuest(){return SessionPolicy.includeGuest(pref.getBoolean(HIDE,true),h.accounts.ids().size());}
-    int delay(){return SessionPolicy.minutes(pref.getInt(AFTER,0));}
+    int delay(){return SessionPolicy.minutes(pref.getInt(h.personal(AFTER),0));}
     String state(){return entering()?"pin":locked?"picker":"open";}
     boolean inaccessible(){
         return locked||entering()||SessionPolicy.due(delay(),interaction,SystemClock.elapsedRealtime());
@@ -71,7 +71,7 @@ final class ProfileGuard {
         p.sub="Show the profile picker after this much time away. Your accounts stay signed in.";
         for(int time:SessionPolicy.MINUTES){
             p.value(SessionPolicy.label(time),time==delay()?"Selected":"",()->{
-                pref.edit().putInt(AFTER,time).apply();p.previous();
+                pref.edit().putInt(h.personal(AFTER),time).apply();p.previous();
             });
         }
     }
@@ -236,7 +236,7 @@ final class ProfileGuard {
             first=null;
             if(!equal){task=Task.ENTER;error="PINs didn’t match. Start again.";return;}
             SharedPreferences.Editor e=pref.edit().putString(field,Base64.encodeToString(value,Base64.NO_WRAP));
-            if(!pref.contains(AFTER))e.putInt(AFTER,5);
+            if(!pref.contains("local."+owner+"."+AFTER))e.putInt("local."+owner+"."+AFTER,5);
             boolean saved=e.commit();
             cancel();h.panels.build();h.toast(saved?"Profile PIN saved":"Couldn’t save your PIN");return;
         }
@@ -294,7 +294,7 @@ final class ProfileGuard {
         s.softBackground();
         s.box(0,0,1280,720,0,0x66000000);
         float y=34+16*(1-s.phase(entryStart,210));
-        s.sheet(422,y,436,650,36);
+        s.settingsPane(422,y,436,650,36);
         String name=h.accounts.displayName(owner);
         s.disc(640,y+81,51,0x55ffffff);
         s.disc(640,y+81,49,0xff363636);

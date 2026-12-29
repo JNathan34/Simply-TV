@@ -106,7 +106,7 @@ final class AppMove {
         s.glyph("reorder",0,0,INK);s.c.restore();
     }
     static void help(Screen s){
-        s.box(353,630,574,61,31,0xd4202020);
+        s.sheet(353,630,574,61,31);
         s.glyph("reorder",397,661,WHITE);s.text("Move",422,668,20,WHITE,s.medium);
         s.disc(555,661,15,s.accent);s.check(555,661,8,INK);
         s.text("OK to save",581,668,20,WHITE,s.medium);

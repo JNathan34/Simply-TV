@@ -28,8 +28,8 @@ final class SetupStore {
     String name(){return amazon?"Amazon Appstore":"Google Play";}
     String inStore(){return amazon?"in the Amazon Appstore":"in Google Play";}
     String intro(){
-        return available?"Pick apps for Home. Confirm any downloads "+inStore()+".":
-            "Choose the installed apps you want on Home.";
+        return available?"Choose apps for this profile. Confirm any downloads "+inStore()+".":
+            "Choose the installed apps you want on this profile.";
     }
     List<String> open(){
         PackageManager pm=h.getPackageManager();
@@ -47,8 +47,7 @@ final class SetupStore {
             // Decode only while setup is open. No catalogue calls or artwork downloads.
             if(!marks.containsKey(e.service))load(e,batch,false);
         }
-        if(!available)for(String pkg:h.profileApps.grid())
-            if(!items.contains(pkg)&&!StoreData.shop(pkg))items.add(pkg);
+        for(String pkg:h.profileApps.grid())if(!items.contains(pkg))items.add(pkg);
         return items;
     }
     private void load(StoreData.Entry e,int batch,boolean largeTile){

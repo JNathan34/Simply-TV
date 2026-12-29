@@ -19,7 +19,7 @@ $sources=foreach($source in Get-ChildItem -LiteralPath $root -Filter '*.java' -F
         'Home.java' {
             $text=$text.Replace('checkPair(getIntent());lib.restore();tube.restore();','Showcase.load(this);')
             $text=$text.Replace('welcome=new Welcome(this);','pref.edit().putBoolean("welcome.pending",getIntent().getBooleanExtra("show_setup",false)).apply(); welcome=new Welcome(this);')
-            $text=$text.Replace('fav.clear();','all.keySet().retainAll(Arrays.asList(INITIAL.split(",")));fav.clear();')
+            $text=$text.Replace('boolean changed=!all.equals(previous);','all.keySet().retainAll(Arrays.asList(INITIAL.split(",")));boolean changed=!all.equals(previous);')
             if($DemoApps){
                 $text=$text.Replace('App(ResolveInfo info){','App(String key,String label,Drawable tile){pkg=real=key;name=label;icon=tile;tvEntry=true;} App(ResolveInfo info){')
                 $text=$text.Replace('all.keySet().retainAll(Arrays.asList(INITIAL.split(",")));','Showcase.apps(this);')

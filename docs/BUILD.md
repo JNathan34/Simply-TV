@@ -50,7 +50,7 @@ With an awake test device connected, use its exact serial from `adb devices`.
 ./checks/TestProfiles.ps1 -Device (Read-Host 'Device serial')
 ```
 
-The [profile fixture](../checks/ProfileCheck.java) uses a separate temporary app, `tv.simply.profilecheck`, with no Android permissions. It creates synthetic Google, YouTube and Plex responses, including two viewers with different progress on the same movie. It checks Home and Library, optional YouTube, Plezy links, offline and rapid switches, a delayed QR approval, removal and older shared sign-ins. It also checks app visibility, pins, order and Quick Settings across restarts. It removes the test app when it finishes. Add `-Screenshots` to save example screens to `build/profile-checks`.
+The [profile fixture](../checks/ProfileCheck.java) uses a separate temporary app, `tv.simply.profilecheck`, with no Android permissions. It creates synthetic Google, YouTube and Plex responses, including two viewers with different progress on the same movie. It checks Home and Library, optional YouTube, Plezy links, offline and rapid switches, a delayed QR approval, removal and older shared sign-ins. It also checks a new profile with no apps, service filtering in Search, opt-in Spotify rows, app launch cancellation and independent Quick Settings, Simple mode, app choices, layout and wallpaper preferences across switches and restarts. It removes the test app when it finishes. Add `-Screenshots` to save example screens to `build/profile-checks`.
 
 The fixture never signs in to real services or starts playback. To check the player too, use two test accounts and open the same movie from each. Confirm the viewer inside the player before starting the movie. Check that switching back restores the first viewer’s progress.
 
