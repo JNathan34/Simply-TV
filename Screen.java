@@ -314,13 +314,16 @@ final class Screen extends View {
         else sheet(x,y,w,ht,r);
     }
     void sheet(float x,float y,float w,float ht,float r){
+        sheet(x,y,w,ht,r,182);
+    }
+    void sheet(float x,float y,float w,float ht,float r,int frostAlpha){
         // A live page or video can contain text. Let a little of it through
         // the surface, keeping the controls and focus at full opacity.
         if(h.highContrast)box(x,y,w,ht,r,0xff171717);
         else{
             boolean scene=(scenic?h.wallpapers.frost:mist)!=null;
-            if(scene)frost(x,y,w,ht,r,182);
-            else box(x,y,w,ht,r,0xb6444444);
+            if(scene)frost(x,y,w,ht,r,frostAlpha);
+            else box(x,y,w,ht,r,(frostAlpha<<24)|0x444444);
             gradient(x,y,w,ht,0xa6191919,0xc4090909,false,r);
             gradient(x,y,w,ht,0x19ffffff,0x08ffffff,true,r);
         }

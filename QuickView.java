@@ -83,6 +83,11 @@ final class QuickView {
         drawContent(leaving,oldIndex,oldCount,fraction);
     }
     QuickView(Screen owner){s=owner;h=s.h;}
+    private void panelBackground(){
+        // Keep about 4–7% of the live content visible through the finished
+        // panel, without darkening its tint or dimming the surrounding TV.
+        s.sheet(799,18,442,684,34,204);
+    }
     void landscape(float x,float y,float w,float ht,boolean on){
         s.c.save();s.clip(x,y,w,ht,24);s.c.translate(x,y);
         s.disc(23,20,10,on?0x62404040:0xaaffffff);
@@ -104,7 +109,7 @@ final class QuickView {
         if(p.rows.size()!=QuickLayout.COUNT)return;
         s.c.save();s.c.translate(115*(1-speed),0);
         if(s.settingsSurface)s.settingsPane(799,18,442,684,34);
-        else s.sheet(799,18,442,684,34);
+        else panelBackground();
         s.text(p.heading,826,69,27,WHITE,s.medium);
         String hint=editor.moving?"Choose a new position":
             editor.action>=0?"Choose an action":"Select a shortcut to change it";
@@ -231,7 +236,7 @@ final class QuickView {
         if(rows.size()<10)return;
         final int light=WHITE,muted=0xffe6e6e6,focus=s.accent;
         s.c.save();s.c.translate(488*(1-speed),0);
-        s.sheet(799,18,442,684,34);
+        panelBackground();
         long t=System.currentTimeMillis()/60000;
         if(t!=minute){date=android.text.format.DateFormat.format("EEE, MMM d",new Date()).toString();minute=t;}
         s.text(date,827,59,19,muted,s.medium);
