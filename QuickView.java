@@ -278,8 +278,8 @@ final class QuickView {
             }
             s.c.restore();
             if(count>2){
-                s.scrollBar(1228,485,3,146,2,0x2fffffff);
-                s.scrollBar(1228,485+noticeScroll*146/(77*count),3,292f/count,2,0xafffffff);
+                s.scrollTrack(1228,485,146);
+                s.scrollBar(1228,485+noticeScroll*146/(77*count),292f/count);
             }
         }
         s.c.restore();

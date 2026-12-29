@@ -164,7 +164,7 @@ final class HomeEditor {
             else if(moving==null)s.chevron(right-8,cy,fg);
         }
         s.c.restore();
-        if(labels.size()>7)s.scrollBar(597,162+slide*480/labels.size(),3,480*7/labels.size(),2,0x77ffffff);
+        if(labels.size()>7)s.scrollBar(597,162+slide*480/labels.size(),480*7/labels.size());
         preview(s);
     }
     static String shortName(String label){

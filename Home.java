@@ -15,6 +15,9 @@ public class Home extends Activity {
     boolean floating(){return false;}
     static Home launcher(){return current.get();}
     String switchingViewer;
+    private String viewerTicket;
+    private ViewerCards.Choice arrivingChoice,resumedChoice;
+    final ViewerStore viewerStore=new ViewerStore(this);
     long viewerSince;
     final Runnable viewerTimeout=()->{
         ViewerLink.end(this);
@@ -236,7 +239,21 @@ public class Home extends Activity {
         if(floating()){immersive();return;}
         current=new java.lang.ref.WeakReference<>(this);
         immersive();screen.post(panels.devices::restoreMode);
-        checkPair(getIntent());lib.restore();tube.restore();
+        checkPair(getIntent());readViewerIntent(getIntent());
+        Object previous=getLastNonConfigurationInstance();
+        if(previous instanceof ViewerCards.Choice){
+            ViewerCards.Choice selected=(ViewerCards.Choice)previous;
+            if(selected.fresh(selected.nonce)&&(viewerTicket==null||viewerTicket.equals(selected.nonce)))
+                resumedChoice=selected;
+        }
+        lib.restore();tube.restore();
+    }
+    // Fire OS may recreate Home immediately after changing Android users.
+    // Retain just the unexpired in-memory request for this relaunch. The
+    // new Activity must repeat all identity and PIN checks before opening Amazon.
+    @Override public Object onRetainNonConfigurationInstance(){
+        return !floating()&&arrivingChoice!=null&&arrivingChoice.shop!=null&&
+            (viewerStore.waiting()||guard.pendingStore())?arrivingChoice:null;
     }
     void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|
         View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN);}
@@ -366,6 +383,7 @@ public class Home extends Activity {
         long now=SystemClock.elapsedRealtime();
         if(!active)return;
         guard.tick(now);updates.maybeShow();syncIdle();
+        if(!floating())layouts.lists.tick(now);
         wallpapers.tick(now);
         if(showSpotlight&&rotate&&page!=SEARCH&&hasWindowFocus()&&!overlay()&&row==0&&page==nav&&now>=nextRotation&&catalog.features.size()>1){
             cycle(1);nextRotation=now+12000;
@@ -407,6 +425,7 @@ public class Home extends Activity {
             if(panels.mode==Panels.APP_INFO&&!all.containsKey(panels.app))panels.previous();
             if(panels.mode==Panels.APP_UPDATES||panels.mode==Panels.PINS||panels.mode==Panels.PROFILE_APPS||panels.mode==Panels.QUICK_APPS||panels.mode==Panels.QUICK_EDIT||panels.mode==Panels.MANAGE_APPS||panels.mode==Panels.APP_INFO||panels.mode==Panels.ACCOUNT)panels.build();
         }
+        if(panels.mode==Panels.VIEWER_STORE)viewerStore.refresh();
         apps.refresh();
     };
     private final BroadcastReceiver installs=new BroadcastReceiver(){
@@ -432,7 +451,10 @@ public class Home extends Activity {
             interacted();immersive();sounds.enable();watchApps();remoteBattery.listen();
             ((QuickOverlay)this).showPanel();return;
         }
-        notifyReady=true;guard.resume();voice.resume();interacted();refresh();sounds.enable();plezy.identify();
+        notifyReady=true;guard.resume();
+        if(viewerTicket!=null||resumedChoice!=null)arrive();
+        else if(ViewerCards.armed())guard.viewerArrival(null);
+        voice.resume();interacted();refresh();sounds.enable();plezy.identify();
         weather.refresh();
         if(appOrderChanged){
             appOrderChanged=false;loaded();
@@ -440,8 +462,8 @@ public class Home extends Activity {
                 row=1;rail().pos=0;rail().track=0;screen.reconcile();
             }
         }
-        if(returningFromStore){returningFromStore=false;if(welcome.step!=Welcome.INSTALL&&scan())loaded();}
-        welcome.resume();syncIdle();QuickOverlay.receive(this);
+        if(returningFromStore){returningFromStore=false;if(welcome.step!=Welcome.INSTALL&&scan())loaded();viewerStore.returned();}
+        welcome.resume();syncIdle();QuickOverlay.receive(this);viewerStore.resume();
         updates.foreground();layouts.resume();scheduleRows();
         String returned=returningService;returningService="";
         if(!simple&&!guard.inaccessible()){
@@ -459,12 +481,13 @@ public class Home extends Activity {
         handler.removeCallbacks(tick);handler.post(tick);
     }
     @Override protected void onPause(){
+        viewerStore.pause();
         if(switchingViewer!=null){
             ViewerLink.end(this);
             guard.protectViewer();
         }
         appOpening.cancel();
-        screen.hideScrollBar();
+        screen.hideScrollBar();screen.stopSaverFade();
         screen.settingsView.cancelArrival();handler.removeCallbacks(endPresentation);hidePersonal=false;
         if(panels.mode==Panels.PHONE)panels.close();
         handler.removeCallbacks(rescan);
@@ -479,7 +502,7 @@ public class Home extends Activity {
     }
     @Override protected void onDestroy(){
         if(current.get()==this)current.clear();
-        weather.clear();phone.stop();welcome.destroy();layouts.close();remoteBattery.release();
+        weather.clear();phone.stop();welcome.destroy();viewerStore.destroy();layouts.close();remoteBattery.release();
         voice.stop();finder.listings.clear();spotifySearch.cancel();sounds.release();guard.cancel();services.clear();panels.devices.close();updates.close();accounts.close();google.destroy();resultsScreen.destroy();tube.close();lib.cancel();lib.io.shutdownNow();discover.close();art.close();wallpapers.close();
         handler.removeCallbacksAndMessages(null);super.onDestroy();
     }
@@ -490,11 +513,29 @@ public class Home extends Activity {
             art.lowMemory();wallpapers.trim();
         }
     }
+    private boolean readViewerIntent(Intent i){
+        if(i==null||!i.hasExtra("viewer_ticket"))return false;
+        viewerTicket=i.getStringExtra("viewer_ticket");i.removeExtra("viewer_ticket");
+        return viewerTicket!=null;
+    }
+    private void arrive(){
+        String ticket=viewerTicket;viewerTicket=null;
+        ViewerCards.Choice choice=resumedChoice!=null?resumedChoice:ViewerCards.consume(ticket);
+        resumedChoice=null;
+        if(choice!=null&&!choice.fresh(choice.nonce))choice=null;
+        arrivingChoice=choice;
+        guard.viewerArrival(choice==null?null:choice.resolve(pref),choice==null?null:choice.shop);
+    }
     @Override protected void onNewIntent(Intent i){
         super.onNewIntent(i);
         if(floating())return;
-        screen.skipIntro();checkPair(i);guard.home();
-        if(i.getBooleanExtra("viewer_arrival",false))guard.protectViewer();
+        screen.skipIntro();checkPair(i);
+        if(readViewerIntent(i)){
+            if(active)arrive();
+        }else{
+            guard.home();
+            if(i.getBooleanExtra("viewer_arrival",false))guard.protectViewer();
+        }
         if(active){updates.foreground();QuickOverlay.receive(this);}
     }
     @Override public void onBackPressed(){if(voice.showing())voice.stop();else navigate(BACK);}
@@ -510,6 +551,7 @@ public class Home extends Activity {
         }
     }
     void resetHome(){
+        viewerStore.cancel();
         appOpening.cancel();
         cancelMenu();
         resultsScreen.close();google.stop();panels.close();
@@ -553,6 +595,7 @@ public class Home extends Activity {
         super.dump(prefix,fd,out,args);
         int logos=0;for(Title t:catalog.all.values())if(t.plex()&&!t.logo.isEmpty())logos++;
         out.println(prefix+"Home status: google="+accounts.linked()+" photo="+(accounts.photo!=null)+" pixels="+(accounts.photo==null?0:accounts.photo.getWidth())+" weather="+weather.status()+" homeOrder="+(recentApps()?"recent":"manual")+" plexFeed="+catalog.plexFeed()+" deviceAuth="+pref.contains("deviceAuth")+" backup="+layouts.diagnostic()+" driveCompare="+layouts.comparison+" keep="+screen.getKeepScreenOn()+" setup="+welcome.visible+" qr="+google.status+" linked="+lib.linked()+" pairing="+(pin!=null)
+            +" listSync="+layouts.lists.diagnostic()+" cloudCounts="+catalog.saved.size()+"/"+catalog.likes.size()
             +" watch="+lib.enabledSections().size()+"/"+lib.sections.size()+"/"+lib.watching.size()+" busy="+lib.busy+" recent="+lib.recent.size()+" resume="+lib.resume.size()+" films="+lib.movies.size()+" shows="+lib.shows.size()
             +" native="+pref.contains("nativeSearch")+" guide="+discover.guide.size()+" videos="+discover.videos().size()+" channels="+discover.personal.size()+" counts="+catalog.counts()+" masked="+hidePersonal+" rails="+catalog.rails.size()+" apps="+all.size()+" pins="+homeApps().size()
             +" visible="+profileApps.visible(all.keySet()).size()+" spotify="+all.containsKey(SPOTIFY)+"/"+fav.contains(SPOTIFY)+" yt="+tube.diagnostic()+" ytQR="+google.withYouTube+" ytCache="+tube.cacheState
@@ -562,6 +605,9 @@ public class Home extends Activity {
             +" homePositions="+catalog.homePositions()
             +" saved="+catalog.saved.size()+" metaLogos="+logos+" loads="+art.heroLoads+"/"+art.cardLoads+"/"+art.logoLoads
             +" viewers="+(switchingViewer!=null?"switching":!ViewerLink.connected()?"off":ViewerLink.secondary()?"second":"main")
+            +" viewerApps="+viewerStore.status()
+            +" household="+(ViewerLink.cards()==null?-1:ViewerLink.cards().people.size())
+            +" picker="+panels.members.size()+"/"+panels.peers.size()+"/"+panels.profileIndex()
             +" wizard="+(welcome.visible?welcome.step+"/"+welcome.choice:"off")
             +" alerts="+panels.alertCount+" panel="+(floating()?"overlay":"main")+" page="+page+" nav="+nav+" row="+row+" pos="+(rail()==null?0:rail().pos)+" menu="+panels.mode+" choice="+panels.index+" settings="+panels.tv.section+"/"+panels.tv.action+"/"+panels.tv.inside+" directory="+panels.directory.index+"/"+panels.directory.channels.size()+"/"+panels.directory.letter+"/"+panels.directory.letters+" detail="+(detail!=null)+" titleView="+details.diagnostic()
             +" simple="+simple+" clockStyle="+(clock12?12:24)+" sounds="+sounds.loaded()+" store="+(all.containsKey(StoreData.AMAZON)?"amazon":all.containsKey(StoreData.PLAY)?"play":"none")+" gate="+guard.state()+" saver="+wallpapers.delay+" intensity="+wallpapers.brightness+" idleLock="+guard.delay()+" guest="+guard.showGuest()+" landing="+landing+" tabs="+tabs.flags+" editor="+panels.editor.diagnostic()
@@ -614,6 +660,9 @@ public class Home extends Activity {
         appOpening.run(pkg,()->launchNow(pkg));
     }
     private void launchNow(String pkg){
+        if(StoreData.AMAZON.equals(pkg)&&viewerStore.independent()){
+            panels.open(Panels.VIEWER_STORE);return;
+        }
         returningFromStore=StoreData.shop(pkg);
         if(StoreData.AMAZON.equals(pkg)){
             if(open(fireStore())||open(new Intent("com.amazon.venezia.ade.SHORTCUT_LAUNCH").setPackage(pkg))||
@@ -752,6 +801,7 @@ public class Home extends Activity {
         // A direct shortcut (voice search or My apps) can open a hidden page
         // once. The D-pad, saved Home target and tab bar skip hidden pages.
         if(target<SEARCH||target>PROFILE)target=tabs.landing(landing);
+        if(target==LIBRARY)layouts.lists.request(false);
         if(page==target&&nav==target){row=0;return;}
         if(page==SEARCH)finder.leave();
         nav=target;row=0;
@@ -783,6 +833,7 @@ public class Home extends Activity {
     }
     void navigate(int key){
         if(switchingViewer!=null)return;
+        if(viewerStore.waiting()){viewerStore.cancel();refresh();return;}
         if(appOpening.running()){
             if(key==BACK){appOpening.cancel();refresh();}
             return;
@@ -803,7 +854,7 @@ public class Home extends Activity {
             return;
         }
         if(panels.mode==Panels.WALLPAPERS){wallpapers.key(key);return;}
-        if(welcome.visible){if(vertical)screen.showScrollBar();welcome.key(key);return;}
+        if(welcome.visible&&!panels.contains(Panels.VIEWER_STORE)){if(vertical)screen.showScrollBar();welcome.key(key);return;}
         if(panels.mode!=0){if(vertical)screen.showScrollBar();panels.key(key);return;}
         if(resultsScreen.showing){resultsScreen.key(key);return;}
         if(key==MENU){context();return;}
@@ -973,7 +1024,9 @@ public class Home extends Activity {
             return true;
         }
         if(welcome.visible&&!volume&&panels.mode!=Panels.AMBIENT&&panels.mode!=Panels.WALLPAPERS){
-            if(down&&e.getRepeatCount()==0){
+            boolean browse=welcome.step==Welcome.START&&!welcome.apps.ready()&&(key==LEFT||key==RIGHT);
+            if(down&&(e.getRepeatCount()==0||browse&&e.getEventTime()-lastArrow>=106)){
+                if(browse)lastArrow=e.getEventTime();
                 if(key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER)key=OK;
                 if(key==OK||key==BACK||key>=UP&&key<=RIGHT||key==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)navigate(key);
             }

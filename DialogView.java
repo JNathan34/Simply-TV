@@ -128,7 +128,7 @@ final class DialogView {
             s.c.restore();
             if(p.rows.size()>count){
                 float span=viewport-6,thumb=span*count/p.rows.size();
-                s.scrollBar(958,y+(span-thumb)*scroll/(61*(p.rows.size()-count)),3,thumb,2,0x85ffffff);
+                s.scrollBar(958,y+(span-thumb)*scroll/(61*(p.rows.size()-count)),thumb);
             }
             s.c.restore();
         }

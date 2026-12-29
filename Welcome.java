@@ -27,6 +27,8 @@ final class Welcome {
     private int accountActions(){return offerYouTube()||offerReturn()?3:2;}
     void connectionChanged(){
         if(step==ACCOUNT)choice=clamp(choice,accountActions());
+        if(step==START&&ViewerLink.secondary())refreshChoices();
+        if(step==INSTALL&&!localPending&&ViewerLink.offered(installing))localOffer=true;
         if(step==INSTALL&&localPending&&ViewerLink.secondary()){
             h.handler.removeCallbacks(addTimeout);
             h.handler.postDelayed(addTimeout,h.all.containsKey(installing)?0:1600);
@@ -35,6 +37,9 @@ final class Welcome {
     int step,choice;
     private boolean adding,restored,connected,appsOnly,newViewer;
     private long entered;
+    float pickerScroll,pickerSpot,buttonFocus;
+    private long pickedAt;
+    private int tapped=-1;
     private String incoming="";
     private boolean awaitingLayout;
     Welcome(Home home){
@@ -45,7 +50,7 @@ final class Welcome {
         if(needsReview())resumeReview(pending);
         else if(!pending.isEmpty()){
             open(false);connected=h.accounts.linked();
-            apps.load(new ArrayList<>(apps.items),Arrays.asList(pending.split(",")));
+            resumePicks(pending);
             advance();
             if(step==INSTALL)tried=true;
         }else if(h.pref.getBoolean("welcome.pending",false)&&h.accounts.ids().isEmpty())open(false);
@@ -69,6 +74,7 @@ final class Welcome {
         show(ACCOUNT);
     }
     void catalogue(){
+        if(h.viewerStore.independent()){h.panels.open(Panels.VIEWER_STORE);return;}
         open(false);
         if(!visible)return;
         appsOnly=true;
@@ -80,6 +86,10 @@ final class Welcome {
         localPending=localError=false;
         localOffer=scene==INSTALL&&ViewerLink.offered(installing);
         step=scene;choice=0;
+        if(scene==START){
+            pickerScroll=apps.start();pickerSpot=apps.current();
+            buttonFocus=apps.ready()?1:0;tapped=-1;
+        }
         store.listen(scene==INSTALL);
         store.detail(scene==INSTALL?installing:"");
         entered=SystemClock.uptimeMillis();h.interacted();h.refresh();
@@ -92,6 +102,10 @@ final class Welcome {
     private boolean needsReview(){
         return h.accounts.linked()&&h.pref.getBoolean(h.personal("welcome.review"),false);
     }
+    private void resumePicks(String ids){
+        List<String> saved=Arrays.asList(ids.split(","));
+        apps.load(store.open(saved),saved);
+    }
     // A new profile can also arrive via the companion or survive a restart
     // while the viewer is in the store. Never reopen setup for a completed one.
     private void resumeReview(String pending){
@@ -99,7 +113,7 @@ final class Welcome {
         open(true);connected=newViewer=true;
         if(pending.isEmpty())next();
         else{
-            apps.load(store.open(),Arrays.asList(pending.split(",")));
+            resumePicks(pending);
             advance();
             if(step==INSTALL)tried=true;
         }
@@ -129,7 +143,7 @@ final class Welcome {
             if(newViewer&&!restored&&h.pref.contains(picks())){
                 selected=Arrays.asList(h.pref.getString(picks(),"").split(","));
             }
-            apps.load(adding||ViewerLink.secondary()?store.open():new ArrayList<>(apps.items),selected);
+            apps.load(adding||newViewer||ViewerLink.secondary()?store.open(selected):new ArrayList<>(apps.items),selected);
             show(START);
         }else offerPlex();
     }
@@ -150,7 +164,12 @@ final class Welcome {
         else if(adding||newViewer){applyApps();offerPlex();}
         else show(READY);
     }
+    private void refreshChoices(){
+        apps.refresh(store.open(apps.picked));
+        tapped=-1;
+    }
     void resume(){
+        if(visible&&step==START)refreshChoices();
         if(visible&&step==INSTALL){
             if(h.scan())h.loaded();
             installed();
@@ -223,6 +242,7 @@ final class Welcome {
         if(step==START){
             if(k==OK&&!apps.ready()){
                 apps.toggle();
+                tapped=apps.focus;pickedAt=SystemClock.uptimeMillis();
                 if(newViewer)h.pref.edit().putString(picks(),String.join(",",apps.picked)).apply();
             }
             else if(k==OK||k==android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)advance();
@@ -241,6 +261,8 @@ final class Welcome {
                             localError=!localPending;
                             if(localPending)h.handler.postDelayed(addTimeout,18000);
                             else choice=1;
+                        }else if(h.viewerStore.independent()){
+                            h.viewerStore.browse(StoreData.brand(target).mark);
                         }else{
                             boolean opened=store.launch(target,!localOffer&&choice==2);
                             tried=true;choice=0;
@@ -249,7 +271,7 @@ final class Welcome {
                     }
                 }
             }else if(k==UP||k==DOWN||k==LEFT||k==RIGHT){
-                boolean third=localOffer?store.available():tried;
+                boolean third=!h.viewerStore.independent()&&(localOffer?store.available():tried);
                 choice=clamp(choice+(k==UP||k==LEFT?-1:1),third?3:2);
             }
             h.refresh();return;
@@ -295,34 +317,53 @@ final class Welcome {
         s.text(title,862,y-2,21,WHITE,s.medium);s.text(caption,862,y+23,16,MUTED,s.regular);
     }
     private void picker(Screen s){
-        s.text("Choose your apps",84,173,43,WHITE,s.medium);
-        s.text(store.intro(),87,213,20,0xffe5e6e8,s.regular);
-        final int first=apps.start(),size=apps.items.size(),cols=SetupApps.COLS;
-        final float w=204,ht=w*.5625f;
-        for(int i=first;i<Math.min(size,first+2*cols);i++){
+        s.text("Choose your apps",84,222,48,WHITE,s.medium);
+        s.text(store.intro(),87,265,21,0xffe5e6e8,s.regular);
+        final int size=apps.items.size(),cols=SetupApps.VISIBLE;
+        final float gap=24,w=(1108-gap*(cols-1))/cols,ht=w*.5625f,pitch=w+gap,y=317;
+        // Smoothly retarget the strip and the focus lift even during a held
+        // D-pad press. Down keeps the same window while the button lights up.
+        pickerScroll=s.ease(pickerScroll,apps.start(),62,.002f);
+        pickerSpot=s.ease(pickerSpot,apps.current(),47,.002f);
+        buttonFocus=s.ease(buttonFocus,apps.ready()?1:0,42,.003f);
+        int first=Math.max(0,(int)pickerScroll);
+        s.c.save();s.c.clipRect(68,y-18,1212,y+ht+18);
+        for(int i=first;i<Math.min(size,first+cols+1);i++){
             String pkg=apps.items.get(i);
             boolean focused=apps.focus==i,pinned=apps.picked.contains(pkg);
-            float x=86+226*((i-first)%cols),y=247+141*((i-first)/cols);
+            float x=86+(i-pickerScroll)*pitch;
+            if(x+w<=68||x>=1212)continue;
+            float lift=(1-buttonFocus)*Math.max(0,1-Math.abs(pickerSpot-i));
+            boolean edge=s.startEdge(x,y,w,ht);
+            s.c.save();
+            float scale=1+.048f*lift;
+            s.c.scale(scale,scale,x+w/2,y+ht/2);
             store.draw(s,pkg,x,y,w,ht,14);
             if(!pinned&&!focused)s.box(x,y,w,ht,14,0x1d000000);
-            if(focused)s.outline(x-5,y-5,w+10,ht+10,18,4,WHITE);
+            if(focused)s.outline(x-4,y-4,w+8,ht+8,18,3.5f,WHITE);
             float cx=x+w-21,cy=y+ht-21;
+            if(i==tapped&&!h.reduceMotion){
+                float t=s.phase(pickedAt,270),pulse=1+1.02f*t*(1-t);
+                s.c.scale(pulse,pulse,cx,cy);
+            }
             s.disc(cx,cy,14,0x99000000);
             s.disc(cx,cy,12,pinned?WHITE:0xbe121212);
             if(pinned){
                 s.stroke(cx-5,cy,cx-1.6f,cy+3.6f,2.3f,INK);
                 s.stroke(cx-1.6f,cy+3.6f,cx+5.4f,cy-4,2.3f,INK);
-            }else s.symbols.draw(h.all.containsKey(pkg)?"add":"download",cx,cy,18,WHITE);
+            }else s.symbols.draw(h.all.containsKey(pkg)||ViewerLink.offered(pkg)?"add":"download",cx,cy,18,WHITE);
+            s.c.restore();
+            if(edge)s.finishEdge(x,y,w,ht);
         }
-        if(size==0)s.text("You can pin apps after you install them.",87,321,21,MUTED,s.regular);
-        if(size>2*cols){
-            int rows=(size+cols-1)/cols;
-            float total=141+ht;
-            s.scrollBar(1217,247,4,total,2,0x30ffffff);
-            s.scrollBar(1217,247+total*(first/cols)/rows,4,2*total/rows,2,0xbfffffff);
-        }
-        float y=size<=cols?411:551;
-        button(s,apps.picked.isEmpty()?"Skip":"Continue","",y,205,0);
+        s.c.restore();
+        if(size==0)s.text("You can pin apps after you install them.",87,372,21,MUTED,s.regular);
+        if(pickerScroll>.01f)s.symbols.draw("left",48,y+ht/2,27,WHITE);
+        if(pickerScroll<size-cols-.01f)s.symbols.draw("right",1232,y+ht/2,27,WHITE);
+        s.c.save();
+        float zoom=1+.035f*buttonFocus;
+        s.c.scale(zoom,zoom,188,519);
+        button(s,apps.picked.isEmpty()?"Skip":"Continue","",490,204,0);
+        s.c.restore();
     }
     void draw(Screen s){
         s.softBackground();
@@ -355,6 +396,7 @@ final class Welcome {
                 body=localPending?"Adding this app to your viewer…":
                     localError?"Couldn’t add the app. Check the PC connection or skip this app for now.":
                     localOffer?"This app is already on the TV. Add it here to use your own sign-in and settings.":
+                    h.viewerStore.independent()?"Switch to the main profile for the Amazon download. Come back to add it here.":
                     tried?"This step will finish when the app is installed. You can reopen the listing or skip it.":
                     "Confirm the download "+store.inStore()+". Then press Back to return here.";
                 break;
@@ -379,6 +421,7 @@ final class Welcome {
             }
             button(s,adding?"Cancel":h.accounts.linked()?"Keep current profile":"Continue as guest","",first+(offerYouTube()?152:76),270,offerYouTube()?2:1);
             if(offerReturn())button(s,"Main viewer","undo",first+152,270,2);
+            s.text("With Drive access, your layout, watchlist and likes sync across TVs.",87,643,17,MUTED,s.regular);
         }else if(step==PLEX_LINK){
             button(s,"Connect Plex","library",359,270,0);
             button(s,"Maybe later","",435,270,1);
@@ -390,10 +433,12 @@ final class Welcome {
                 s.c.drawArc(91,369,139,417,h.reduceMotion?0:(s.now%1600)*.225f,100,false,s.p);
                 if(!h.reduceMotion)s.more=true;
             }else{
-                button(s,localOffer?"Add to this viewer":"Open "+store.name(),localOffer?"person":"download",369,336,0);
+                button(s,localOffer?"Add to this viewer":h.viewerStore.independent()?"Find on Amazon":"Open "+store.name(),localOffer?"person":"download",369,336,0);
                 button(s,"Skip this app","",445,336,1);
-                if(localOffer&&store.available())button(s,"Open "+store.name(),"download",521,336,2);
-                else if(!localOffer&&tried)button(s,"Search "+store.name(),"search-apps",521,336,2);
+                if(!h.viewerStore.independent()){
+                    if(localOffer&&store.available())button(s,"Open "+store.name(),"download",521,336,2);
+                    else if(!localOffer&&tried)button(s,"Search "+store.name(),"search-apps",521,336,2);
+                }
             }
         }else if(step==CHECKING){
             s.paint(WHITE);s.p.setStyle(Paint.Style.STROKE);s.p.setStrokeWidth(4);

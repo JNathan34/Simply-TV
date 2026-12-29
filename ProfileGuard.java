@@ -132,7 +132,25 @@ final class ProfileGuard {
     void protectViewer(){
         if(!locked&&pinned(h.accounts.active))lock();
     }
+    private String pendingShop;
+    boolean pendingStore(){return pendingShop!=null&&locked&&entering();}
+    void viewerArrival(String id){viewerArrival(id,null);}
+    void viewerArrival(String id,String shop){
+        // Close any old content before checking the incoming selection.
+        // Missing, removed and protected profiles must never fall through
+        // to the last unlocked viewer on this side of the switch.
+        h.screen.skipIntro();h.screen.stopSaverFade();
+        h.screen.settingsView.cancelArrival();h.panels.close();lock();
+        if(id==null||!h.accounts.ids().contains(id))return;
+        h.panels.index=Math.max(0,h.panels.members.indexOf(id));
+        choose(id);
+        if(!locked&&!entering()&&!h.welcome.visible){
+            h.screen.settingsView.landProfile();
+            if(shop!=null)h.viewerStore.authorised(id,shop);
+        }else if(locked&&entering()&&id.equals(owner))pendingShop=shop;
+    }
     private void lock(){
+        h.layouts.lists.profile();
         h.welcome.cancelForLock();
         boolean keepSaver=h.panels.mode==AMBIENT;
         locked=true;cancel();
@@ -156,13 +174,15 @@ final class ProfileGuard {
     private void activate(String id){activate(id,true);}
     private void activate(String id,boolean picked){
         boolean fromPin=entering(),wasLocked=locked;
+        String shop=fromPin&&wasLocked&&picked&&id.equals(owner)?pendingShop:null;
         boolean manage=picked&&!locked&&h.panels.mode==MANAGE_ACCOUNTS;
         cancel();locked=false;touch();h.noticeUntil=0;
         if(picked&&h.panels.mode==PROFILES&&h.panels.members.indexOf(id)==h.panels.index){
             h.screen.quick.endSwitch();h.screen.settingsView.selectProfile(wasLocked,fromPin);
         }
-        if(picked&&id.equals(h.accounts.active)){h.resetHome();h.welcome.activated();return;}
-        h.accounts.activate(id,true);h.accountChanged();
+        if(picked&&id.equals(h.accounts.active)){h.resetHome();h.welcome.activated();}
+        else{h.accounts.activate(id,true);h.accountChanged();}
+        if(shop!=null)h.viewerStore.authorised(id,shop);
         if(manage&&!h.welcome.visible&&id.equals(h.accounts.active)&&h.accounts.linked()){
             h.panels.open(SETTINGS);
             TvSettings tv=h.panels.tv;
@@ -172,6 +192,7 @@ final class ProfileGuard {
     }
     void pause(){if(entering())cancel();}
     void cancel(){
+        pendingShop=null;
         job++;checking=false;error="";used=0;Arrays.fill(digits,(byte)0);
         if(first!=null){Arrays.fill(first,(byte)0);first=null;}
         task=Task.NONE;owner="";

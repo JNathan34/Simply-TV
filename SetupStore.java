@@ -33,7 +33,8 @@ final class SetupStore {
         return available?"Choose apps for this profile. Confirm any downloads "+inStore()+".":
             "Choose the installed apps you want on this profile.";
     }
-    List<String> open(){
+    List<String> open(){return open(Collections.emptySet());}
+    List<String> open(Collection<String> pending){
         PackageManager pm=h.getPackageManager();
         boolean play=enabled(StoreData.PLAY);
         amazon=enabled(StoreData.AMAZON)&&(h.panels.devices.accessPanel.fire||!play);
@@ -49,19 +50,22 @@ final class SetupStore {
             // Decode only while setup is open. No catalogue calls or artwork downloads.
             if(!marks.containsKey(e.service))load(e,batch,false);
         }
-        for(StoreData.Entry e:StoreData.APPS)if(ViewerLink.offered(e.service)&&!items.contains(e.service)){
+        for(StoreData.Entry e:StoreData.APPS)if(!items.contains(e.service)&&
+                (ViewerLink.offered(e.service)||pending.contains(e.service)&&!h.all.containsKey(e.service))){
             items.add(e.service);
             if(!marks.containsKey(e.service))load(e,batch,false);
         }
-        for(String pkg:h.profileApps.grid())if(!items.contains(pkg))items.add(pkg);
+        for(String pkg:h.profileApps.grid())if(!StoreData.shop(pkg)&&!items.contains(pkg))items.add(pkg);
+        if(h.all.containsKey(Home.PLEZY)&&!marks.containsKey(Home.PLEZY))load(StoreData.featured("plezy"),batch,false);
         return items;
     }
     private void load(StoreData.Entry e,int batch,boolean largeTile){
         h.art.loadIcon(()->{
             if(generation!=batch)return;
-            try(InputStream in=h.getAssets().open("setup/"+e.mark+".webp")){
+            boolean plezy="plezy".equals(e.mark);
+            try(InputStream in=h.getAssets().open((plezy?"catalogue/":"setup/")+e.mark+".webp")){
                 BitmapFactory.Options opt=new BitmapFactory.Options();
-                opt.inSampleSize=largeTile?1:2;
+                opt.inSampleSize=largeTile||plezy?1:2;
                 Bitmap b=BitmapFactory.decodeStream(in,null,opt);
                 if(b==null||b.getWidth()!=b.getHeight())return;
                 h.handler.post(()->{
@@ -105,6 +109,7 @@ final class SetupStore {
         // Extend the square mark's edge colour through the TV banner. Keep its aspect ratio.
         float zoom;
         switch(e.mark){
+            case "plezy":zoom=.83f;s.gradient(x,y,w,ht,0xff222222,0xff000000,false,r);break;
             case "netflix":case "itvx":case "tubi":zoom=1.48f;break;
             case "disney":case "now":case "appletv":zoom=1.23f;break;
             case "youtube":zoom=1.04f;s.box(x,y,w,ht,r,WHITE);break;
@@ -148,6 +153,9 @@ final class SetupStore {
     }
     static void update(Home h,String pkg){
         Intent target=details(h.all.get(pkg));
+        if(target!=null&&StoreData.AMAZON.equals(target.getPackage())&&h.viewerStore.independent()){
+            h.viewerStore.browse("update."+h.installedId(pkg));return;
+        }
         if(target!=null&&h.open(target)){h.returningFromStore=true;return;}
         h.toast("This app’s store page isn’t available.");
     }
@@ -165,7 +173,7 @@ final class SetupStore {
         panel.heading="App updates";
         panel.sub="Select an app to see if its store offers an update.";
         panel.option("Simply TV",()->{panel.push(Panels.UPDATE);h.updates.manual();});panel.icon("download");
-        if(h.all.containsKey(StoreData.AMAZON)){
+        if(h.all.containsKey(StoreData.AMAZON)&&!h.viewerStore.independent()){
             Intent target=autoUpdates();
             if(canOpen(h,target)){
                 panel.option("Appstore settings",()->{

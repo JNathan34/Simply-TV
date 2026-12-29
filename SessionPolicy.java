@@ -28,6 +28,26 @@ final class SessionPolicy {
         return first?hasPin:due(interval,interaction,now);
     }
     static int brightness(int level){return Math.max(0,Math.min(10,level));}
+    /** A timed dissolve. Accelerate an existing transition on another tap
+     * without jumping to either endpoint or stacking several full photos. */
+    static final class PhotoFade {
+        static final int AUTO=2000,MANUAL=840,PREVIEW=270;
+        long start;
+        int duration;
+        void begin(long now,int ms){start=now;duration=ms;}
+        float amount(long now){
+            if(duration<=0)return 1;
+            float p=Math.max(0,Math.min(1,(now-start)/(float)duration));
+            return p*p*(3-2*p);
+        }
+        long hurry(long now){
+            if(duration>260&&now<start+duration){
+                start=now-Math.round((now-start)*260f/duration);
+                duration=260;
+            }
+            return Math.max(0,start+duration-now);
+        }
+    }
     /** A remote can send alternately rounded readings over GATT and broadcasts.
      * Only show a one-point change if it persists across time. */
     static final class Battery {
@@ -48,6 +68,23 @@ final class SessionPolicy {
         }
     }
     static int dimAlpha(int level){return Math.round((10-brightness(level))*25.5f);}
+    /** A reversible clock, independent of display refresh rate and idle timers. */
+    static final class SaverFade {
+        static final int ENTER=540,LEAVE=320;
+        private long started;
+        private float at;
+        private boolean entering;
+        private float progress(long now){
+            float elapsed=Math.max(0,now-started);
+            return entering?Math.min(1,at+elapsed/ENTER):Math.max(0,at-elapsed/LEAVE);
+        }
+        void target(boolean on,boolean instant,long now){
+            if(instant){at=on?1:0;started=now;}
+            else if(on!=entering){at=progress(now);started=now;}
+            entering=on;
+        }
+        float opacity(long now){return Navigation.smooth(progress(now));}
+    }
     static int retrySeconds(int errors){return errors<5?0:Math.min(300,30<<Math.min(4,errors-5));}
     static int move(int pos,int dx,int dy){
         int col=Math.min(2,Math.max(0,pos%3+dx));

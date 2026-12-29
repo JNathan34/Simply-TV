@@ -12,7 +12,7 @@ final class Panels {
         WIFI_ALLOW=50,BT_ALLOW=51,INSTALL_ALLOW=52,ACCOUNT_LOCK=53,LOCK_TIME=54,DRIVE=55,
         ERASE=56,ERASE_CONFIRM=57,HOME_BUTTON=58,SEARCH_SERVICES=59,RESTORE_LAYOUT=60,REPLACE_LAYOUT=61,APP_UPDATES=62,
         TOP_TABS=63,APPEARANCE=64,SHORTCUTS=65,PHONE=66,PROFILE_DETAILS=67,MANAGE_APPS=68,APP_INFO=69,
-        QUICK_EDIT=70,QUICK_APPS=72,QUICK_CONTROLS=73,PLAYER_PROFILE=74,PLAYER_NAME=75,PROFILE_APPS=76,LINK_PLEX=77;
+        QUICK_EDIT=70,QUICK_APPS=72,QUICK_CONTROLS=73,PLAYER_PROFILE=74,PLAYER_NAME=75,PROFILE_APPS=76,LINK_PLEX=77,VIEWER_STORE=78;
     static final String CHART_TOGGLE="Trending on YouTube";
     long drawMinute=-1,lastStatus;
     int quickTile=1,alertCount;
@@ -31,6 +31,8 @@ final class Panels {
     final TvSettings tv;
     final HomeEditor editor;
     final ArrayList<String> members=new ArrayList<>();
+    final LinkedHashMap<String,ViewerCards.Card> peers=new LinkedHashMap<>();
+    private String activeCard="";
     final HashMap<String,android.graphics.Bitmap> portraits=new HashMap<>();
     int mode,index;
     ChannelDirectory directory=new ChannelDirectory();
@@ -51,6 +53,7 @@ final class Panels {
             previous();return;
         }
         if(mode==PHONE)close();
+        if(next==AMBIENT)h.screen.beforeAmbient();
         if(mode==ACCOUNT&&(next==SETTINGS||next==PROFILES))h.screen.quick.enter(this,next==PROFILES);
         boolean inPlace=mode==ACCOUNT&&next==QUICK_EDIT;
         int editSlot=inPlace&&index>=2&&index<8?index-2:0;
@@ -62,27 +65,70 @@ final class Panels {
         if(next==LOCK_TIME)index=Math.max(0,java.util.Arrays.binarySearch(SessionPolicy.MINUTES,h.guard.delay()));
         if(editing())editor.open(next);
         if(next==SETTINGS)tv.reset();
+        if(next==VIEWER_STORE)h.viewerStore.open();
         if(next==PROFILES){
             portraits.clear();listProfiles();
-            index=Math.max(0,members.indexOf(h.accounts.active));
+            index=profileIndex();
         }
         if(next==SUBS)directory.load(h.tube.subscriptions,true);
         build();
         h.screen.drawerChanged();if(inPlace)h.screen.drawerStart=0;h.refresh();
     }
-    void listProfiles(){
-        members.clear();members.addAll(h.accounts.ids());
-        members.sort((a,b)->h.accounts.displayName(a).compareToIgnoreCase(h.accounts.displayName(b)));
-        if(h.guard.showGuest())members.add(Accounts.GUEST);
-        if(ViewerLink.connected())members.add(ViewerLink.PEER);
+    int currentProfile(){return members.indexOf(activeCard);}
+    boolean storePicker(){return mode==PROFILES&&contains(VIEWER_STORE);}
+    int profileIndex(){return Math.max(0,currentProfile());}
+    String memberName(String id){
+        ViewerCards.Card card=peers.get(id);
+        if(card!=null)return card.name;
+        if(ViewerLink.PEER.equals(id))return ViewerLink.cards()==null?"Other profiles":"Set up profile";
+        return id.equals(Accounts.GUEST)?"Guest":h.accounts.displayName(id);
     }
-    void close(){if(mode==PHONE)h.phone.stop();if(mode==ACCOUNT&&h.screen!=null)h.screen.quick.dismiss(this);devices.leaveAll();back.clear();portraits.clear();members.clear();mode=index=0;if(h.screen!=null)h.screen.drawerChanged();h.refresh();if(h.floating())((QuickOverlay)h).dismiss();}
+    boolean memberPinned(String id){
+        ViewerCards.Card card=peers.get(id);
+        return card!=null?card.pinned:h.guard.pinned(id);
+    }
+    void listProfiles(){
+        peers.clear();members.clear();members.addAll(new TreeSet<>(h.accounts.ids()));
+        activeCard=h.accounts.active;
+        ViewerCards cards=ViewerLink.cards();
+        boolean other=ViewerLink.secondary();
+        if(cards!=null){
+            Map<String,String> local=new HashMap<>();
+            for(String id:members)local.put(ViewerCards.handle(cards.nonce,id),id);
+            // A test profile can still exist in the original app installation.
+            // Prefer the independent copy, keeping every original setting
+            // available under Manage accounts. Never lose the only route back.
+            boolean distinctMain=other?!local.keySet().containsAll(cards.people.keySet()):
+                !cards.people.keySet().containsAll(local.keySet());
+            for(ViewerCards.Card c:cards.people.values()){
+                String key="peer."+c.handle,match=local.get(c.handle);
+                if(match!=null&&distinctMain){
+                    if(other)continue;
+                    members.remove(match);
+                    if(match.equals(activeCard))activeCard=key;
+                }
+                peers.put(key,c);members.add(key);
+            }
+        }
+        // Keep the order independent of which Android user is currently open.
+        members.sort(Comparator.comparing(this::memberName,String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(id->peers.containsKey(id)!=other));
+        if(storePicker()){
+            members.retainAll(peers.keySet());
+            activeCard="";
+            return;
+        }
+        if(h.guard.showGuest())members.add(Accounts.GUEST);
+        if(peers.isEmpty()&&ViewerLink.fallback())members.add(ViewerLink.PEER);
+    }
+    void close(){if(mode==PHONE)h.phone.stop();if(mode==ACCOUNT&&h.screen!=null)h.screen.quick.dismiss(this);devices.leaveAll();back.clear();portraits.clear();members.clear();peers.clear();mode=index=0;if(h.screen!=null)h.screen.drawerChanged();h.refresh();if(h.floating())((QuickOverlay)h).dismiss();}
     void previous(){
         devices.leaving(mode);
         if(back.isEmpty()){close();return;}
         boolean profiles=mode==PROFILES;
         int[] pair=back.pop();
-        if(profiles){if(pair[0]==ACCOUNT)h.screen.settingsView.keepProfiles();members.clear();portraits.clear();}
+        if(pair[0]==AMBIENT)h.screen.beforeAmbient();
+        if(profiles){if(pair[0]==ACCOUNT)h.screen.settingsView.keepProfiles();members.clear();portraits.clear();peers.clear();}
         if(pair[0]==PROFILES)listProfiles();
         boolean returnToQuick=(mode==SETTINGS||profiles)&&pair[0]==ACCOUNT;
         boolean inPlace=mode==QUICK_EDIT&&pair[0]==ACCOUNT;
@@ -170,11 +216,13 @@ final class Panels {
         return false;
     }
     android.graphics.Bitmap picture(String id){
+        if(peers.containsKey(id))return peers.get(id).image;
         if(id.equals(h.accounts.active))return h.accounts.photo;
         if(!portraits.containsKey(id))portraits.put(id,h.accounts.picture(id));
         return portraits.get(id);
     }
     void key(int key){
+        if(mode==VIEWER_STORE){h.viewerStore.key(key);return;}
         if(mode==PHONE){
             if(key==BACK||key==LEFT||key==MENU)close();
             else if(key==OK&&!h.phone.message.isEmpty())h.phone.start();
@@ -255,7 +303,7 @@ final class Panels {
             case PLAYER_NAME:heading="Plezy profile name";break;
             case QUICK_EDIT:case QUICK_APPS:case QUICK_CONTROLS:dashboard.build();break;
             default:if(devices.current())devices.build();break;
-            case MOVE:case PROMPT:case PHONE:return;
+            case MOVE:case PROMPT:case PHONE:case VIEWER_STORE:return;
             case WATCH:
                 heading="Continue watching";sub="Choose the libraries for this profile.";
                 if(!h.lib.linked())option("Connect Plex",()->{close();h.shortcut("library");});
@@ -305,13 +353,14 @@ final class Panels {
             case PROFILES:
                 heading="Switch account";
                 for(String id:members){
+                    ViewerCards.Card peer=peers.get(id);
+                    if(peer!=null){option(peer.name,()->ViewerLink.request(h,peer));continue;}
                     if(ViewerLink.PEER.equals(id)){
-                        option(ViewerLink.destination(),()->ViewerLink.request(h));continue;
+                        option(memberName(id),()->ViewerLink.request(h));continue;
                     }
-                    String label=id.equals(Accounts.GUEST)?"Guest":h.accounts.displayName(id);
-                    option(label,()->h.guard.choose(id));
+                    option(memberName(id),()->h.guard.choose(id));
                 }
-                if(!h.guard.locked)option("Add account",h.google::start);
+                if(!h.guard.locked&&!storePicker())option("Add account",h.google::start);
                 break;
             case MANAGE_ACCOUNTS:
                 heading="Manage accounts";
@@ -501,13 +550,17 @@ final class Panels {
                 option("Not for me",()->{close();h.catalog.hide(media);if(h.detail==media)h.backDetail();});icon("hide");
                 break;
             case PRIVACY:
-                heading="Privacy and preferences";sub="Search history and your TV watchlist are saved locally for the active profile.";
+                heading="Privacy and preferences";sub=h.layouts.lists.enabled()?
+                    "Your watchlist and likes sync with this profile’s Google Drive. Searches and playback history stay on this TV.":
+                    "Your searches, watchlist and likes are saved on this TV for the active profile.";
                 option("Clear recent searches",()->{h.catalog.searchHistory(null);h.finder.clear();h.resultsScreen.clear();h.toast("Search history cleared");});
                 if(linked)option("YouTube activity on this TV",()->push(YOUTUBE));
                 option("Reset recommendations",()->push(TASTE));
                 if(linked)option("Remove this profile",()->push(REMOVE));break;
             case TASTE:
-                heading="Reset recommendations?";sub="This clears your likes and hidden titles. Your watchlist stays as it is.";
+                heading="Reset recommendations?";sub=h.layouts.lists.enabled()?
+                    "Clears likes on all TVs synced to this Google account. Hidden titles reset here. Your watchlist stays as it is.":
+                    "This clears your likes and hidden titles. Your watchlist stays as it is.";
                 option("Keep my preferences",this::previous);
                 option("Reset recommendations",()->{h.catalog.clearPreferences();previous();});break;
             case REMOTE:

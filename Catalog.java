@@ -110,15 +110,20 @@ final class Catalog {
     }
     void forgetLibrary(){
         // Only the active viewer's in-memory catalogue is being disconnected.
+        if(h.layouts!=null)h.layouts.lists.plexDisconnected();
         saved.values().removeIf(t->t.plex()||t.origin==Title.PREVIEW);
         likes.values().removeIf(t->t.plex()||t.origin==Title.PREVIEW);
         hidden.removeIf(s->s.startsWith(Title.PLEX+":")||s.startsWith(Title.PREVIEW+":"));
         persist();profile();
     }
-    void persist(){
-        try{h.pref.edit().putString(key("saved"),Title.pack(saved.values()).toString())
+    void persist(){persist(Collections.emptyList(),true,false);}
+    private void persist(Collection<Title> titles,boolean watch,boolean add){
+        try{
+            android.content.SharedPreferences.Editor edit=h.pref.edit().putString(key("saved"),Title.pack(saved.values()).toString())
             .putString(key("likes"),Title.pack(likes.values()).toString())
-            .putStringSet(key("hidden"),new HashSet<>(hidden)).apply();
+            .putStringSet(key("hidden"),new HashSet<>(hidden));
+            if(h.layouts!=null&&!titles.isEmpty())h.layouts.lists.record(edit,titles,watch,add);
+            edit.apply();
         }catch(Exception ignored){h.toast("Couldn’t save this change");}
     }
     Map<String,Rail> choices(boolean library){return library?libraryRows:editable;}
@@ -155,12 +160,18 @@ final class Catalog {
         boolean add=group.remove(t.key())==null;
         if(add){group.put(t.key(),t);hidden.remove(t.key());}
         h.toast(watchlist?(add?"Added to your watchlist":"Removed from your watchlist"):(add?"More like this":"Like removed"));
-        persist();h.loaded();
+        persist(Collections.singleton(t),watchlist,add);h.loaded();
     }
     void hide(Title t){
-        hidden.add(t.key());likes.remove(t.key());persist();h.loaded();h.toast("Hidden from recommendations");
+        hidden.add(t.key());
+        Title removed=likes.remove(t.key());
+        if(removed!=null)persist(Collections.singleton(removed),false,false);else persist();
+        h.loaded();h.toast("Hidden from recommendations");
     }
-    void clearPreferences(){hidden.clear();likes.clear();persist();h.loaded();h.toast("Recommendations reset");}
+    void clearPreferences(){
+        ArrayList<Title> old=new ArrayList<>(likes.values());
+        hidden.clear();likes.clear();persist(old,false,false);h.loaded();h.toast("Recommendations reset");
+    }
     void addInterests(Iterable<Title> items,float weight){
         for(Title t:items){
             for(String tag:t.genres())if(!tag.isEmpty())affinity.put(tag,weight+affinity.getOrDefault(tag,0f));
@@ -431,7 +442,11 @@ final class Catalog {
         if(page!=SEARCH&&h.profileApps.empty()){
             if(page==FOR_YOU)editable.clear();
             if(page==LIBRARY)libraryRows.clear();
-            rail(APPS_ROW,Collections.singletonList(shortcut("profile-apps","Choose apps")),Rail.COMMANDS);
+            List<Title> actions=new ArrayList<>();
+            actions.add(shortcut("profile-apps","Choose apps"));
+            String store=h.profileApps.store();
+            if(!store.isEmpty())actions.add(new Title(Title.APP,store,h.all.get(store).name));
+            rail(APPS_ROW,actions,Rail.COMMANDS);
         }else if(page==APPS)appPage();
         else if(page==LIBRARY){
             library(programmes);

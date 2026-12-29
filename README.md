@@ -27,7 +27,7 @@
 
 <p align="center">
   <a href="docs/images/sign-in.webp"><img src="docs/images/sign-in.webp" width="32%" alt="Google sign-in and Guest options"></a>
-  <a href="docs/images/choose-apps.webp"><img src="docs/images/choose-apps.webp" width="32%" alt="Pick apps such as YouTube, Plex and BBC iPlayer"></a>
+  <a href="docs/images/choose-apps.webp"><img src="docs/images/choose-apps.webp" width="32%" alt="Choose apps in one row and press Down for Continue"></a>
   <a href="docs/images/setup-ready.webp"><img src="docs/images/setup-ready.webp" width="32%" alt="Remote shortcuts and Start watching"></a>
 </p>
 
@@ -37,23 +37,41 @@ The optional Fire TV helper makes **Home** return to Simply TV. **Hold Menu (☰
 
 1. On Fire TV, turn on **Settings → My Fire TV → Developer Options → ADB Debugging**. If hidden, open **About**, highlight your device and press **Select seven times**. Press Back.
 2. Find the TV’s IP address in **About → Network**. On a Windows PC on the same network, open [Simply TV Setup](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe) and enter that address.
-3. Tick **Use Home and hold-Menu shortcuts**, then choose **Install Simply TV**. Approve your PC on the TV. Test both buttons from another app, then turn off ADB Debugging.
+3. Tick **Use Home and hold-Menu shortcuts**, then choose **Install Simply TV**. Approve your PC on the TV. Test both buttons from another app, then turn off ADB Debugging unless you use [Simply TV Viewers](viewers/README.md).
 
-**Upgrading on Fire OS 7?** If version 1.3.0 or earlier downloads an update but can’t verify it, install the [latest APK](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk) over your current copy once. Your profiles stay in place. Version 1.3.1 fixed the certificate check on these TVs. Run Setup with the shortcuts box ticked to update the Home helper to 1.2.1 and remove its old Home animation. **Restore Home** disables both shortcuts and keeps your layout.
+**Upgrading on Fire OS 7?** If version 1.3.0 or earlier downloads an update but can’t verify it, install the [latest APK](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk) over your current copy once. Your profiles stay in place. Version 1.3.1 fixed the certificate check on these TVs. Run Setup with the shortcuts box ticked to update the Home helper to 1.2.2 and remove its old Home animation. **Restore Home** disables both shortcuts and keeps your layout.
 
 The helper is an optional offline accessibility service. Android sends it remote and keyboard events across apps. It checks only Menu, forwards every key and saves none. It detects the Amazon Home window without reading what’s on screen. Fire OS may briefly show Amazon or restrict the shortcut. Some apps may pause or respond to Menu as well. [How it works](docs/INSTALL.md#home-button-help) · [Privacy](PRIVACY.md)
 
 [Mac and Linux](docs/INSTALL.md#mac-and-linux) · [Portable kit](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Portable.zip) · [Manual install](docs/INSTALL.md#manual-installation) · [Verify your download](docs/INSTALL.md#verify-a-download)
 
+## Take your Library to another TV
+
+Choose **Watchlist** or **Like** on a title. Sign in to Simply TV with the same Google account on your other TV and allow Drive access. Your choices appear in **Library**, even if you skip the layout restore. Link the same Plex server to see its titles. Each viewer uses their own Google account. Guest stays on this TV.
+
+Use **Settings → Accounts & sign-in → Google Drive → Sync Library now** for an immediate refresh. [How Library sync works](docs/GOOGLE.md#sync-your-watchlist-and-likes)
+
 ## Share one TV
 
 Hold **Menu**, select the profile picture and choose **Add account**. A second viewer can turn off **Include YouTube**, sign in with their own Google account and scan their own Plex QR. Switching profiles changes Continue watching, Library, watchlists, searches and subscriptions together.
 
-New profiles start with no apps selected. Choose apps during setup or open **Settings → Apps → Apps on this profile**. Each viewer has their own app grid, pins, shortcuts, wallpaper, tabs and Simple mode setting. Display and connection settings apply to the whole TV. Profiles in the same Android user share installed apps and their sign-ins.
+Every viewer has access to the TV’s app store. In setup, browse left and right, press **Select** to tick each app, then press **Down** once for **Continue**. You can change your choices in **Settings → Apps → Apps on this profile**. Each viewer has their own app grid, pins, shortcuts, wallpaper, tabs and Simple mode setting. Display and connection settings apply to the whole TV. Profiles in the same Android user share installed apps and their sign-ins.
 
 On shared TVs, compatible Plezy versions can open the matching Plex Home profile. Within one Android user, choose the viewer inside YouTube and the official Plex app before watching. [Set up profiles, player matching and PINs](docs/PERSONALISE.md#share-a-tv)
 
-For separate app sign-ins on a compatible Fire TV, the optional [Simply TV Viewers controller](viewers/README.md) switches between two Android users from **Who’s watching?** This experimental feature needs a paired Windows PC and ADB while switching. Check the recovery instructions first.
+For separate app sign-ins on a compatible Fire TV, the optional [Simply TV Viewers controller](viewers/README.md) brings both Android users into **Who’s watching?** Select a photo once. **Current** stays under the active profile as you move the focus ring. Switching and the optional remote shortcuts need an awake, paired Windows PC and ADB. Read the recovery instructions before trying this experimental feature.
+
+<p align="center">
+  <a href="viewers/switch.png"><img src="viewers/switch.png" width="48%" alt="Who’s watching with Current under Alex and focus on Casey"></a>
+  <a href="docs/images/switch-profile.png"><img src="docs/images/switch-profile.png" width="48%" alt="The selected photo moves to the centre during a profile switch"></a>
+</p>
+
+On a second Android user, **Appstore** lets you add apps already on the Stick. For a new download choose **Find more apps** or a suggested app, select the main viewer, then confirm the download with Amazon. Return to the second viewer and choose **Add**. Amazon may require the main viewer’s PIN or purchase approval.
+
+<p align="center">
+  <a href="docs/images/viewer-store.png"><img src="docs/images/viewer-store.png" width="48%" alt="Add an app to the second viewer or find a new download on Amazon"></a>
+  <a href="docs/images/library-sync.png"><img src="docs/images/library-sync.png" width="48%" alt="Google Drive controls for layout backup and Library sync"></a>
+</p>
 
 ## Quick settings
 
@@ -106,6 +124,6 @@ Hold **Menu** to see the connection status, audio output, remote battery when av
 
 **Compatibility** · Tested on a Fire TV Stick 4K Max and a Fire TV Stick (3rd Gen) with Android-based Fire OS 7. The helper needs ADB for setup. Vega OS cannot run Android APKs. For other Android 8+ devices, [try the launcher on its own](docs/INSTALL.md#other-android-devices). Both APKs are signed. The Windows x64 installer is unsigned.
 
-**About the gallery** · The main Home, Apps, Library and settings pictures come from a signed-in Fire TV Stick with personal details hidden. Profile, sign-in, search, subscription, notification and update examples use sample data. The product includes no films, subscriptions or streaming apps. Plex requires a separate link. YouTube uses authorised subscriptions and recent uploads. The exact YouTube Home feed is available in YouTube. Other service rows use public listings or shortcuts where supported.
+**About the gallery** · The main Home, Apps, Library and Quick Settings pictures come from a signed-in Fire TV Stick with personal details hidden. The tour and examples for profile setup, sign-in, search, subscriptions, sync and updates use sample data. The product includes no films, subscriptions or streaming apps. Plex requires a separate link. YouTube uses authorised subscriptions and recent uploads. The exact YouTube Home feed is available in YouTube. Other service rows use public listings or shortcuts where supported.
 
 [Privacy](PRIVACY.md) · [Build and test](docs/BUILD.md) · [Notices](NOTICE.md) · [Release history](https://github.com/JNathan34/Simply-TV/releases)

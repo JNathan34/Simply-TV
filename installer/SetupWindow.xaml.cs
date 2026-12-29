@@ -17,6 +17,7 @@ public partial class SetupWindow : Window
     internal SetupWindow()
     {
         InitializeComponent();
+        ReleaseLabel.Text="Fire TV setup    ·    "+typeof(SetupWindow).Assembly.GetName().Version!.ToString(3);
         Height=Math.Min(SystemParameters.WorkArea.Height-20,766);
         Width=Math.Min(SystemParameters.WorkArea.Width-18,Width);
         InstallPage.IsChecked=true;

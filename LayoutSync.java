@@ -13,6 +13,7 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
     private static final int LOOKUP=0, MANUAL=1, AUTO=2, REPLACE=3;
     private final Home h;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
+    final LibrarySync lists;
     private final OkHttpClient http=new OkHttpClient.Builder().callTimeout(15,TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build();
     private volatile int generation;
@@ -24,6 +25,9 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
     String message="",comparison="unchecked";
     LayoutSync(Home home){
         h=home;
+        // Cancelling a layout preview must never cancel a pending Library edit.
+        lists=new LibrarySync(h,io,new OkHttpClient.Builder().callTimeout(15,TimeUnit.SECONDS)
+            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build());
         h.pref.registerOnSharedPreferenceChangeListener(this);
     }
     private String key(String n){return h.accounts.prefix()+"layout."+n;}
@@ -50,6 +54,7 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
     }
     void connect(String id,String grant){
         if(grant.isEmpty()||!h.accounts.ids().contains(id))throw new IllegalArgumentException();
+        if(id.equals(h.accounts.active))profile();
         String prefix="local."+id+".layout.";
         h.pref.edit().putString(prefix+"grant",grant).putBoolean(prefix+"auto",false).putBoolean(prefix+"fresh",true)
             .remove("local."+id+".yt.checked")
@@ -60,7 +65,7 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
         SharedPreferences.Editor e=h.pref.edit();
         for(String n:new String[]{"grant","auto","dirty","last","revision","fresh"})e.remove(key(n));
         e.apply();
-        message="Disconnected on this TV. The saved layout is still in Google Drive.";
+        message="Disconnected on this TV. Your files are still in Google Drive.";
         refresh();
     }
     private void refresh(){
@@ -74,7 +79,7 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
         busy=false;work=null;pending=null;proposed=pendingOwner="";
         h.handler.removeCallbacks(later);
     }
-    void profile(){cancelLookup();replaceAutomatic=false;message="";comparison="unchecked";changes=stamp=0;}
+    void profile(){cancelLookup();lists.profile();replaceAutomatic=false;message="";comparison="unchecked";changes=stamp=0;}
     void close(){
         h.pref.unregisterOnSharedPreferenceChangeListener(this);
         profile();io.shutdownNow();
@@ -89,6 +94,7 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
         h.handler.postDelayed(later,5500);
     }
     void resume(){
+        lists.resume();
         if(automatic()&&h.pref.getBoolean(key("dirty"),false))schedule();
     }
     @Override public void onSharedPreferenceChanged(SharedPreferences pref,String name){
@@ -247,19 +253,20 @@ final class LayoutSync implements SharedPreferences.OnSharedPreferenceChangeList
             });
             return;
         }
-        p.heading="Layout backup";
-        p.sub=message.isEmpty()?"Your wallpaper, favourites, rows and settings are saved in Simply TV layout.json in My Drive. Keep this file private.":message;
+        p.heading="Google Drive";
+        p.sub=message.isEmpty()?"Keep your layout and Library files private in My Drive. Sign in with the same Google account on another TV to see your saved titles.":message;
         if(busy){p.option("Cancel",()->{cancelLookup();message="";});return;}
         if(!h.accounts.linked()){p.option("Sign in with Google",h.google::start);return;}
         if(!linked()){p.option("Connect Google Drive",h.google::drive);return;}
-        p.toggle("Automatic backup",automatic(),()->{
+        p.toggle("Automatic layout backup",automatic(),()->{
             boolean on=!automatic();
             h.pref.edit().remove(key("fresh")).putBoolean(key("auto"),on).putBoolean(key("dirty"),on).apply();
             message=on?"Changes are saved to Google Drive.":"Automatic backup is off.";
             if(on)run(MANUAL,false);else h.handler.removeCallbacks(later);
         });
-        p.option("Back up now",()->run(MANUAL,false));
-        p.option("Restore from Drive",()->find(false));
+        p.option("Back up layout now",()->run(MANUAL,false));
+        p.option("Restore layout from Drive",()->find(false));
+        lists.menu(p);
         p.option("Reconnect Google Drive",h.google::drive);
         p.option("Disconnect Drive",this::disconnect);
     }

@@ -64,7 +64,7 @@ Start in **Settings → Home screen**.
 
 | Add a row | Top tabs |
 |---|---|
-| [![Bringing back the UK guide](images/add-rows.webp)](images/add-rows.webp) | [![Live tab preview with Search highlighted](images/top-tabs.webp)](images/top-tabs.webp) |
+| [![Adding a row to For you](images/add-rows.webp)](images/add-rows.webp) | [![Live tab preview with Search highlighted](images/top-tabs.webp)](images/top-tabs.webp) |
 
 **For you** opens with a movie spotlight and **Your apps**. The first content rows are **Continue watching**, **Recently added**, **Plex** and **Top picks for you**, followed by YouTube and other supported services. Empty or hidden rows are skipped. Returning to a different row starts at its first item. Coming back from title details keeps that title selected.
 
@@ -88,11 +88,13 @@ Choose **12-hour** or **24-hour** in **Settings → System → Date & time**, or
 
 ## Choose your apps
 
-During setup or in **Settings → Apps → Popular apps**, use the arrows and **Select** to pick streaming apps for Home. A tick means selected. A download arrow means the app still needs to be installed. A plus adds an installed app to Home. Unticking an app leaves it installed.
+During setup or in **Settings → Apps → Popular apps**, browse left or right along the single row. Hold either arrow to scroll. Press **Select** to tick an app. A plus means it’s available on the TV. A download arrow means you need the store. Unticking an app leaves it installed.
+
+Press **Down** once from any tile to reach **Continue** or **Skip**. Press **Up** to return to the same tile. The TV’s Appstore is always available to each viewer and has no setup checkbox.
 
 Choose **Continue**, then open the store for each missing app. Confirm the download there and use **Back** to return. Simply TV checks for the installed app before moving on. If a listing is unavailable, try store search or **Skip this app**. Availability varies by country, account and device. The store handles any prices and permissions. If you skip all apps on a new profile, select **Choose apps** on Home when you’re ready.
 
-[![Popular streaming apps available during setup](images/choose-apps.webp)](images/choose-apps.webp)
+[![Picking apps on the second viewer’s setup screen](images/choose-apps.png)](images/choose-apps.png)
 
 1. Open **Apps** and choose the **Appstore** tile. On a Fire TV this opens the Amazon Appstore. On devices with Google Play, choose the Play Store tile. Find and install your app there. Back in Simply TV, switch it on in **Settings → Apps → Apps on this profile**. A provider may offer different apps for phones and TVs.
 2. Open **Settings → Apps → Favourites**. Select an app to pin or unpin it. Keep at least one favourite.
@@ -103,7 +105,7 @@ Choose **Continue**, then open the store for each missing app. Confirm the downl
 
 **On an Android phone** use the [launcher APK](INSTALL.md#other-android-devices). Swipe to move the highlight, tap anywhere to select and hold for Menu. Android Back returns to the previous screen. If the provider publishes different versions, check the TV listing first. Google Play decides what can be installed. The phone version can still require touch. Simply TV opens installed apps using their TV entry point when available.
 
-**Settings → Apps → Apps on this profile** lets each viewer choose from the apps installed on the TV. New profiles start empty unless you restore a layout. Choose **Select all** for the whole list or switch apps on individually. **Clear selection** removes all the tiles from this profile. You can add them back here at any time. Selecting an app controls whether it appears in Home, Apps, Simple mode, Library and search. The apps themselves stay installed. Uninstalling from **Settings → Apps → Your apps** affects everyone.
+**Settings → Apps → Apps on this profile** lets each viewer choose from installed apps. Choose **Select all** or switch apps on individually. **Clear selection** removes the optional tiles from this profile. The store remains available even in Simple mode. Selecting an app controls whether it appears in Home, Apps, Simple mode, Library and search. The apps themselves stay installed. Profiles in the same Android user share installed apps, so uninstalling an app can affect other viewers.
 
 [![A sample viewer switches off YouTube in Apps on this profile](images/profile-apps.png)](images/profile-apps.png)
 
@@ -137,7 +139,7 @@ Use the code on your own TV. The picture above is an example. This link belongs 
 - Press Down from the controls to browse related films or shows, trailers and extras, and other titles with a lead performer. The available sections depend on your server's metadata and library. Press Back to return to the same row.
 - If the server has no playable trailer, the Trailer action can search YouTube. The player needs its own sign-in. Playback prefers [Plezy deep links](https://github.com/edde746/plezy#deep-links), with a fallback to Plex. Some Plex versions may only open the app.
 
-The launcher looks for a reachable server over HTTPS, trying owned servers first. All Simply TV profiles share this connection. **Library** collects your watchlist, likes, unfinished titles and recent YouTube opens where available. Hiding the tab keeps these items.
+The launcher looks for a reachable server over HTTPS, trying owned servers first. Each Simply TV profile has its own Plex link. **Library** collects your watchlist, likes, unfinished titles and recent YouTube opens where available. Hiding the tab keeps these items.
 
 ## Choose Continue watching libraries
 
@@ -217,7 +219,9 @@ Choose **Sign in with Google** on the welcome screen or **Continue as guest**. L
 
 **Layout backup** saves your wallpaper choice, top tabs, app order, pins and unpinned apps, rows and appearance in **Simply TV layout.json** in the signed-in account’s My Drive. Keep that file private. Once you approve Google Drive access, automatic backup starts after setup. A matching backup offers **Restore layout** on a new TV. If you skip the restore, automatic backup stays paused to protect the saved copy.
 
-Use **Settings → Accounts & sign-in → Layout backup** to save now, switch automatic backups on or off, or restore a layout later. A restore updates the current viewer’s appearance, wallpaper, tabs, Simple mode, selected apps, order and rows. Apps still need to be installed on the receiving device. PINs, Wi-Fi details, watch history and other app sign-ins stay out of the backup.
+Use **Settings → Accounts & sign-in → Google Drive** to save now, switch automatic backups on or off, or restore a layout later. A restore updates the current viewer’s appearance, wallpaper, tabs, Simple mode, selected apps, order and rows. Apps still need to be installed on the receiving device. PINs, Wi-Fi details, watch history and other app sign-ins stay out of the backup.
+
+**Sync watchlist and likes** is on when your Google profile has Drive access. Open **Library** on another TV with the same Google account to find your saved titles. For Plex, link the same server there. Use **Sync Library now** to refresh or pause Library sync independently of layout backups. [How sync and removals work](GOOGLE.md#sync-your-watchlist-and-likes)
 
 Quick settings buttons, weather and recent app use are local to this device. Installing a streaming app and linking it to your account are separate steps.
 
@@ -234,7 +238,7 @@ Google sign-in can include permission to read subscriptions and uploads. Simply 
 
 1. Hold **Menu**, select the profile picture next to the cog and choose **Add account**.
 2. Switch **Include YouTube** off to skip YouTube. Choose **Sign in with Google** and use the new viewer’s Google account on their phone. Using the same Google account again selects the existing profile.
-3. Review **Choose your apps**. A new profile starts empty unless you restore a saved layout. Tick the apps you want, then select **Continue**, or choose **Skip** to start empty. If setup is interrupted, your selections are saved for this viewer.
+3. In **Choose your apps**, tick the apps you want, then press **Down** and **Select**. Choose **Skip** to start with just the store. If setup is interrupted, your selections are saved for this viewer.
 4. If you picked Plex or Plezy, choose **Connect Plex** and scan the QR using the new viewer’s Plex account. Choose **Maybe later** to skip it. You can return through **Settings → Accounts & sign-in → Your services**. Select **Start watching** to finish.
 5. Switch back using the same profile picture. Each profile has its own Plex connection, Continue watching, saved titles, library filters, YouTube subscriptions, recent video opens and search history. Two people can share a Plex server and have different progress on the same title. If they link the same Plex account, Plex will report that account’s progress for both.
 
@@ -242,7 +246,7 @@ On an upgrade from 1.3.2 or earlier, the old Plex link goes to the only named pr
 
 **App sign-ins** stay with the installed apps. Two Simply TV profiles on the same Fire OS user open the same copy of each app. Picking different apps changes what appears in Simply TV. It does not create a second login, and a Simply TV PIN only protects the launcher profile. [Android stores app data separately for each system user](https://source.android.com/docs/devices/admin/multi-user).
 
-**Separate apps with a paired PC**. In **Who’s watching?**, choose the turquoise TV marked **Second viewer**. Set up that viewer on the welcome screen and sign into each player once. To go back, choose **Main viewer** on the welcome screen or in the profile picker. The two original profiles and their links stay in the main Android user. [How the optional controller works and how to return if Home is unavailable](../viewers/README.md)
+With a [paired PC](../viewers/README.md), **Who’s watching?** shows names and photos from both Android users in one row. **Current** marks the active account. The ring follows the remote. Choose a photo to switch and enter the viewer’s PIN if prompted. For a new Android user, choose **Set up profile** and sign in to each player once.
 
 On a shared TV, [Plezy 2.26 or newer](https://github.com/edde746/plezy/blob/2.26.0/README.md#plezy-links) can switch to the matching Plex Home user when opening Plezy or playing a title from Simply TV. Set up each viewer in Plezy first. Plezy still asks for its own PIN. For a local Plezy profile, choose **Your services → Plezy profile → Enter profile name** and enter its unique name. **Use current in Plezy** leaves the choice to the player.
 

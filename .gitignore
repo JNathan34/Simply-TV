@@ -20,6 +20,7 @@
 !/checks/
 /checks/*
 !/checks/*Check.java
+!/checks/LibraryDriveFixture.java
 !/checks/signin.test.mjs
 !/signin/
 /signin/*

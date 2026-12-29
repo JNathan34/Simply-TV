@@ -49,7 +49,7 @@ public final class QuickOverlay extends Home {
     // preferences, downloads and the screensaver belong to the launcher session.
     boolean route(int next){
         if(next!=SETTINGS&&next!=PROFILES&&next!=AMBIENT&&next!=PINS&&next!=TIME&&next!=UPDATE&&
-            next!=Panels.YOUTUBE&&next!=LINK_PLEX&&next!=PLAYER_PROFILE&&next!=APP_UPDATES)return false;
+            next!=Panels.YOUTUBE&&next!=LINK_PLEX&&next!=PLAYER_PROFILE&&next!=APP_UPDATES&&next!=VIEWER_STORE)return false;
         handoff(next==SETTINGS&&panels.mode==ACCOUNT&&panels.index>=2?ACCESS:next);
         return true;
     }

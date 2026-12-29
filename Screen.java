@@ -57,12 +57,16 @@ final class Screen extends View {
         removeCallbacks(fadeScrollBar);
         postDelayed(fadeScrollBar,Navigation.SCROLL_VISIBLE_MS-(h.reduceMotion?0:Navigation.SCROLL_FADE_MS));
     }
-    void scrollBar(float x,float y,float w,float height,float radius,int color){
+    // Use the same low-contrast marker on every TV surface. The track is
+    // 6% white and the moving thumb is 32% white before the timed fade.
+    void scrollBar(float x,float y,float height){scrollMark(x,y,height,82);}
+    void scrollTrack(float x,float y,float height){scrollMark(x,y,height,16);}
+    private void scrollMark(float x,float y,float height,int strength){
         if(scrollKeyAt<0||scrollLayer!=(h.welcome.visible?-1:h.panels.mode))return;
         float opacity=Navigation.scrollOpacity(now-scrollKeyAt,h.reduceMotion);
         if(opacity<=0)return;
-        if(now-scrollKeyAt>=Navigation.SCROLL_VISIBLE_MS-Navigation.SCROLL_FADE_MS)more=true;
-        box(x,y,w,height,radius,Math.round((color>>>24)*opacity)<<24|(color&0xffffff));
+        if(!h.reduceMotion&&now-scrollKeyAt>=Navigation.SCROLL_VISIBLE_MS-Navigation.SCROLL_FADE_MS)more=true;
+        box(x,y,3,height,1.5f,Math.round(strength*opacity)<<24|0xffffff);
     }
     // These fades repeat across almost every tile. Keep keys allocation-free while scrolling.
     private static final class Ramp {
@@ -134,7 +138,13 @@ final class Screen extends View {
     }
     void enterDetail(){detailStart=SystemClock.uptimeMillis();detailScroll=0;focusTitle=null;reconcile();}
     void changeFeature(){featureStart=SystemClock.uptimeMillis();focusTitle=null;}
-    void drawerChanged(){h.panels.devices.nearby.links.watch();if(h.panels.mode!=0)quick.cancel();h.wallpapers.sync();drawerStart=SystemClock.uptimeMillis();drawerScroll=drawerCursor=0;h.refresh();}
+    void drawerChanged(){
+        h.panels.devices.nearby.links.watch();if(h.panels.mode!=0)quick.cancel();
+        drawerStart=SystemClock.uptimeMillis();drawerScroll=drawerCursor=0;
+        saverFade.target(h.panels.mode==Panels.AMBIENT,h.reduceMotion||!h.active,drawerStart);
+        if(h.panels.mode!=Panels.AMBIENT||h.guard.locked)saverMenu=null;
+        h.wallpapers.sync();h.refresh();
+    }
     boolean simplePage(){return h.page==APPS||h.page==LIBRARY;}
     float restTop(){return h.page==APPS?(h.simple?116:170):h.page==LIBRARY||!h.showSpotlight?156:344;}
     float lift(){
@@ -1038,8 +1048,8 @@ final class Screen extends View {
         }
         position=ease(position,target,62,.002f);
         float track=276,thumb=Math.max(27,track/count),start=246;
-        scrollBar(34,start,3,track,1.5f,0x35ffffff);
-        scrollBar(33.5f,start+position*(track-thumb),4,thumb,2,0xdeffffff);
+        scrollTrack(34,start,track);
+        scrollBar(34,start+position*(track-thumb),thumb);
     }
     // A 24-unit icon box and the measured label are centred as a single group.
     // Selection affects the material only. The button and its neighbours never move.
@@ -1539,7 +1549,7 @@ final class Screen extends View {
         }
         float height=408*Math.min(1,ChannelDirectory.CAPACITY/(float)d.channels.size());
         float y=200+(408-height)*begin/Math.max(1,d.channels.size()-ChannelDirectory.CAPACITY);
-        if(height<408)scrollBar(1234,Math.min(608-Math.max(8,height),y),4,Math.max(8,height),2,0x8edbe6f6);
+        if(height<408)scrollBar(1234,Math.min(608-Math.max(8,height),y),Math.max(8,height));
         if(d.current()!=null)text(fit(d.current().title,455,20,medium),82,666,20,WHITE,medium);
         right(d.letters?"Choose a letter, then press Select":"Menu for A–Z    ·    Rewind or Fast Forward to jump",1196,666,17,MUTED,regular);
     }
@@ -1575,7 +1585,11 @@ final class Screen extends View {
             center("Your apps",640,310,40,WHITE,medium);
             center("Choose what appears on this profile. Other profiles stay the same.",640,354,21,WHITE,regular);
             shadow(false);
-            actionPill("Choose apps","add",525,395,230,focus);
+            Rail empty=h.catalog.rails.isEmpty()?null:h.catalog.rails.get(0);
+            boolean shop=empty!=null&&empty.list.size()>1;
+            int selected=focus&&empty!=null?empty.pos:-1;
+            actionPill("Choose apps","add",shop?400:525,395,230,selected==0);
+            if(shop)actionPill(empty.list.get(1).title,"download",650,395,230,selected==1);
         }
         else{
             if(!simplePage()&&h.showSpotlight){
@@ -1638,33 +1652,80 @@ final class Screen extends View {
         if(b==null){scenery(x,y,w,height,radius);return;}
         c.save();
         if(radius>0)clip(x,y,w,height,radius);else c.clipRect(x,y,x+w,y+height);
-        float a=full&&gallery.prior!=null?phase(gallery.changedAt,h.panels.mode==Panels.WALLPAPERS?270:520):1;
-        if(a<1)cover(gallery.prior,x,y,w,height,255,.5f,.5f);
-        cover(b,x,y,w,height,(int)(a*255),.5f,.5f);
+        float a=full?gallery.mix(now):1;
+        if(a<1){more=true;cover(gallery.prior,x,y,w,height,255,.5f,.5f);}
+        cover(b,x,y,w,height,Math.round(a*255),.5f,.5f);
         if(!full)gradient(x,y,w,height,0x00060b13,0x7a060b13,false);
         c.restore();
     }
-    void drawAmbientSurface(Canvas target){
-        Canvas old=c;int opacity=global;long time=now;
-        c=target;global=255;now=SystemClock.uptimeMillis();
+    final SessionPolicy.SaverFade saverFade=new SessionPolicy.SaverFade();
+    private Bitmap saverMenu;
+    // The page can be drawn live. A menu's rows are replaced when the saver
+    // opens, so retain just the outgoing menu frame, in RAM, for the blend.
+    void beforeAmbient(){
+        saverMenu=null;
+        if(h.reduceMotion||!h.active||h.floating()||h.guard.inaccessible()||h.pin!=null||
+            h.google.step!=GoogleLogin.Step.OFF||getWidth()==0||getHeight()==0)return;
+        switch(h.panels.mode){
+            case Panels.ACCOUNT:case Panels.SETTINGS:case Panels.WALLPAPERS:
+            case Panels.PROFILES:case Panels.PROFILE_APPS:case Panels.TIME:break;
+            default:return;
+        }
+        if(saverFade.opacity(SystemClock.uptimeMillis())>0)return;
+        Canvas old=c;
+        try{
+            Bitmap frame=Bitmap.createBitmap(1280,720,Bitmap.Config.RGB_565);
+            Canvas buffer=new Canvas(frame);
+            buffer.scale(1280f/getWidth(),720f/getHeight());
+            draw(buffer);
+            frame.prepareToDraw();saverMenu=frame;
+        }catch(RuntimeException|OutOfMemoryError unavailable){saverMenu=null;}
+        finally{c=old;}
+    }
+    void stopSaverFade(){
+        saverMenu=null;
+        saverFade.target(h.panels.mode==Panels.AMBIENT,true,SystemClock.uptimeMillis());
+    }
+    private void underSaver(){
+        if(h.guard.inaccessible()){saverMenu=null;c.drawColor(0xff101010);}
+        else if(saverMenu!=null)cover(saverMenu,0,0,1280,720,255,.5f,.5f);
+        else if(h.welcome.visible)h.welcome.draw(this);
+        else if(!h.panels.back.isEmpty())softBackground();
+        else if(h.resultsScreen.showing)searchResults();
+        else page();
+    }
+    boolean drawAmbientSurface(Canvas target){
+        Canvas old=c;int opacity=global;long time=now;boolean before=more;
+        c=target;global=255;now=SystemClock.uptimeMillis();more=false;
         c.save();
-        try{c.scale(c.getWidth()/1280f,c.getHeight()/720f);ambient();}
-        finally{c.restore();c=old;global=opacity;now=time;}
+        try{c.scale(c.getWidth()/1280f,c.getHeight()/720f);ambient();return more;}
+        finally{c.restore();c=old;global=opacity;now=time;more=before;}
     }
     void ambient(){
         int dim=SessionPolicy.dimAlpha(h.wallpapers.brightness);
         if(dim==255){box(0,0,1280,720,0,0xff000000);return;}
         photo(0,0,1280,720,0,true);
         gradient(0,337,1280,383,0x00030a14,0x8c02050a,false);
-        long minute=System.currentTimeMillis()/60000;
-        float x=60+((minute*17)%47);
-        c.save();c.translate(0,-(minute*13%43));
+        long wall=System.currentTimeMillis(),minute=wall/60000;
+        float drift=h.reduceMotion?1:Navigation.smooth(wall%60000/2200f);
+        if(drift<1)more=true;
+        float x=60+((minute-1)*17%47)*(1-drift)+(minute*17%47)*drift;
+        c.save();c.translate(0,-(((minute-1)*13%43)*(1-drift)+(minute*13%43)*drift));
         shadow(true);
         text(clockTime(),x,580,106,WHITE,light);
         text(saverDate(),x+5,628,25,WHITE,regular);
         int current=h.wallpapers.shown;
         if(current>=0){
-            right(Wallpapers.TITLES[current],1201,601,20,WHITE,medium);
+            float mix=h.wallpapers.mix(now);
+            int previous=h.wallpapers.previousId;
+            int original=global;
+            if(previous>=0&&previous!=current&&mix<1){
+                boolean outgoing=mix<.5f;
+                current=outgoing?previous:current;
+                global=Math.round(original*Navigation.smooth(Math.abs(mix-.5f)*2.3f));
+            }
+            if(global>0)right(Wallpapers.TITLES[current],1201,601,20,WHITE,medium);
+            global=original;
             right("Romain Guy",1201,628,17,0xeaffffff,regular);
         }
         shadow(false);c.restore();
@@ -1832,7 +1893,7 @@ final class Screen extends View {
             float range=648-y;
             float hh=range*count/menu.rows.size();
             float py=y+(range-hh)*shift/Math.max(1,menu.rows.size()-count);
-            scrollBar(x+461,py,3,hh,2,0x73ffffff);
+            scrollBar(x+461,py,hh);
         }
         c.restore();
     }
@@ -1920,6 +1981,10 @@ final class Screen extends View {
                 }
             }
         }
+        boolean saving=h.panels.mode==Panels.AMBIENT;
+        if(h.reduceMotion||h.floating()||h.switchingViewer!=null||h.guard.entering()||
+            h.pin!=null||h.google.step!=GoogleLogin.Step.OFF)stopSaverFade();
+        float saverAlpha=saverFade.opacity(now);
         if(h.floating()){
             if(h.panels.mode!=0)panel();
             quick.finish();
@@ -1929,14 +1994,7 @@ final class Screen extends View {
                 sheet((1280-w)/2,625,w,56,28);center(msg,640,660,19,WHITE,medium);
             }
         }
-        else if(h.switchingViewer!=null){
-            softBackground();
-            box(0,0,1280,720,0,0x6909090b);
-            center("Switching to "+h.switchingViewer,640,386,34,WHITE,medium);
-            paint(WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);p.setStrokeCap(Paint.Cap.ROUND);
-            c.drawArc(618,275,662,319,h.reduceMotion?0:((now-h.viewerSince)%1200)*.3f,102,false,p);
-            if(!h.reduceMotion)more=true;
-        }
+        else if(h.switchingViewer!=null)settingsView.changingProfile();
         else if(h.guard.entering())h.guard.draw(this);
         else if(h.guard.locked&&h.panels.mode!=Panels.AMBIENT){
             // A late settings callback must never expose the underlying page while locked.
@@ -1944,12 +2002,27 @@ final class Screen extends View {
             else c.drawColor(0xff101010);
         }
         else if(h.pin!=null||h.google.step!=GoogleLogin.Step.OFF)pairing();
+        else if(h.viewerStore.waiting()){
+            softBackground();
+            appImage(StoreData.AMAZON,528,250,224,126,18);
+            center("Opening Amazon Appstore…",640,433,24,WHITE,medium);
+        }
+        else if(h.panels.mode==Panels.VIEWER_STORE)h.viewerStore.draw(this);
+        else if(h.panels.storePicker())settingsView.profiles();
         else if(h.welcome.visible&&h.panels.mode!=Panels.AMBIENT&&h.panels.mode!=Panels.WALLPAPERS)h.welcome.draw(this);
         else if(h.panels.mode==Panels.PHONE)phoneSheet();
         else if(h.voice.showing())voiceSheet();
         else if(quick.transition()){ /* Both screens are painted together during the handoff. */ }
         else if(h.panels.mode==Panels.MOVE)h.panels.mover.draw(this);
-        else if(h.panels.mode==Panels.AMBIENT)ambient();
+        else if(saving){
+            if(saverAlpha<1)underSaver();
+            else{
+                saverMenu=null;
+                boolean before=more;ambient();
+                // A native UHD surface drives its own frames above the UI.
+                if(h.wallpapers.surfaceVisible())more=before;
+            }
+        }
         else if(h.panels.mode==Panels.WALLPAPERS)wallpaperPanel();
         else{
             boolean showingDirectory=h.panels.mode==Panels.SUBS&&h.tube.hasSetup()&&!h.panels.directory.channels.isEmpty();
@@ -1973,6 +2046,15 @@ final class Screen extends View {
             if(!msg.isEmpty()){
                 float width=Math.min(990,measure(msg,19,medium)+62);
                 sheet((1280-width)/2,625,width,56,28);center(msg,640,660,19,WHITE,medium);
+            }
+        }
+        // Blend the complete photo, shadows, brightness and clock as a single
+        // surface. No extra layer or redraw loop while idle at either end.
+        if(saving?saverAlpha<1:saverAlpha>0){
+            more=true;
+            if(saverAlpha>0){
+                c.saveLayerAlpha(0,0,1280,720,Math.round(saverAlpha*255));
+                int old=global;global=255;ambient();global=old;c.restore();
             }
         }
         if(opening!=null){

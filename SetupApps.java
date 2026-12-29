@@ -4,31 +4,41 @@ import java.util.*;
 
 /** Draft Home pins. The Apps grid and the Home destination are independent. */
 final class SetupApps {
-    static final int COLS=5;
+    static final int VISIBLE=5;
     final ArrayList<String> items=new ArrayList<>();
     final LinkedHashSet<String> picked=new LinkedHashSet<>();
     private int anchor;
     int focus;
     boolean ready(){return focus==items.size();}
-    int row(){return (ready()?anchor:focus)/COLS;}
-    int start(){return Math.max(0,row()-1)*COLS;}
+    int current(){return ready()?anchor:focus;}
+    int start(){return Navigation.windowStart(current(),items.size(),VISIBLE);}
     void load(List<String> offers,List<String> pins){
-        items.clear();items.addAll(offers);
+        items.clear();
+        for(String id:offers)if(!StoreData.shop(id))items.add(id);
         picked.clear();picked.addAll(pins);picked.retainAll(items);
         focus=anchor=0;
     }
+    // An optional PC catalogue can arrive after this page is already open.
+    // Retain the user's checked items and the exact tile under the cursor.
+    void refresh(List<String> offers){
+        boolean onButton=ready()&&!items.isEmpty();
+        int old=current();
+        String id=items.isEmpty()?"":items.get(old);
+        load(offers,new ArrayList<>(picked));
+        int i=items.indexOf(id);
+        anchor=i>=0?i:Math.max(0,Math.min(old,items.size()-1));
+        focus=onButton?items.size():anchor;
+    }
     void move(int dx,int dy){
+        if(items.isEmpty())return;
         if(ready()){
-            if(dy<0||dx<0)focus=anchor;
-            return;
+            if(dy<0)focus=anchor;
+        }else if(dy>0){
+            // Continue is always directly below the current app.
+            anchor=focus;focus=items.size();
+        }else if(dx!=0){
+            focus=Math.max(0,Math.min(focus+dx,items.size()-1));
         }
-        int count=items.size(),next=focus;
-        if(dx<0)next=Math.max(0,focus-1);
-        if(dx>0)next=focus+1;
-        if(dy<0&&focus>=COLS)next=focus-COLS;
-        if(dy>0)next=(row()+1)*COLS>=count?count:Math.min(count-1,focus+COLS);
-        if(next==count)anchor=focus;
-        focus=next;
     }
     void toggle(){
         if(ready())return;

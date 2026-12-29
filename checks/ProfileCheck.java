@@ -22,11 +22,26 @@ public class ProfileCheck extends Instrumentation {
     private Throwable failure;
     private final Bundle status=new Bundle();
     private static volatile boolean offline;
+    private static volatile LibraryDriveFixture syncDrive;
     private static volatile String feature,secondClient,backup;
     private static volatile CountDownLatch requestStarted,releaseResponse;
     private static final String TEST="tv.simply.profilecheck";
     private boolean testFocus;
-    public static final class FocusedHome extends Home {
+    // Backups rescan the device. Keep the simulated installed packages in
+    // that scan too, even on a new Fire OS user without any installed apps.
+    public static class FixtureHome extends Home {
+        final Map<String,App> simulated=new LinkedHashMap<>();
+        @Override boolean scan(){
+            boolean changed=super.scan();
+            all.remove("uk.plexpoint.tvhome");
+            if(!simulated.isEmpty()){
+                all.putAll(simulated);
+                profileApps.load();
+            }
+            return changed;
+        }
+    }
+    public static final class FocusedHome extends FixtureHome {
         private String extra;
         @Override public boolean hasWindowFocus(){return true;}
         @Override boolean open(Intent intent){throw new AssertionError("test tried to open another app");}
@@ -36,7 +51,8 @@ public class ProfileCheck extends Instrumentation {
             return changed;
         }
     }
-    public void onCreate(Bundle b){super.onCreate(b);start();}
+    private boolean streamImages;
+    public void onCreate(Bundle b){super.onCreate(b);streamImages=b!=null&&"1".equals(b.getString("frames"));start();}
     interface Step{void go() throws Exception;}
     void main(Step step)throws Throwable{
         failure=null;
@@ -52,7 +68,7 @@ public class ProfileCheck extends Instrumentation {
             boolean legacy=!prefs.getBoolean("profileAppSelection",false)&&prefs.contains("identity.active");
             Intent i=new Intent(context,Home.class);
             ActivityInfo info=context.getPackageManager().getActivityInfo(i.getComponent(),0);
-            h=(Home)newActivity(testFocus?FocusedHome.class:Home.class,new ContextThemeWrapper(context,info.getThemeResource()),new Binder(),
+            h=(Home)newActivity(testFocus?FocusedHome.class:FixtureHome.class,new ContextThemeWrapper(context,info.getThemeResource()),new Binder(),
                 (Application)context.getApplicationContext(),i,info,"Offline Test",null,"test",null);
             h.setTheme(info.getThemeResource());
             callActivityOnCreate(h,null);
@@ -63,6 +79,7 @@ public class ProfileCheck extends Instrumentation {
                 ResolveInfo slot=new ResolveInfo();slot.activityInfo=info;
                 slot.nonLocalizedLabel=BBC.equals(name)?"BBC iPlayer":NETFLIX.equals(name)?"Netflix":YOUTUBE.equals(name)?"YouTube":SPOTIFY.equals(name)?"Spotify":"Plezy";
                 h.all.put(name,h.new App(slot));
+                ((FixtureHome)h).simulated.put(name,h.all.get(name));
                 if(legacy)for(String owner:h.accounts.ids()){
                     String key="local."+owner+".appsSelected";
                     Set<String> installed=new HashSet<>(prefs.getStringSet(key,Collections.emptySet()));
@@ -72,6 +89,7 @@ public class ProfileCheck extends Instrumentation {
             h.profileApps.load();
             h.reduceMotion=true;
             h.active=true;h.notifyReady=false;
+            if(h.welcome.visible&&h.welcome.step==Welcome.START)h.welcome.resume();
             h.screen.measure(View.MeasureSpec.makeMeasureSpec(1280,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY));
             h.screen.layout(0,0,1280,720);
         });
@@ -90,9 +108,11 @@ public class ProfileCheck extends Instrumentation {
     void shot(String name)throws Throwable{
         // A newly added viewer may have motion on even if the previous one didn't.
         // Let the wizard finish its entrance before sampling it.
+        if(name.equals("library-sync"))SystemClock.sleep(620);
         if(name.equals("picker")||name.equals("link")||name.equals("adding")||name.equals("ready"))SystemClock.sleep(360);
         main(()->{
             check(h.google.step==GoogleLogin.Step.OFF,"not on credential screen");
+            if(name.equals("library-sync"))h.noticeUntil=0;
             Bitmap b=Bitmap.createBitmap(1280,720,Bitmap.Config.ARGB_8888);
             h.screen.draw(new Canvas(b));
             if("opening".equals(name)){
@@ -111,6 +131,17 @@ public class ProfileCheck extends Instrumentation {
             try(FileOutputStream stream=h.openFileOutput(name+".png",0)){b.compress(Bitmap.CompressFormat.PNG,100,stream);}
             b.recycle();
         });
+        // Some Fire OS builds have run-as for the owner only. Send the
+        // synthetic frames through instrumentation, never a public directory.
+        if(streamImages)try(InputStream f=h.openFileInput(name+".png")){
+            byte[] chunk=new byte[24576];
+            int len;
+            while((len=f.read(chunk))>0){
+                Bundle packet=new Bundle();
+                packet.putString("frame",name+"."+android.util.Base64.encodeToString(chunk,0,len,android.util.Base64.NO_WRAP));
+                sendStatus(2,packet);
+            }
+        }
     }
 
     static final String A=String.join("",Collections.nCopies(64,"a"));
@@ -119,11 +150,26 @@ public class ProfileCheck extends Instrumentation {
     private String b;
     private File original;
     static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
+    private static ArrayList<String> choices(List<String> ids){
+        ArrayList<String> optional=new ArrayList<>(ids);
+        optional.removeIf(StoreData::shop);
+        return optional;
+    }
+    private void permanentStore(){
+        for(String id:Arrays.asList(StoreData.AMAZON,StoreData.PLAY)){
+            if(!h.all.containsKey(id))continue;
+            check(h.catalog.gridOrder().contains(id),"store missing from this viewer");
+            h.profileApps.toggle(id);
+            check(h.profileApps.visible(id)&&!h.profileApps.optionalApps().contains(id),"store was removable");
+            check(!h.welcome.apps.items.contains(id)&&!h.welcome.apps.picked.contains(id),"optional store during setup");
+        }
+    }
     static Response respond(Interceptor.Chain chain)throws IOException{
         Request r=chain.request();
         String path=r.url().encodedPath(),client=r.header("X-Plex-Client-Identifier");
         String token=r.header("X-Plex-Token"),body;
         if(offline)throw new IOException("Offline");
+        if(syncDrive!=null&&path.contains("/drive/v3/files"))return syncDrive.answer(chain);
         if(path.equals("/start")){
             feature=((FormBody)r.body()).value(0);
             body="{\"device_code\":\"sample\",\"verification_url\":\"https://google.com/device\",\"user_code\":\"TEST-ONLY\",\"expires_in\":120}";
@@ -223,7 +269,7 @@ public class ProfileCheck extends Instrumentation {
             check(!h.homeApps().contains(NETFLIX)&&h.catalog.gridOrder().contains(NETFLIX),"copied unpins");
             h.panels.open(Panels.PROFILE_APPS);
             h.reduceMotion=true;
-            h.panels.index=1+h.profileApps.installed().indexOf(YOUTUBE);
+            h.panels.index=1+h.profileApps.optionalApps().indexOf(YOUTUBE);
             check(h.panels.rows.get(h.panels.index).pkg.equals(YOUTUBE),"app list order");
             h.navigate(OK);
             check(!h.homeApps().contains(YOUTUBE)&&!h.catalog.gridOrder().contains(YOUTUBE),"hidden tile");
@@ -268,14 +314,21 @@ public class ProfileCheck extends Instrumentation {
         main(()->{
             h.simpleMode(false);
             h.panels.open(Panels.PROFILE_APPS);h.navigate(OK);
-            check(h.homeApps().isEmpty()&&h.catalog.gridOrder().isEmpty(),"empty choice not saved");
-            check(h.panels.rows.size()==h.all.size()+1,"installed choices lost");
+            check(choices(h.homeApps()).isEmpty()&&choices(h.catalog.gridOrder()).isEmpty(),"empty choice not saved");
+            permanentStore();
+            check(h.panels.rows.size()==h.profileApps.optionalApps().size()+1,"installed choices lost");
+            for(Panels.Option row:h.panels.rows)check(!StoreData.shop(row.pkg),"store checkbox");
+            status.putString("fixedStore","PASS");
             h.panels.close();h.resetHome();h.navigate(MENU);
             check(h.panels.mode==Panels.ACCOUNT,"empty Home top menu should open Quick Settings");
             h.panels.close();h.navigate(DOWN);h.navigate(MENU);
             check(h.panels.mode==Panels.PROFILE_APPS,"empty Home tile menu should open app choices");
             h.panels.close();
             for(Catalog.Rail r:h.catalog.rails)check("profile-apps".equals(r.item().id),"empty Home had recommendations");
+            if(!h.profileApps.store().isEmpty()){
+                h.navigate(RIGHT);check(StoreData.shop(h.rail().item().id),"empty profile has no store");
+                h.navigate(LEFT);
+            }
             h.navigate(OK);check(h.panels.mode==Panels.PROFILE_APPS,"empty chooser not reachable");
             h.panels.close();
             h.profileApps.toggle(BBC);
@@ -315,11 +368,12 @@ public class ProfileCheck extends Instrumentation {
         });
         quit();create(false);
         main(()->{
-            check(h.simple&&h.page==APPS&&h.catalog.gridOrder().isEmpty()&&h.row==1,"empty Simple mode restart");
+            check(h.simple&&h.page==APPS&&choices(h.catalog.gridOrder()).isEmpty()&&h.row==1,"empty Simple mode restart");
+            permanentStore();
             check(h.theme==3&&h.showClock&&h.clock12&&h.showBadges&&!h.navSound&&h.size==2,"appearance lost on restart");
             check(h.wallpapers.index==1&&h.wallpapers.delay==10&&h.wallpapers.brightness==3&&h.wallpapers.onHome,"wallpaper lost on restart");
             h.profileApps.toggle(SPOTIFY);h.profileApps.toggle(BBC);
-            check(h.homeApps().size()==2&&!h.profileApps.visible(YOUTUBE),"independent visible apps");
+            check(choices(h.homeApps()).size()==2&&!h.profileApps.visible(YOUTUBE),"independent visible apps");
             h.resetHome();h.row=1;h.rail().pos=0;h.wallpapers.request();
         });
         until("simplePhoto",()->h.wallpapers.shown==1);
@@ -336,7 +390,7 @@ public class ProfileCheck extends Instrumentation {
             h.guard.choose(b);h.guard.choose(A);h.selectPage(LIBRARY);
             check(!h.catalog.libraryMuted.contains("Spotify"),"Spotify preference lost on switch");
             h.catalog.resetLibrary();check(h.catalog.libraryMuted.contains("Spotify"),"Spotify not off after reset");
-            h.guard.choose(b);check(h.homeApps().size()==2,"app selections crossed profiles");
+            h.guard.choose(b);check(choices(h.homeApps()).size()==2,"app selections crossed profiles");
             h.simpleMode(false);
             status.putString("personalSettings","PASS");
         });
@@ -373,12 +427,12 @@ public class ProfileCheck extends Instrumentation {
             h.welcome.apps.focus=h.welcome.apps.items.indexOf(PLEZY);
             check(h.welcome.apps.focus>=0,"missing app in interrupted setup");
             h.navigate(OK);
-            check(h.homeApps().isEmpty(),"draft changed live selection");
+            check(choices(h.homeApps()).isEmpty(),"draft changed live selection");
         });
         quit();create(false);
         main(()->{
             check(h.welcome.apps.picked.equals(Collections.singleton(PLEZY)),"draft lost on restart");
-            check(h.homeApps().isEmpty(),"draft published on restart");
+            check(choices(h.homeApps()).isEmpty(),"draft published on restart");
             h.navigate(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
             check(h.welcome.step==Welcome.PLEX_LINK,"missing optional Plex step");
             h.navigate(DOWN);h.navigate(OK);
@@ -386,7 +440,7 @@ public class ProfileCheck extends Instrumentation {
             h.navigate(OK);
             check(!h.welcome.visible&&!h.pref.contains(h.personal("welcome.review"))
                 &&!h.pref.contains(h.personal("welcome.picks")),"finish setup");
-            check(h.homeApps().equals(Collections.singletonList(PLEZY)),"draft not applied");
+            check(choices(h.homeApps()).equals(Collections.singletonList(PLEZY)),"draft not applied");
             status.putString("setupReview","PASS");
             h.selectPage(LIBRARY);h.wallpapers.request();h.screen.reconcile();
             check(h.catalog.rails.size()==1&&h.catalog.rails.get(0).style==Catalog.Rail.COMMANDS,"missing Library actions");
@@ -410,7 +464,7 @@ public class ProfileCheck extends Instrumentation {
             h.welcome.open(true);
             h.welcome.signed(h.accounts.accept(same,"",false),false);
             h.guard.imported(current,"Signed in");
-            check(!h.welcome.visible&&h.homeApps().isEmpty(),"existing empty profile was asked to set up again");
+            check(!h.welcome.visible&&choices(h.homeApps()).isEmpty(),"existing empty profile was asked to set up again");
             status.putString("returningUser","PASS");
         });
     }
@@ -437,11 +491,11 @@ public class ProfileCheck extends Instrumentation {
             h.navigate(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
             check(h.welcome.step==Welcome.READY,"unexpected service request");
             h.navigate(OK);
-            check(h.catalog.gridOrder().equals(Collections.singletonList(SPOTIFY)),"edited restore did not persist");
+            check(choices(h.catalog.gridOrder()).equals(Collections.singletonList(SPOTIFY)),"edited restore did not persist");
             check(h.pref.getStringSet(h.personal("appsSelected"),Collections.emptySet()).contains("app.other.device"),
                 "review discarded an unavailable app from another device");
             h.guard.choose(b);
-            check(h.catalog.gridOrder().isEmpty()&&!h.welcome.visible,"restore affected previous viewer");
+            check(choices(h.catalog.gridOrder()).isEmpty()&&!h.welcome.visible,"restore affected previous viewer");
             status.putString("restoreAndEdit","PASS");
         });
     }
@@ -449,6 +503,13 @@ public class ProfileCheck extends Instrumentation {
     // fixture has no exported provider and cannot actually switch or install.
     private static final String PIPE="content://uk.plexpoint.tvhome.viewers/v1/";
     private static final String NONCE="0123456789abcdef0123456789abcdef";
+    private static String viewerAction(BufferedReader reader)throws IOException{
+        // Rendering several screenshots on a Stick can take longer than one
+        // heartbeat. Ignore just that keepalive, exactly as the PC does.
+        String line;
+        do{line=reader.readLine();}while(".".equals(line));
+        return line;
+    }
     private BufferedReader viewerPipe(String suffix)throws Exception{
         android.net.Uri uri=android.net.Uri.parse(PIPE+suffix);
         check(ViewerLink.valid(uri,"r",2000),"valid viewer request");
@@ -456,6 +517,202 @@ public class ProfileCheck extends Instrumentation {
             new ParcelFileDescriptor.AutoCloseInputStream(ViewerLink.connect(uri)),"US-ASCII"));
         check(("READY "+NONCE).equals(reader.readLine()),"session acknowledgement");
         return reader;
+    }
+    // All portraits, PIN markers and credentials here are synthetic, with
+    // separate private stores in the disposable test package.
+    private String demoPicture(String asset)throws Exception{
+        BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=16;
+        try(InputStream input=h.getAssets().open("wallpapers/"+asset+".jpg")){
+            Bitmap b=BitmapFactory.decodeStream(input,null,options);
+            int side=Math.min(b.getWidth(),b.getHeight());
+            Bitmap crop=Bitmap.createBitmap(b,(b.getWidth()-side)/2,(b.getHeight()-side)/2,side,side);
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            crop.compress(Bitmap.CompressFormat.JPEG,95,bytes);crop.recycle();b.recycle();
+            return android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP);
+        }
+    }
+    private static final String ROOT="content://uk.plexpoint.tvhome.viewers/";
+    private void relay(String op,SharedPreferences src,SharedPreferences dst)throws Exception{
+        android.net.Uri uri=android.net.Uri.parse(ROOT+op+"/"+NONCE);
+        check(ViewerCards.valid(uri,"r",2000)&&ViewerCards.valid(uri,"w",2000),"relay unavailable");
+        check(!ViewerCards.valid(uri,"r",12345)&&!ViewerCards.valid(uri,"rw",2000)&&
+            !ViewerCards.valid(android.net.Uri.parse(uri+"?user=0"),"r",2000),"untrusted card request");
+        try(InputStream in=new ParcelFileDescriptor.AutoCloseInputStream(ViewerCards.pipe(src,uri,"r"));
+            OutputStream out=new ParcelFileDescriptor.AutoCloseOutputStream(ViewerCards.pipe(dst,uri,"w"))){
+            byte[] block=new byte[4096];int count;
+            while((count=in.read(block))!=-1)out.write(block,0,count);
+        }
+    }
+    private void householdChecks()throws Throwable{
+        create(true);
+        String B=String.join("",Collections.nCopies(64,"b"));
+        String C=String.join("",Collections.nCopies(64,"c"));
+        String portrait=demoPicture("golden-gate-afternoon"),lake=demoPicture("tufa-at-night");
+        SharedPreferences remote=h.getSharedPreferences("mockhousehold",0);
+        remote.edit().clear().putStringSet("identity.profiles",new HashSet<>(Arrays.asList(B,C)))
+            .putString("identity.name."+B,"Casey").putString("identity.image."+B,portrait)
+            .putString("identity.name."+C,"Sam").putString("local."+C+".pin","never-transfer")
+            .putString("local."+B+".yt.grant","fixture-token").commit();
+        ByteArrayOutputStream payload=new ByteArrayOutputStream();
+        ViewerCards.send(remote,NONCE,new DataOutputStream(payload));
+        String plain=payload.toString("ISO-8859-1");
+        check(!plain.contains("fixture-token")&&!plain.contains("never-transfer")&&!plain.contains(B)&&
+            !plain.contains(C),"account details in exchange");
+        try{
+            ViewerCards.receive("wrong",new DataInputStream(new ByteArrayInputStream(payload.toByteArray())));
+            throw new AssertionError("accepted another session");
+        }catch(IOException expected){}
+        main(()->{
+            h.pref.edit().putBoolean("welcome.pending",false)
+                .putStringSet("identity.profiles",new LinkedHashSet<>(Arrays.asList(A,B)))
+                .putString("identity.name."+A,"Alex").putString("identity.image."+A,lake)
+                .putString("identity.name."+B,"Casey").apply();
+            h.accounts.activate(A,true);h.welcome.cancelForLock();h.resetHome();
+            h.panels.open(Panels.PROFILES);
+        });
+        android.net.Uri joined=android.net.Uri.parse(ROOT+"v2/main/"+NONCE);
+        try(BufferedReader reader=new BufferedReader(new InputStreamReader(
+                new ParcelFileDescriptor.AutoCloseInputStream(ViewerLink.connect(joined)),"US-ASCII"))){
+            check(("READY "+NONCE).equals(reader.readLine()),"household handshake");
+            check(("LIST "+NONCE).equals(viewerAction(reader)),"cold profile request");
+            relay("cards",remote,h.pref);
+            until("householdReady",()->h.panels.peers.size()==2);
+            main(()->{
+                Panels p=h.panels;
+                check(p.members.size()==3&&p.rows.size()==4&&!p.members.contains(B)&&
+                    !p.members.contains(ViewerLink.PEER)&&p.rows.get(0).name.equals("Alex")&&
+                    p.rows.get(1).name.equals("Casey")&&p.rows.get(2).name.equals("Sam")&&
+                    p.memberPinned(p.members.get(2))&&p.picture(p.members.get(1))!=null,
+                    "household order, deduplication, photos or locks");
+                check(h.accounts.ids().contains(B),"merged card deleted original profile");
+                p.key(RIGHT);
+                check(p.index==1&&p.currentProfile()==0,"current marker followed focus");
+                status.putString("currentMarker","PASS");
+            });
+            shot("household");
+            main(()->{
+                h.reduceMotion=false;
+                h.panels.key(OK);
+                check("Casey".equals(h.switchingViewer),"selected the wrong profile");
+            });
+            check(("PICK "+NONCE).equals(viewerAction(reader))&&reader.readLine()==null,"targeted handoff");
+            SystemClock.sleep(500);
+            shot("household-change");
+            relay("choice",h.pref,remote);
+            android.net.Uri ready=android.net.Uri.parse(ROOT+"ready/"+NONCE);
+            try(BufferedReader result=new BufferedReader(new InputStreamReader(
+                new ParcelFileDescriptor.AutoCloseInputStream(ViewerCards.pipe(remote,ready,"r")),"US-ASCII"))){
+                check(("READY "+NONCE).equals(result.readLine()),"recipient not ready");
+            }
+            check(ViewerCards.armed()&&ViewerCards.take(remote,"wrong")==null,"ticket scope");
+            String selected=ViewerCards.take(remote,NONCE);
+            check(B.equals(selected)&&ViewerCards.take(remote,NONCE)==null&&!ViewerCards.armed(),"one-shot viewer");
+            status.putString("householdSwitch","PASS");
+            main(()->{
+                ViewerLink.end(h);
+                h.guard.viewerArrival(null);
+                check(h.guard.locked&&h.panels.mode==Panels.PROFILES,"missing ticket revealed user");
+                h.pref.edit().putString("local."+B+".pin","test-pin-marker").apply();
+                h.guard.viewerArrival(B);
+                check(h.guard.entering()&&h.guard.locked&&A.equals(h.accounts.active),"PIN bypass");
+                h.guard.cancel();
+                h.pref.edit().remove("local."+B+".pin").apply();
+                h.guard.viewerArrival(selected);
+                check(!h.guard.locked&&B.equals(h.accounts.active)&&h.panels.mode==0,"direct profile selection");
+                status.putString("householdPin","PASS");
+            });
+        }
+        quit();
+    }
+    private void storeChecks()throws Throwable{
+        testFocus=true;create(true);
+        String B=String.join("",Collections.nCopies(64,"b"));
+        String uri=ROOT+"shelf/"+NONCE;
+        check(ViewerShelf.valid(android.net.Uri.parse(uri+"/org.example.tv,air.ITVMobilePlayer"),"r",2000)
+            &&ViewerShelf.valid(android.net.Uri.parse(uri),"w",2000),"shelf pipe");
+        for(String tail:new String[]{"/com.amazon.venezia","/uk.plexpoint.tvhome","/a.a;id","/a.b,","/x","/a.a%2Cb.b","/a.a,a.a"})
+            check(!ViewerShelf.valid(android.net.Uri.parse(uri+tail),"r",2000),"malformed shelf");
+        check(!ViewerShelf.valid(android.net.Uri.parse(uri),"w",10000)&&
+            !ViewerCards.destination("https://example.org")&&!ViewerCards.destination("update.a.b/extra"),"invalid store target");
+        SharedPreferences remote=h.getSharedPreferences("mockhousehold",0);
+        remote.edit().clear().putStringSet("identity.profiles",new HashSet<>(Arrays.asList(A,B)))
+            .putString("identity.name."+B,"Casey").putString("local."+B+".pin","marker").commit();
+        main(()->{
+            h.pref.edit().putBoolean("welcome.pending",false).putStringSet("identity.profiles",Collections.singleton(A))
+                .putString("identity.name."+A,"Alex").apply();
+            h.accounts.activate(A,true);h.welcome.cancelForLock();h.resetHome();
+            Set<String> choices=new HashSet<>(h.all.keySet());choices.removeAll(Arrays.asList(BBC,SPOTIFY,NETFLIX));
+            h.profileApps.choose(choices);
+        });
+        String pkg="org.example.tv";
+        android.net.Uri channel=android.net.Uri.parse(ROOT+"v2/second/"+NONCE);
+        try(BufferedReader reader=new BufferedReader(new InputStreamReader(new ParcelFileDescriptor.AutoCloseInputStream(
+                ViewerLink.connect(channel)),"US-ASCII"))){
+            check(("READY "+NONCE).equals(reader.readLine()),"shelf handshake");
+            ByteArrayOutputStream buf=new ByteArrayOutputStream();
+            DataOutputStream out=new DataOutputStream(buf);
+            out.writeInt(0x53545641);out.writeUTF(NONCE);out.writeUTF(pkg);out.writeUTF("Example TV");out.writeInt(0);out.writeUTF("");
+            ViewerLink.accept(ViewerShelf.receive(NONCE,new DataInputStream(new ByteArrayInputStream(buf.toByteArray()))));
+            until("shelfReady",()->ViewerLink.shelf()!=null);
+            main(()->{
+                check(!ViewerLink.addLocal(h,pkg),"background add");
+                h.launch(StoreData.AMAZON);
+                check(h.panels.mode==Panels.VIEWER_STORE&&!h.returningFromStore,"secondary opened Amazon");
+                check(h.viewerStore.local.contains(pkg)&&!h.viewerStore.popular.isEmpty(),"empty store");
+                check(!ViewerLink.addLocal(h,pkg),"no selection");
+                h.navigate(DOWN);
+                for(int i=0;i<h.viewerStore.local.indexOf(pkg);i++)h.navigate(RIGHT);
+                check(h.viewerStore.confirmed(pkg),"selection mismatch");
+                h.navigate(OK);
+            });
+            check(("LOCAL ffF9mBokxa-7ueU0EXFUy_7kok0ewA5df6chOJIY-O4 "+NONCE).equals(viewerAction(reader))&&
+                reader.readLine()==null,"unexpected local request");
+            main(()->((FocusedHome)h).extra=pkg);
+            until("viewerAdded",()->h.profileApps.visible(pkg));
+            status.putString("independentStore","PASS");
+        }
+        main(()->{
+            h.navigate(BACK);
+            check(h.panels.mode==0&&h.viewerStore.independent(),"offline user returned to Amazon");
+            ((FocusedHome)h).extra=null;h.all.remove(pkg);
+        });
+        try(BufferedReader reader=new BufferedReader(new InputStreamReader(new ParcelFileDescriptor.AutoCloseInputStream(
+                ViewerLink.connect(channel)),"US-ASCII"))){
+            check(("READY "+NONCE).equals(reader.readLine()),"store reconnect");
+            relay("cards",remote,h.pref);
+            until("storeProfiles",()->ViewerLink.cards()!=null);
+            main(()->{
+                h.launch(StoreData.AMAZON);h.navigate(DOWN);
+                check(h.viewerStore.confirmed(BBC),"local install order");
+            });
+            SystemClock.sleep(700);shot("viewer-store");
+            main(()->{
+                h.navigate(OK);
+                check(h.profileApps.visible(BBC)&&!h.profileApps.visible(SPOTIFY),"local selection bled across apps");
+                h.navigate(DOWN);h.navigate(OK);
+                check(h.panels.storePicker()&&h.panels.rows.size()==1&&h.panels.memberPinned(h.panels.members.get(0))
+                    &&!"store".equals(h.viewerStore.destination),"listing must require profile");
+                h.navigate(BACK);h.navigate(UP);h.navigate(UP);h.navigate(OK);
+                check(h.panels.storePicker()&&h.panels.rows.size()==1&&"store".equals(h.viewerStore.destination),"full catalogue");
+            });
+            shot("viewer-store-switch");
+            main(()->h.navigate(OK));
+            check(("PICK "+NONCE).equals(viewerAction(reader))&&reader.readLine()==null,"store selection");
+            relay("choice",h.pref,remote);until("storeArrived",ViewerCards::armed);
+            ViewerCards.Choice handoff=ViewerCards.consume(NONCE);
+            check(handoff!=null&&"store".equals(handoff.shop)&&B.equals(handoff.resolve(remote))&&
+                ViewerCards.consume(NONCE)==null,"store ticket reuse");
+            main(()->{
+                ViewerLink.end(h);
+                h.pref.edit().putStringSet("identity.profiles",new HashSet<>(Arrays.asList(A,B)))
+                    .putString("local."+B+".pin","marker").apply();
+                h.guard.viewerArrival(B,handoff.shop);
+                check(h.guard.locked&&h.guard.entering()&&A.equals(h.accounts.active),"store bypassed PIN");
+                h.guard.cancel();h.guard.choose(A);
+            });
+            status.putString("amazonHandoff","PASS");
+        }
+        quit();
     }
     private void viewerChecks()throws Throwable{
         android.net.Uri mainUri=android.net.Uri.parse(PIPE+"main/"+NONCE);
@@ -478,7 +735,7 @@ public class ProfileCheck extends Instrumentation {
                 h.panels.key(OK);
                 check("Second viewer".equals(h.switchingViewer),"wrong switch destination");
             });
-            check(("SWITCH "+NONCE).equals(reader.readLine())&&reader.readLine()==null,"one-shot viewer switch");
+            check(("SWITCH "+NONCE).equals(viewerAction(reader))&&reader.readLine()==null,"one-shot viewer switch");
             shot("viewer-change");
         }
         main(()->{
@@ -495,7 +752,8 @@ public class ProfileCheck extends Instrumentation {
         });
         String first=available.get(0),second=available.get(1);
         String pkg=StoreData.featured(first).service,other=StoreData.featured(second).service;
-        try(BufferedReader reader=viewerPipe("second/"+NONCE+"/"+first+"."+second)){
+        main(()->{h.all.remove(PLEZY);((FixtureHome)h).simulated.remove(PLEZY);});
+        try(BufferedReader reader=viewerPipe("second/"+NONCE+"/"+first+"."+second+".plezy")){
             SystemClock.sleep(360);shot("viewer-welcome");
             main(()->{
                 check(ViewerLink.secondary()&&ViewerLink.offered(pkg),"second viewer offer");
@@ -503,13 +761,37 @@ public class ProfileCheck extends Instrumentation {
                 h.welcome.key(DOWN);h.welcome.key(OK);
                 check(h.welcome.step==Welcome.START&&h.welcome.apps.items.contains(pkg)
                     &&h.welcome.apps.items.contains(other),"fresh app picker");
+                permanentStore();
+                check(h.welcome.apps.items.contains(PLEZY)&&!h.all.containsKey(PLEZY),"local Plezy missing");
+                h.welcome.apps.picked.clear();
+                h.welcome.key(OK);h.welcome.key(RIGHT);h.welcome.key(RIGHT);h.welcome.key(OK);
+            });
+            SystemClock.sleep(520);shot("choose-apps");
+            keys(DOWN);shot("continue");keys(UP);
+            main(()->{
+                SetupApps apps=h.welcome.apps;
+                check(apps.focus==2&&apps.picked.size()==2,"lost app checks or cursor");
+                h.reduceMotion=false;
+                h.welcome.key(RIGHT);
+                Bitmap frame=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
+                Canvas canvas=new Canvas(frame);canvas.scale(.5f,.5f);
+                h.screen.draw(canvas);
+                check(h.welcome.pickerScroll>0&&h.welcome.pickerScroll<1&&h.screen.more,"app slide jumped to end");
+                for(int i=3;i<apps.items.indexOf(PLEZY);i++)h.welcome.key(RIGHT);
+                h.reduceMotion=true;
+                h.screen.draw(canvas);frame.recycle();
+                check(apps.focus==apps.items.indexOf(PLEZY)&&h.welcome.pickerScroll==apps.start(),"reduced-motion app slide");
+                status.putString("appStrip","PASS");
+            });
+            shot("plezy-offer");
+            main(()->{
                 h.welcome.apps.picked.clear();h.welcome.apps.picked.add(pkg);h.welcome.apps.picked.add(other);
                 h.welcome.key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
                 check(h.welcome.step==Welcome.INSTALL,"add confirmation missing");
             });
             SystemClock.sleep(360);shot("viewer-add");
             main(()->h.welcome.key(OK));
-            check(("ADD "+first+" "+NONCE).equals(reader.readLine())&&reader.readLine()==null,"one-shot local app selection");
+            check(("ADD "+first+" "+NONCE).equals(viewerAction(reader))&&reader.readLine()==null,"one-shot local app selection");
         }
         // Simulate only an in-memory catalogue update. The real first app
         // broadcast may arrive just before the next PC connection is ready.
@@ -526,7 +808,7 @@ public class ProfileCheck extends Instrumentation {
                 check(h.welcome.localChoice(other),"missing second confirmation");
                 h.welcome.key(OK);
             });
-            check(("ADD "+second+" "+NONCE).equals(reader.readLine()),"next app fell through to store");
+            check(("ADD "+second+" "+NONCE).equals(viewerAction(reader)),"next app fell through to store");
         }
         status.putString("viewerAppQueue","PASS");
         status.putString("viewerAppChoice","PASS");
@@ -536,7 +818,7 @@ public class ProfileCheck extends Instrumentation {
                 h.welcome.key(DOWN);h.welcome.key(DOWN);h.welcome.key(OK);
                 check("Main viewer".equals(h.switchingViewer),"return from setup");
             });
-            check(("SWITCH "+NONCE).equals(reader.readLine()),"return event");
+            check(("SWITCH "+NONCE).equals(viewerAction(reader)),"return event");
         }
         main(()->ViewerLink.end(h));
         try(BufferedReader reader=viewerPipe("second/"+NONCE)){
@@ -554,6 +836,29 @@ public class ProfileCheck extends Instrumentation {
         main(()->{
             h.welcome.open(false);
             h.wallpapers.reset();h.guard.touch();
+            h.reduceMotion=false;
+            h.wallpapers.brightness=0;
+        });
+        SystemClock.sleep(400);
+        main(()->{
+            Bitmap b=Bitmap.createBitmap(320,180,Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(b);canvas.scale(.25f,.25f);
+            h.screen.draw(canvas);
+            int normal=light(b);
+            h.panels.open(Panels.AMBIENT);
+            h.screen.draw(canvas);
+            check(h.screen.more&&light(b)>0,"saver opened with no transition");
+            h.screen.saverFade.target(true,true,SystemClock.uptimeMillis());
+            h.screen.draw(canvas);
+            check(light(b)==0,"dimmed saver failed to settle");
+            press(BACK);
+            h.screen.draw(canvas);
+            check(h.screen.more&&light(b)<normal,"saver return cut straight to setup");
+            h.reduceMotion=true;
+            h.screen.draw(canvas);
+            check(light(b)>0&&h.screen.saverFade.opacity(h.screen.now)==0,"reduced-motion return");
+            h.wallpapers.reset();b.recycle();
+            status.putString("ambientFade","PASS");
             h.panels.open(Panels.AMBIENT);
             press(MENU);
             check(h.panels.mode==Panels.WALLPAPERS&&h.panels.index==0,"Menu did not edit the saver");
@@ -582,6 +887,7 @@ public class ProfileCheck extends Instrumentation {
         });
         shot("saver-gallery");keys(BACK);
         until("ambientRevert",()->h.wallpapers.shown==0&&h.panels.mode==Panels.AMBIENT);
+        photoDissolve();
         main(()->{
             press(MENU);
             for(int i=0;i<Wallpapers.OPTIONS;i++)h.navigate(DOWN);
@@ -595,6 +901,153 @@ public class ProfileCheck extends Instrumentation {
             check(h.guard.locked&&h.panels.mode==Panels.PROFILES,"saver editor exposed a locked profile");
             status.putString("ambientLock","PASS");
         });
+    }
+    private void photoDissolve()throws Throwable{
+        main(()->{
+            h.reduceMotion=false;
+            h.screen.saverFade.target(true,true,SystemClock.uptimeMillis());
+            h.wallpapers.tick(SystemClock.elapsedRealtime()+3600000);
+        });
+        until("timedRotation",()->h.wallpapers.shown==1);
+        main(()->{
+            Wallpapers gallery=h.wallpapers;
+            check(gallery.previousId==0&&gallery.prior!=null&&gallery.dissolve.duration==2000,
+                "automatic rotation cut to the next picture");
+            Bitmap frames=Bitmap.createBitmap(384,72,Bitmap.Config.ARGB_8888);
+            Canvas oldCanvas=h.screen.c;
+            long oldTime=h.screen.now;
+            h.screen.c=new Canvas(frames);
+            for(int i=0;i<3;i++){
+                h.screen.now=gallery.dissolve.start+i*1000;
+                h.screen.photo(i*128,0,128,72,0,true);
+            }
+            int contrast=0;
+            for(int y=2;y<72;y+=6)for(int x=2;x<128;x+=6){
+                int left=frames.getPixel(x,y),centre=frames.getPixel(x+128,y),right=frames.getPixel(x+256,y);
+                for(int shift:new int[]{0,8,16}){
+                    int a=left>>shift&255,b=centre>>shift&255,c=right>>shift&255;
+                    check(Math.abs(a+c-2*b)<=5,"photo midpoint is not a crossfade");
+                    contrast+=Math.abs(a-c);
+                }
+            }
+            check(contrast>10000,"identical test photos");
+            frames.eraseColor(0);
+            h.screen.showScrollBar();h.screen.now=SystemClock.uptimeMillis();
+            h.screen.scrollTrack(5,2,48);h.screen.scrollBar(15,2,48);
+            check(Color.alpha(frames.getPixel(6,12))==16&&Color.alpha(frames.getPixel(16,12))==82,"scroll contrast");
+            h.screen.hideScrollBar();h.screen.scrollBar(20,2,48);
+            check(frames.getPixel(21,12)==0,"horizontal movement left a scrollbar");
+            status.putString("scrollContrast","PASS");
+            h.screen.c=oldCanvas;h.screen.now=oldTime;frames.recycle();
+            gallery.dissolve.begin(SystemClock.uptimeMillis()-1000,SessionPolicy.PhotoFade.AUTO);
+            Bitmap small=Bitmap.createBitmap(640,360,Bitmap.Config.ARGB_8888);
+            check(h.screen.drawAmbientSurface(new Canvas(small)),"native layer skipped frame updates");
+            small.recycle();
+            press(LEFT);press(RIGHT);press(LEFT);
+        });
+        until("manualRotation",()->h.wallpapers.shown==0&&h.wallpapers.index==0);
+        main(()->{
+            Wallpapers gallery=h.wallpapers;
+            check(gallery.previousId==1&&gallery.dissolve.duration==840,"manual rotation timing");
+            h.reduceMotion=true;
+            gallery.sync();
+            check(gallery.prior==null&&gallery.mix(0)==1,"hidden photo still held");
+            status.putString("photoDissolve","PASS");
+        });
+    }
+    private static int light(Bitmap frame){
+        int sum=0;
+        for(int y=4;y<frame.getHeight();y+=8)for(int x=4;x<frame.getWidth();x+=8){
+            int pixel=frame.getPixel(x,y);sum+=Color.red(pixel)+Color.green(pixel)+Color.blue(pixel);
+        }
+        return sum;
+    }
+    void syncSettings()throws Throwable{
+        String other=String.join("",Collections.nCopies(64,"f"));
+        LibraryDriveFixture model=new LibraryDriveFixture();
+        syncDrive=model;offline=false;
+        create(true);
+        main(()->{
+            h.pref.edit().clear().putBoolean("welcome.pending",false).putString("identity.active",A)
+                .putStringSet("identity.profiles",new HashSet<>(Arrays.asList(A,other)))
+                .putString("identity.name."+A,"Alex").putString("identity.name."+other,"Casey")
+                .putBoolean("session.hideGuest",false).putBoolean("guide",false).apply();
+        });
+        quit();create(false);
+        Title sample=new Title(Title.GUIDE,"101","Test series");
+        sample.provider="BBC";
+        main(()->{
+            h.layouts.connect(A,GoogleAuth.signIn(h).grant(h,A,"fixture-a"));
+            h.catalog.toggle(sample,true);h.catalog.toggle(sample,false);
+            check(h.pref.getBoolean(h.personal("lists.dirty"),false),"event not persisted");
+            h.guard.choose(other);
+            check(h.catalog.saved.isEmpty()&&h.catalog.likes.isEmpty()&&!h.layouts.lists.enabled(),"local list leaked");
+            h.guard.choose(A);
+            check(h.catalog.likes.size()==1&&h.catalog.saved.size()==1,"offline profile switch");
+            h.layouts.lists.request(true);
+        });
+        until("cloudSend",()->"synced".equals(h.layouts.lists.diagnostic())&&model.creates==1);
+        main(()->{
+            h.panels.open(Panels.DRIVE);
+            h.layouts.message="";h.panels.build();h.panels.index=3;
+        });
+        shot("library-sync");
+        keys(OK);
+        main(()->{
+            check(!h.layouts.lists.enabled(),"disable Library");
+            h.catalog.toggle(sample,true);
+            check(h.catalog.likes.size()==1&&h.catalog.saved.isEmpty(),"flags coupled");
+            check(h.pref.getBoolean(h.personal("lists.dirty"),false),"offline removal lost");
+            h.panels.close();
+            h.guard.choose(Accounts.GUEST);h.catalog.toggle(sample,true);
+            check(!h.pref.contains(h.personal("lists.dirty"))&&!h.layouts.lists.enabled(),"Guest tried to sync");
+            h.guard.choose(A);
+            check(!h.layouts.lists.enabled()&&model.patches==0,"profile setting lost");
+            h.panels.open(Panels.DRIVE);h.panels.index=3;
+            h.navigate(OK);h.panels.close();
+            check(h.layouts.lists.enabled(),"enable Library");
+        });
+        until("cloudResume",()->"synced".equals(h.layouts.lists.diagnostic())&&model.patches==1);
+        // A new app installation on a second TV, same signed-in account and
+        // simulated Drive. Only disposable fixture preferences are replaced.
+        quit();create(true);
+        main(()->h.pref.edit().clear().putBoolean("welcome.pending",false).putString("identity.active",A)
+            .putStringSet("identity.profiles",Collections.singleton(A)).putString("identity.name."+A,"Alex")
+            .putBoolean("guide",false).apply());
+        quit();create(false);
+        main(()->{
+            check(h.catalog.likes.isEmpty()&&h.catalog.saved.isEmpty(),"unclean install");
+            h.layouts.connect(A,GoogleAuth.signIn(h).grant(h,A,"fixture-next"));
+            h.layouts.lists.resume();
+        });
+        until("cloudRestore",()->"synced".equals(h.layouts.lists.diagnostic())&&h.catalog.likes.containsKey(sample.key()));
+        main(()->{
+            check(h.catalog.saved.isEmpty()&&model.creates==1,"read-only TV rewrote library");
+            h.catalog.hide(sample);
+            check(!h.catalog.likes.containsKey(sample.key()),"hide left a like");
+            h.layouts.lists.request(true);
+        });
+        until("cloudHide",()->"synced".equals(h.layouts.lists.diagnostic())&&model.creates==2);
+        Title film=new Title(Title.PLEX,"802","Fixture film");film.server=ONLY;film.kind="movie";
+        main(()->{
+            h.lib.server=ONLY;
+            h.catalog.toggle(film,true);
+            h.catalog.toggle(film,false);
+            h.layouts.lists.request(true);
+        });
+        until("cloudPlex",()->"synced".equals(h.layouts.lists.diagnostic())&&model.patches==2);
+        // There may be no sync pass in between unlinking Plex and reconnecting
+        // to the same server. No manual refresh or second cloud write is needed.
+        main(()->{
+            h.lib.server="";
+            h.catalog.forgetLibrary();
+            check(!h.catalog.saved.containsKey(film.key())&&!h.catalog.likes.containsKey(film.key()),"unlink left cached Plex titles");
+            h.lib.server=ONLY;
+            h.layouts.lists.resume();
+        });
+        until("cloudRelink",()->"synced".equals(h.layouts.lists.diagnostic())&&h.catalog.saved.containsKey(film.key())
+            &&h.catalog.likes.containsKey(film.key())&&model.patches==2);
+        quit();syncDrive=null;
     }
     void test()throws Throwable{
         reportAppProfiles();
@@ -640,14 +1093,19 @@ public class ProfileCheck extends Instrumentation {
             check(!h.tube.visible()&&!h.tube.mayReuse()&&!h.services.chartOn(),"hidden YouTube");
             empty();
             check(!h.showClock&&h.size==1&&h.wallpapers.index==0&&h.wallpapers.brightness==7,"inherited appearance");
-            check(h.homeApps().isEmpty()&&h.catalog.gridOrder().isEmpty()&&h.welcome.apps.picked.isEmpty(),"new profile inherited apps");
+            permanentStore();
+            check(choices(h.homeApps()).isEmpty()&&choices(h.catalog.gridOrder()).isEmpty()&&h.welcome.apps.picked.isEmpty(),"new profile inherited apps");
             check(h.pref.getInt("displayMode",0)==17,"display preference not shared");
             h.welcome.apps.focus=h.welcome.apps.items.indexOf(PLEZY);check(h.welcome.apps.focus>=0,"installed app missing in setup");
         });
-        shot("picker");keys(OK,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        shot("picker");keys(OK,DOWN);
+        main(()->check(h.welcome.apps.ready(),"one press did not reach Continue"));
+        keys(UP);
+        main(()->check(h.welcome.apps.focus==h.welcome.apps.items.indexOf(PLEZY),"lost focus on return from Continue"));
+        keys(DOWN,OK);
         main(()->{
             check(h.welcome.step==Welcome.PLEX_LINK,"Plex link step");
-            check(h.homeApps().equals(Collections.singletonList(PLEZY))&&h.catalog.gridOrder().equals(h.homeApps()),"selection not applied");
+            check(choices(h.homeApps()).equals(Collections.singletonList(PLEZY))&&choices(h.catalog.gridOrder()).equals(choices(h.homeApps())),"selection not applied");
         });
         shot("link");keys(OK);
         until("qr",()->h.lib.pairingQR!=null);
@@ -708,7 +1166,7 @@ public class ProfileCheck extends Instrumentation {
         until("rapidSwitch",()->h.lib.resume.size()==1);
         main(()->{
             verifyProgress(.82f);check(!h.tube.visible()&&!h.tube.picks(),"second preferences lost");
-            check(h.homeApps().equals(Collections.singletonList(PLEZY))&&!h.showClock&&h.size==1,"rapid switch mixed settings");
+            check(choices(h.homeApps()).equals(Collections.singletonList(PLEZY))&&!h.showClock&&h.size==1,"rapid switch mixed settings");
             check("Sam & Co".equals(h.plezy.link(null).getQueryParameter("profile")),"offline player profile");
             h.panels.open(Panels.DISCONNECT);h.panels.key(DOWN);h.panels.key(OK);
             check(!h.lib.linked()&&original.isFile(),"disconnect deleted wrong cache");
@@ -756,6 +1214,9 @@ public class ProfileCheck extends Instrumentation {
         restoredSelection();
         quit();
         viewerChecks();
+        householdChecks();
+        storeChecks();
+        syncSettings();
     }
     /** Read-only device capability check. No profile IDs, names or account data. */
     private void reportAppProfiles(){

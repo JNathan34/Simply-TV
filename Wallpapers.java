@@ -28,7 +28,13 @@ final class Wallpapers {
     // decode so a held D-pad does not decode every photo along the way.
     private int preview=-1;
     private final Runnable previewPhoto=this::displayFocus;
-    long next,changedAt;
+    long next;
+    int previousId=-1;
+    final SessionPolicy.PhotoFade dissolve=new SessionPolicy.PhotoFade();
+    private int rotation=-1,rotationTime;
+    private final Runnable nextPhoto=this::resumeRotation;
+    private void resumeRotation(){if(!closed&&h.active&&h.panels.mode==Panels.AMBIENT)request();}
+    boolean surfaceVisible(){return surface!=null&&surface.last!=null;}
     Bitmap image,prior,frost;
     private boolean inAmbient,highRes,failedSurface;
     private AmbientSurface surface;
@@ -39,6 +45,8 @@ final class Wallpapers {
     }
     void profile(){
         cancelPreview();
+        h.handler.removeCallbacks(nextPhoto);
+        rotation=previousId=-1;
         generation++;
         target=shown=-1;
         prior=image=frost=null;
@@ -60,10 +68,14 @@ final class Wallpapers {
         schedule();h.refresh();
     }
     void reset(){index=0;interval=2;delay=3;brightness=7;onHome=false;save();}
-    void advance(int step){
+    void advance(int step){advance(step,false);}
+    private void advance(int step,boolean timed){
         index=Math.floorMod(index+step,FILES.length);
+        rotation=index;
+        rotationTime=timed?SessionPolicy.PhotoFade.AUTO:SessionPolicy.PhotoFade.MANUAL;
         schedule();request();h.refresh();
     }
+    float mix(long now){return h.reduceMotion||prior==null?1:dissolve.amount(now);}
     String period(){return interval==0?"Off":INTERVALS[interval]+" min";}
     int candidate(){
         Panels p=h.panels;
@@ -128,18 +140,25 @@ final class Wallpapers {
             inAmbient=ambient;
             if(ambient){schedule();failedSurface=false;}
             else {
+                h.handler.removeCallbacks(nextPhoto);
                 removeSurface();
-                if(!onHome&&image!=null&&image.getWidth()>1920){
-                    generation++;target=shown=-1;image=prior=null;
-                }
             }
+        }
+        float fade=h.screen.saverFade.opacity(SystemClock.uptimeMillis());
+        // Retain the last sharp frame while the page fades back in. The next
+        // idle tick can release it even if no further draws are scheduled.
+        if(!ambient&&(!h.active||fade==0)&&!onHome&&image!=null&&image.getWidth()>1920&&
+            h.panels.mode!=Panels.WALLPAPERS){
+            generation++;target=shown=-1;image=prior=null;
         }
         if(!h.active)return;
         boolean native4k=h.screen.getWidth()>1920||h.screen.getHeight()>1080;
         boolean separate=ambient&&!native4k&&!failedSurface&&uhd();
         highRes=native4k||separate;
         if(ambient||onHome||h.panels.mode==Panels.WALLPAPERS||restore)request();
-        if(separate&&image!=null&&image.getWidth()>=3840){
+        // Older Android SurfaceViews are opaque. Show native 4K only after
+        // the blended canvas has fully covered the old page.
+        if(separate&&fade>=1&&image!=null&&image.getWidth()>=3840){
             if(surface==null){
                 surface=new AmbientSurface();
                 h.frame.addView(surface,new android.widget.FrameLayout.LayoutParams(-1,-1));
@@ -147,15 +166,16 @@ final class Wallpapers {
             surface.repaint();
         }else if(surface!=null)removeSurface();
         // Release the large image after the transition even if no more frames arrive.
-        if(SystemClock.uptimeMillis()-changedAt>650)prior=null;
+        if(mix(SystemClock.uptimeMillis())>=1){prior=null;previousId=-1;}
     }
     void tick(long now){
         sync();
-        if(interval!=0&&(inAmbient||onHome&&h.panels.mode==0&&h.page==FOR_YOU)&&now>=next)advance(1);
+        if(interval!=0&&(inAmbient||onHome&&h.panels.mode==0&&h.page==FOR_YOU)&&now>=next)advance(1,true);
     }
     private void removeSurface(){
         if(surface==null)return;
         AmbientSurface old=surface;surface=null;
+        old.removeCallbacks(old.frame);
         h.frame.removeView(old);
     }
     private Bitmap decode(int id,int sample){
@@ -219,18 +239,39 @@ final class Wallpapers {
         int sample=highRes&&h.panels.mode!=Panels.WALLPAPERS?1:2;
         int selected=preview>=0&&h.panels.mode==Panels.WALLPAPERS?preview:index;
         if(closed||target==selected&&quality==sample)return;
+        long now=SystemClock.uptimeMillis();
+        if(inAmbient&&target!=selected&&mix(now)<1){
+            h.handler.removeCallbacks(nextPhoto);
+            h.handler.postDelayed(nextPhoto,dissolve.hurry(now)+1);
+            return;
+        }
         target=selected;quality=sample;
         final int id=selected,job=++generation;
+        int duration=h.panels.mode==Panels.WALLPAPERS?SessionPolicy.PhotoFade.PREVIEW:
+            rotation==selected?rotationTime:520;
+        rotation=-1;
+        final Bitmap outgoing=h.reduceMotion||shown==selected?null:image;
         worker.execute(()->{
             if(job!=generation)return;
+            // Keep the incoming photo at native resolution. Limit the temporary
+            // outgoing layer to 1080p on low-memory UHD devices.
+            Bitmap old=outgoing;
+            if(old!=null&&old.getWidth()>1920){
+                try{old=Bitmap.createScaledBitmap(old,1920,1080,true);}
+                catch(OutOfMemoryError low){old=null;}
+            }
+            if(job!=generation)return;
+            final Bitmap previous=old;
             Bitmap result=decode(id,sample);
             if(result==null)result=decode(id,sample*2);
             final Bitmap ready=result;
             final Bitmap blurred=ready==null?null:frost(ready);
             h.handler.post(()->{
                 if(closed||job!=generation||ready==null)return;
-                prior=h.reduceMotion||ready.getWidth()>1920?null:image;
-                image=ready;frost=blurred;shown=id;changedAt=SystemClock.uptimeMillis();
+                prior=h.reduceMotion||!h.active?null:previous;
+                previousId=prior==null?-1:shown;
+                image=ready;frost=blurred;shown=id;
+                dissolve.begin(SystemClock.uptimeMillis(),prior==null?0:duration);
                 sync();h.refresh();
             });
         });
@@ -241,7 +282,7 @@ final class Wallpapers {
             generation++;target=shown=-1;image=null;
         }
     }
-    void close(){closed=true;cancelPreview();generation++;removeSurface();worker.shutdownNow();prior=image=frost=null;}
+    void close(){closed=true;cancelPreview();h.handler.removeCallbacks(nextPhoto);generation++;removeSurface();worker.shutdownNow();prior=image=frost=null;}
     String diagnostic(){
         return (shown+1)+"/"+(image==null?"idle":image.getWidth()+"x"+image.getHeight())+
             "/"+(surface==null?"ui":surface.size)+"/"+interval+"/"+onHome+"/"+(delay>0)+"/"+delay+"/"+brightness;
@@ -252,6 +293,8 @@ final class Wallpapers {
     private final class AmbientSurface extends SurfaceView implements SurfaceHolder.Callback {
         Bitmap last;
         long minute=-1;
+        boolean animating;
+        final Runnable frame=this::repaint;
         String size="starting";
         AmbientSurface(){
             super(h);
@@ -261,17 +304,19 @@ final class Wallpapers {
         }
         @Override public void surfaceCreated(SurfaceHolder holder){repaint();}
         @Override public void surfaceChanged(SurfaceHolder holder,int format,int w,int ht){last=null;repaint();}
-        @Override public void surfaceDestroyed(SurfaceHolder holder){last=null;}
+        @Override public void surfaceDestroyed(SurfaceHolder holder){removeCallbacks(frame);last=null;}
         void repaint(){
             long m=System.currentTimeMillis()/60000;
-            if(surface!=this||last==image&&minute==m||!getHolder().getSurface().isValid())return;
+            if(surface!=this||last==image&&minute==m&&!animating||!getHolder().getSurface().isValid())return;
+            removeCallbacks(frame);
             try{
                 Canvas c=getHolder().getSurface().lockHardwareCanvas();
                 try{
                     if(c.getWidth()<3840||c.getHeight()<2160)throw new IllegalStateException("Surface too small");
-                    h.screen.drawAmbientSurface(c);
+                    animating=h.screen.drawAmbientSurface(c);
                     size=c.getWidth()+"x"+c.getHeight();last=image;minute=m;
                 }finally{getHolder().getSurface().unlockCanvasAndPost(c);}
+                if(animating)postOnAnimation(frame);
             }catch(RuntimeException|OutOfMemoryError error){
                 failedSurface=true;
                 h.handler.post(()->{if(surface==this){removeSurface();h.refresh();}});

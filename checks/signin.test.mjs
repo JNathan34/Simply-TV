@@ -19,6 +19,12 @@ test('public disclosure pages work without credentials and cannot receive sign-i
     const content=await r.text()
     assert.match(content,/Privacy policy/)
     assert.match(content,/Google Drive/)
+    assert.match(content,/watchlist and likes/i)
+    if(path==='/privacy'){
+      assert.match(content,/Simply TV Library/)
+      assert.match(content,/Sync watchlist and likes/)
+      assert.match(content,/delete .*Simply TV layout\.json/)
+    }
     assert.doesNotMatch(content,/<(?:form|input|script)|local-fake|test-id/i)
     assert.equal(await (await worker.fetch(new Request(url,{method:'HEAD'}),env)).text(),'')
     assert.equal((await worker.fetch(new Request(url+'?access_token=discard'),env)).status,404)

@@ -49,7 +49,49 @@ internal static class Program
         foreach(string value in new[]{"ADD bbc other","ADD bbc nonce\r","ADD bbc nonce; id","ADD plex nonce",
             "ADD spotify nonce","ADD uk.co.bbc.iplayer nonce","ADD fake nonce","ADD youtube nonce","SWITCH nonce"})
             if(Catalogue.Match(value,"nonce",offers)!=null)return 5;
-        Console.WriteLine("Pairing, local addresses, fixed viewer targets and the TV app allowlist passed.");
+        string script=Bridge.HomeCommand(p.Second);
+        if(p.RemoteHome||!script.Contains("= \"12\"")||script.Contains('\r')||
+            !script.Contains("Vendor_0171_Product_0421.kl")||!script.Contains("echo OPEN")||
+            !script.Contains("1 172")||!script.Contains("armeabi-v7a"))return 6;
+        if(p.MainHome||!Bridge.HomeCommand(0).Contains("= \"0\""))return 7;
+        foreach(int id in new[]{-1,1,9,30000}){
+            try{Bridge.HomeCommand(id);return 7;}catch(InvalidDataException){}
+        }
+        string nonce=Guid.NewGuid().ToString("N");
+        foreach(int from in new[]{0,12}){
+            int to=p.Other(from);
+            string command=Bridge.Handoff(p,from,nonce);
+            if(!command.Contains($"am switch-user {to}")||!command.Contains($"am start --user {to} ")||
+                !command.Contains("--es viewer_ticket "+nonce)||Bridge.Handoff(p,from,null).Contains("viewer_ticket"))return 11;
+            foreach(bool choose in new[]{false,true}){
+                string relay=Bridge.Relay(p,from,nonce,choose);
+                string uri="content://uk.plexpoint.tvhome.viewers/"+(choose?"choice":"cards")+"/"+nonce;
+                if(!relay.Contains($"content read --user {(choose?from:to)} --uri {uri} | content write --user {(choose?to:from)} --uri {uri} >/dev/null")||
+                   relay.Contains($"/ready/{nonce}")!=choose)return 8;
+            }
+        }
+        foreach(string value in new[]{nonce+"\n","x",nonce+";id",nonce[..30]+"XX"}){
+            try{Bridge.Relay(p,0,value,true);return 9;}catch(InvalidDataException){}
+            try{Bridge.Handoff(p,0,value);return 12;}catch(InvalidDataException){}
+        }
+        try{Bridge.Relay(p,8,nonce,true);return 10;}catch(InvalidDataException){}
+        const string n="0123456789abcdef0123456789abcdef",tag="ffF9mBokxa-7ueU0EXFUy_7kok0ewA5df6chOJIY-O4";
+        string[] local=Catalogue.Inventory(sample+"\norg.example.tv/.TV\norg.example.tv/.TV\norg.invalid/.TV",
+            "package:org.example.tv  installer=com.amazon.venezia\npackage:org.invalid installer=null\n"+
+            "package:org.not.available installer=com.amazon.venezia\npackage:com.fake.unknown installer=com.amazon.venezia.fake",
+            "package:com.plexapp.android");
+        if(!local.SequenceEqual(["air.ITVMobilePlayer","org.example.tv","uk.co.bbc.iplayer"])||
+            Catalogue.Selection("LOCAL "+tag+" "+n,n,local)!="org.example.tv"||
+            Catalogue.Selection("LOCAL "+tag+" "+nonce,nonce,local)!=null||
+            Catalogue.Selection("LOCAL "+tag+" "+n,n,[])!=null||
+            Catalogue.Selection("LOCAL org.example.tv "+n,n,local)!=null)return 13;
+        string shelf=Bridge.Shelf(p,n,local);
+        if(!shelf.Contains("content read --user 0")||!shelf.Contains("content write --user 12")||
+            !shelf.Contains("/shelf/"+n+"/"+string.Join(",",local)+" | "))return 14;
+        foreach(string item in new[]{"single","x.y/.","a.b;id","app.test\n","a.b,extra","-bad.has","a..b","x.ä"}){
+            try{Bridge.Shelf(p,n,[item]);return 15;}catch(InvalidDataException){}
+        }
+        Console.WriteLine("Pairing, local profile exchange, fixed viewer targets, Remote Home and app catalogue passed.");
         return 0;
     }
 }
@@ -62,6 +104,8 @@ internal sealed class Viewers:ApplicationContext
     readonly EventWaitHandle main=new(false,EventResetMode.AutoReset,Program.MainViewer);
     readonly EventWaitHandle stop=new(false,EventResetMode.AutoReset,Program.Stop);
     readonly Bridge bridge;
+    readonly ToolStripMenuItem remote=new("Remote Home · second viewer");
+    readonly ToolStripMenuItem primary=new("Remote Home · main viewer");
     readonly System.Windows.Forms.Timer signals=new(){Interval=600};
     CancellationTokenSource? waiting;
     string next="";
@@ -74,6 +118,24 @@ internal sealed class Viewers:ApplicationContext
         menu.Items.Add(status);menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Open Simply TV",null,(_,_)=>Enqueue("open"));
         menu.Items.Add("Return to main viewer",null,(_,_)=>Enqueue("main"));
+        void AddHome(ToolStripMenuItem item,bool isMain){
+          string title=isMain?"main viewer":"second viewer";
+          item.Checked=isMain?pairing.MainHome:pairing.RemoteHome;
+          item.Click+=(_,_)=>{
+            bool enable=!item.Checked;
+            if(enable&&MessageBox.Show($"The Stick will filter the supported Fire TV remote’s buttons while the {title} is active. Only a short Home tap sends an open request to this PC. No keys are stored. Enable this shortcut?",
+                "Simply TV Viewers",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            try{
+                pairing.SaveRemote(isMain,enable);
+                item.Checked=enable;item.Text="Remote Home · "+title;
+                if(next=="")Enqueue("refresh");
+            }catch(Exception){
+                MessageBox.Show("Check the saved TV pairing and try again.","Simply TV Viewers",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            }
+          };
+          menu.Items.Add(item);
+        }
+        AddHome(primary,true);AddHome(remote,false);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Return to main and exit",null,(_,_)=>Enqueue("stop"));
         icon=new NotifyIcon{Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath)??SystemIcons.Application,
@@ -112,18 +174,31 @@ internal sealed class Viewers:ApplicationContext
                 int id=await bridge.Check();
                 if(action=="open"){Show("Opening Simply TV…");await bridge.Open(id);}
                 if(next!="")continue;
-                bool change;
+                Bridge.Pick? change;
+                ToolStripMenuItem currentRemote=id==0?primary:remote;
+                string remoteLabel="Remote Home · "+(id==0?"main viewer":"second viewer");
                 using(var c=new CancellationTokenSource()){
                     waiting=c;
+                    Task listener=Task.CompletedTask;
                     try{
+                        if(currentRemote.Checked){
+                            currentRemote.Text=remoteLabel+" · waiting";
+                            listener=bridge.ListenHome(id,active=>{
+                                if(!c.IsCancellationRequested)currentRemote.Text=remoteLabel+(active?" · ready":" · waiting");
+                            },c.Token);
+                        }
                         change=await bridge.Wait(id,()=>{
                             Show(id==0?"Main viewer connected":"Second viewer connected");
                         },c.Token);
-                    }finally{waiting=null;}
+                    }finally{
+                        c.Cancel();waiting=null;
+                        await listener;
+                        currentRemote.Text=remoteLabel;
+                    }
                 }
-                if(change&&next==""){
+                if(change!=null&&next==""){
                     Show(id==0?"Opening second viewer…":"Returning to main viewer…");
-                    await bridge.Switch(id);
+                    await bridge.Switch(id,change);
                 }
             }catch(OperationCanceledException)when(next!=""){continue;}
             catch(Exception err){

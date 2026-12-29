@@ -55,9 +55,21 @@ final class ProfileApps {
         list.sort((a,b)->h.all.get(a).name.compareToIgnoreCase(h.all.get(b).name));
         return list;
     }
+    ArrayList<String> optionalApps(){
+        ArrayList<String> list=installed();
+        list.removeIf(StoreData::shop);
+        return list;
+    }
+    String store(){
+        return h.all.containsKey(StoreData.AMAZON)?StoreData.AMAZON:
+            h.all.containsKey(StoreData.PLAY)?StoreData.PLAY:"";
+    }
     void load(){
         migrateSelection();
         selected.clear();selected.addAll(h.pref.getStringSet(key("appsSelected"),Collections.emptySet()));
+        // Treat stores as device features, including for profiles and backups
+        // created before they became permanent. Keep the empty-profile prompt.
+        selected.removeIf(StoreData::shop);
         empty=Collections.disjoint(selected,h.all.keySet());
         h.unpinned.clear();h.unpinned.addAll(h.pref.getStringSet(key("homeUnpinned"),Collections.emptySet()));
         ArrayList<String> preferred=new ArrayList<>(Arrays.asList(h.pref.getString(key("fav"),Home.INITIAL).split(",")));
@@ -72,7 +84,7 @@ final class ProfileApps {
         if(h.panels.mode!=Panels.QUICK_EDIT)h.panels.dashboard.layout=null;
     }
     boolean empty(){return empty;}
-    boolean visible(String id){return selected.contains(id)&&h.all.containsKey(id);}
+    boolean visible(String id){return (StoreData.shop(id)||selected.contains(id))&&h.all.containsKey(id);}
     boolean showPlex(){
         return visible(Home.PLEX)||visible(Home.PLEZY);
     }
@@ -118,6 +130,7 @@ final class ProfileApps {
     }
     void choose(Collection<String> ids){
         Set<String> wanted=new LinkedHashSet<>(ids);
+        wanted.removeIf(StoreData::shop);
         h.pref.edit().putStringSet(key("appsSelected"),wanted).apply();
         load();
         // A deselected service must disappear from search, spotlight and
@@ -128,7 +141,7 @@ final class ProfileApps {
         h.loaded();h.services.refresh();
     }
     void toggle(String id){
-        if(!h.all.containsKey(id))return;
+        if(!h.all.containsKey(id)||StoreData.shop(id))return;
         Set<String> wanted=new LinkedHashSet<>(selected);
         if(!wanted.remove(id))wanted.add(id);
         choose(wanted);
@@ -141,14 +154,15 @@ final class ProfileApps {
     void menu(Panels p){
         p.heading="Apps on this profile";
         p.sub="Choose apps for Home, Apps and Library. Other profiles stay the same.";
-        if(!h.all.isEmpty()){
-            boolean all=selected.containsAll(h.all.keySet());
-            p.option(all?"Clear selection":"Select all",()->choose(all?Collections.emptySet():h.all.keySet()));
+        ArrayList<String> options=optionalApps();
+        if(!options.isEmpty()){
+            boolean all=selected.containsAll(options);
+            p.option(all?"Clear selection":"Select all",()->choose(all?Collections.emptySet():options));
             p.icon(all?"hide":"check");
         }
-        for(String id:installed()){
+        for(String id:options){
             p.toggle(h.all.get(id).name,visible(id),()->toggle(id));p.appIcon(id);
         }
-        if(p.rows.isEmpty()){p.sub="No apps available.";p.option("Back",p::previous);p.icon("left");}
+        if(p.rows.isEmpty()){p.sub="No other apps installed.";p.option("Back",p::previous);p.icon("left");}
     }
 }

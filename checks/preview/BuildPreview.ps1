@@ -17,32 +17,51 @@ $sources=foreach($source in Get-ChildItem -LiteralPath $root -Filter '*.java' -F
     $text=Get-Content -LiteralPath $source.FullName -Raw
     switch($source.Name){
         'Home.java' {
-            $text=$text.Replace('checkPair(getIntent());lib.restore();tube.restore();','Showcase.load(this);')
+            $text=$text.Replace('checkPair(getIntent());readViewerIntent(getIntent());','')
+            $text=$text.Replace('lib.restore();tube.restore();','Showcase.load(this);')
             $text=$text.Replace('welcome=new Welcome(this);','pref.edit().putBoolean("welcome.pending",getIntent().getBooleanExtra("show_setup",false)).apply(); welcome=new Welcome(this);')
             $text=$text.Replace('boolean changed=!all.equals(previous);','all.keySet().retainAll(Arrays.asList(INITIAL.split(",")));boolean changed=!all.equals(previous);')
             if($DemoApps){
                 $text=$text.Replace('App(ResolveInfo info){','App(String key,String label,Drawable tile){pkg=real=key;name=label;icon=tile;tvEntry=true;} App(ResolveInfo info){')
                 $text=$text.Replace('all.keySet().retainAll(Arrays.asList(INITIAL.split(",")));','Showcase.apps(this);')
             }
-            $text=$text.Replace('if(lib.linked()&&(lastSync','if(false&&(lastSync')
+            $text=$text.Replace('if(!simple&&lib.linked()&&(lastSync','if(false&&(lastSync')
+            # Offline sample bitmaps only exist in this Activity's cache.
+            # No web source exists to re-fetch them after a brief pause.
+            $text=$text.Replace('art.lowMemory();wallpapers.trim();','wallpapers.trim();')
             $text=$text.Replace('if(!overlay()&&lastMinute!=minute)','if(false)')
             $text=$text.Replace('if(showSpotlight&&rotate&&page', 'if(false&&showSpotlight&&rotate&&page')
             $text=$text.Replace('notifyReady=true','notifyReady=false')
             $text=$text.Replace('+" queryRevision="','+" entryTest="+panels.devices.eyeFocused+"/"+panels.devices.revealPassword+"/"+panels.devices.input.query.isEmpty()+" queryRevision="')
-            $text=$text.Replace('super.onNewIntent(i);checkPair(i);','super.onNewIntent(i);')
-            $text=$text.Replace('if(LIVE.equals(pkg)){live();return;}','if(StoreData.shop(pkg)){toast("Offline preview");return;}if(LIVE.equals(pkg)){live();return;}')
+            $text=$text.Replace('screen.skipIntro();checkPair(i);','screen.skipIntro();')
+            $text=$text.Replace('private void launchNow(String pkg){','private void launchNow(String pkg){if(screen!=null){toast("Offline preview");return;}')
+            $text=$text.Replace('boolean open(Intent intent){','boolean open(Intent intent){if(screen!=null){toast("Offline preview");return false;}')
             $text=$text.Replace('Showcase.load(this);','if(!getIntent().getBooleanExtra("show_setup",false))Showcase.load(this);if(getIntent().getBooleanExtra("show_prompt",false))panels.open(Panels.PROMPT);')
             if(!$text.Contains('Showcase.load(this);')){throw 'Missing preview data entry point.'}
+            if(!$text.Contains('if(screen!=null){toast("Offline preview");return;}')){throw 'Missing app launch guard.'}
         }
         'Welcome.java' {
             $text=$text.Replace('&&h.accounts.ids().isEmpty())open(false);',')open(false);')
         }
         'SetupStore.java' {
+            if($DemoApps){
+                $text=$text.Replace('void draw(Screen s,String pkg,','boolean ready(String pkg){return marks.containsKey(pkg);} void draw(Screen s,String pkg,')
+            }
             # Render the Fire TV picker without ever opening a real store.
             $text=$text.Replace('boolean play=enabled(StoreData.PLAY);','boolean play=false;')
             $text=$text.Replace('amazon=enabled(StoreData.AMAZON)&&(h.panels.devices.accessPanel.fire||!play);','amazon=true;')
             if(!$text.Contains('Intent target=listing(pkg,search);')){throw 'Missing preview store guard.'}
             $text=$text.Replace('Intent target=listing(pkg,search);','if(h!=null)return false; Intent target=listing(pkg,search);')
+        }
+        'Screen.java' {
+            if($DemoApps){
+                $text=$text.Replace('void appImage(String pkg,float x,float y,float w,float ht,float radius){',
+                    'void appImage(String pkg,float x,float y,float w,float ht,float radius){
+                        if(Showcase.banners!=null&&Showcase.banners.ready(pkg)){
+                            Showcase.banners.draw(this,pkg,x,y,w,ht,radius);return;
+                        }')
+                if(!$text.Contains('Showcase.banners.draw')){throw 'Missing preview banner renderer.'}
+            }
         }
         'YouTubeFeed.java' {
             $text=$text.Replace('return visible()&&h.accounts.linked()&&h.pref.contains(key("grant"));','return visible()&&h.accounts.linked()&&!subscriptions.isEmpty();')
@@ -53,6 +72,10 @@ $sources=foreach($source in Get-ChildItem -LiteralPath $root -Filter '*.java' -F
             $text=$text.Replace('String link=tv.connection();','String link="Wi-Fi connected";')
             $text=$text.Replace('devices.nearby.networkStatus(link)','"Connected"').Replace('devices.nearby.bluetoothStatus()','"Connected"')
             $text=$text.Replace('android.provider.Settings.Global.getInt(h.getContentResolver(),android.provider.Settings.Global.ADB_ENABLED,0)==1','true')
+        }
+        'QuickSettings.java' {
+            $text=$text.Replace('String link=p.tv.connection();','String link="Wi-Fi connected";')
+            $text=$text.Replace('p.devices.nearby.networkStatus(link)','"Connected"').Replace('p.devices.nearby.bluetoothStatus()','"Connected"')
         }
         'Wallpapers.java' {
             if($SurfaceTest){$text=$text.Replace('return mode.getPhysicalWidth()>=3840&&mode.getPhysicalHeight()>=2160;', 'return true;')}
@@ -72,7 +95,8 @@ if($code -notmatch '^[1-9][0-9]*$' -or $name -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$
 & "$bt\aapt2.exe" link -I $api --manifest "$PSScriptRoot\AndroidManifest.xml" --version-code $code --version-name $name -o "$out\raw.apk" "$out\res.zip"
 if($DemoApps){
     $fixture=Get-Content -LiteralPath "$PSScriptRoot\Showcase.java" -Raw
-    $fixture=$fixture.Replace('static void load(Home h){','static void apps(Home h){
+    $fixture=$fixture.Replace('static void load(Home h){','static SetupStore banners;
+    static void apps(Home h){
         h.all.clear();
         for(String id:Home.INITIAL.split(",")){
             if(StoreData.AMAZON.equals(id)){h.all.put(id,h.new App(id,"Appstore",null));continue;}
@@ -84,7 +108,8 @@ if($DemoApps){
             }
         }
     }
-    static void load(Home h){')
+    static void load(Home h){
+        banners=new SetupStore(h);banners.open();')
     $sources=$sources[0..($sources.Length-2)]
     Set-Content -LiteralPath "$out\src\Showcase.java" -Value $fixture -Encoding utf8
     $sources+="$out\src\Showcase.java"

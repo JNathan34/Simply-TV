@@ -21,7 +21,21 @@ With Drive access, automatic backup starts after first setup on an account with 
 
 When you set up another TV, choose the same Google account. Restoring a layout updates only the active profile. The layout includes selected apps, favourites, app order, Simple mode, wallpaper, top tabs and rows. Quick Settings pins, weather, PINs and recent app activity stay on each TV. If you skip an existing backup, automatic saves stay paused on this TV so it won’t replace the old layout.
 
-Open **Settings → Accounts & sign-in → Layout backup** to back up now, restore, pause changes, reconnect or disconnect. To erase the cloud copy, turn off automatic saves on your TVs and delete the file in My Drive. Removing a TV profile clears its local connection.
+Open **Settings → Accounts & sign-in → Google Drive** to back up now, restore, pause changes, reconnect or disconnect. Removing a TV profile clears its local connection.
+
+## Sync your watchlist and likes
+
+1. Sign in to Simply TV with the same Google account on each TV and allow Drive access. Each viewer should use their own Google account.
+2. Open a film or a show and choose **Watchlist**, **Like**, or both. They work independently. Open **Library** on the other TV. For a Plex title, connect the same Plex server there and enable the service on that profile.
+3. To check immediately, go to **Settings → Accounts & sign-in → Google Drive → Sync Library now**. You can turn **Sync watchlist and likes** off separately from **Automatic layout backup**.
+
+[![Google Drive controls with Library sync enabled](images/library-sync.png)](images/library-sync.png)
+
+Library sync runs after edits, when you return to Simply TV and while you browse Library. It works even if you skip restoring the layout. Existing local saves merge on the first sync. Offline changes wait for the connection to return. The most recent change to each choice wins. If two edits have exactly the same time, removal wins. Keep the TVs’ clocks accurate.
+
+Each TV that writes changes uses its own private file named **Simply TV Library** followed by a short random code and **.json**. This lets two TVs edit different titles without replacing each other’s lists. All matching files belong in the same Google Drive. Avoid copying, sharing or modifying them. Guest activity, playback progress, searches and device-only preview links stay local. Disconnecting Plex removes its titles from this TV’s lists. Reconnecting the same server brings back the choices in Drive. Simply TV does not edit your watchlist or likes inside Plex or YouTube.
+
+Turning Library sync off pauses transfers on that profile and TV. Edits made while paused sync when you turn it back on. To remove cloud data, [stop syncing on all TVs and remove the files from My Drive](../PRIVACY.md).
 
 ## Optional YouTube connection
 
@@ -35,7 +49,7 @@ The YouTube row shows uploads from your subscriptions. For YouTube’s own recom
 
 - **Expired code** — Go back and request a new one. Confirm only the code on your current TV.
 - **Account blocked** — Check for a managed account restriction. Google applies [limits on unverified permissions](https://support.google.com/cloud/answer/7454865). If Google blocks a permission, leave that feature off.
-- **No backup** — Check the correct account is selected, Drive access was approved, the file is private, and both devices use the same Google project. Open **Layout backup → Restore from Drive**.
+- **No backup** — Check the correct account is selected, Drive access was approved, the file is private, and both devices use the same Google project. Open **Google Drive → Restore layout from Drive**.
 - **Missing YouTube history** — Google’s API [doesn’t expose the live watch-history playlist](https://developers.google.com/youtube/v3/docs/playlistItems/list) or [the YouTube Home feed](https://developers.google.com/youtube/v3/docs/activities/list). Simply TV uses local opens and recent uploads from connected channels.
 - **No global YouTube search results** — The optional search key below is for searching the wider YouTube catalogue. Local results and connected uploads are separate.
 

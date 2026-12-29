@@ -231,7 +231,7 @@ final class GoogleLogin {
                         boolean videos="home".equals(feature)&&!refresh.isEmpty()&&YouTubeData.readOnly(approved);
                         String grant=consent||videos?auth.grant(home,who.getString("id"),refresh):"";
                         if(existing&&!consent){
-                            fail(job,"Allow access to the Simply TV layout file to back up your layout.");return;
+                            fail(job,"Allow Drive access to sync your Simply TV layout, watchlist and likes.");return;
                         }
                         byte[] profile=who.toString().getBytes(StandardCharsets.UTF_8);
                         if(job!=serial)return;

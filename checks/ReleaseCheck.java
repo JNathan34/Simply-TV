@@ -284,6 +284,21 @@ final class ReleaseCheck {
             try{PlexLink.auth(bad);}catch(IllegalArgumentException ok){rejected=true;}
             check(rejected,"reject malformed Plex code");
         }
+        SessionPolicy.SaverFade fade=new SessionPolicy.SaverFade();
+        check(fade.opacity(90)==0,"normal page starts fully visible");
+        fade.target(true,false,100);
+        check(fade.opacity(100)==0&&fade.opacity(370)==.5f&&fade.opacity(640)==1,"smooth saver entry");
+        fade.target(false,false,800);
+        check(fade.opacity(800)==1&&fade.opacity(960)==.5f&&fade.opacity(1120)==0,"smooth saver return");
+        fade.target(true,false,1400);
+        float interrupted=fade.opacity(1560);
+        fade.target(false,false,1560);
+        check(interrupted>0&&interrupted<1&&fade.opacity(1560)==interrupted&&fade.opacity(1680)==0,
+            "early dismissal reverses without a flash");
+        fade.target(true,true,1800);
+        check(fade.opacity(1800)==1,"reduced-motion saver");
+        fade.target(false,true,1900);
+        check(fade.opacity(1900)==0,"reduced-motion exit");
         check(SessionPolicy.bootIntro(9,10,35000),"one animation at power on");
         check(!SessionPolicy.bootIntro(-1,10,35000)&&!SessionPolicy.bootIntro(10,10,35001),"install and Home stay instant");
         check(!SessionPolicy.bootIntro(9,10,180000)&&!SessionPolicy.bootIntro(9,-1,1000),"late start or inaccessible boot marker");
@@ -303,6 +318,22 @@ final class ReleaseCheck {
         check(SessionPolicy.ownsIdle(true,true,30,false,false),"long custom timers take precedence");
         check(SessionPolicy.ownsIdle(true,true,0,true,false),"manual screensaver stays visible");
         check(SessionPolicy.ownsIdle(true,true,0,false,true),"codes stay visible while waiting");
+        SessionPolicy.PhotoFade photo=new SessionPolicy.PhotoFade();
+        check(photo.amount(0)==1,"no stray initial blend");
+        for(int duration:new int[]{SessionPolicy.PhotoFade.AUTO,SessionPolicy.PhotoFade.MANUAL,SessionPolicy.PhotoFade.PREVIEW}){
+            photo.begin(100,duration);
+            float last=0;
+            for(int i=0;i<=duration;i+=10){
+                float a=photo.amount(100+i);
+                check(a>=last&&a<=1&&Math.abs(a+photo.amount(100+duration-i)-1)<.0001f,"bounded symmetric blend");
+                last=a;
+            }
+            check(photo.amount(99)==0&&photo.amount(100+duration)==1&&photo.amount(100+duration/2)==.5f,"photo endpoints");
+            long next=100+duration/3;
+            float before=photo.amount(next);
+            long remaining=photo.hurry(next);
+            check(Math.abs(photo.amount(next)-before)<.005f&&remaining<=260&&photo.amount(next+remaining)==1,"smooth quick skip");
+        }
         SessionPolicy.Battery battery=new SessionPolicy.Battery();
         check(battery.accept(84,0)==84,"first remote reading");
         for(int i=1;i<=40;i++)check(battery.accept(i%2==1?85:84,i*2000L)==84,"ignore one-point bounce");

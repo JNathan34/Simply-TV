@@ -20,6 +20,8 @@ Get-ChildItem -LiteralPath $classesDir -Filter '*.class' -File -Recurse | Remove
 $papers=Get-ChildItem -LiteralPath assets/wallpapers -Filter '*.jpg' -File | ForEach-Object {"assets/wallpapers/"+$_.Name}
 $streaming=Get-ChildItem -LiteralPath assets/setup -Filter '*.webp' -File | Sort-Object Name | ForEach-Object {"assets/setup/"+$_.Name}
 if($streaming.Count -ne 15){throw 'Expected 15 app marks for TV setup.'}
+# Plezy can also be offered locally before it is installed in a second user.
+$streaming+='assets/catalogue/plezy.webp'
 & "$j\jar.exe" uf0 build/raw.apk assets/phone.html assets/GoogleSans.ttf assets/google-sign-in-light.png assets/google-sign-in-dark.png assets/GoogleSans-OFL.txt assets/Symbols.ttf assets/MaterialSymbols-Apache-2.0.txt assets/badges/iplayer.webp assets/badges/prime.webp assets/badges/netflix.webp assets/badges/spotify.webp assets/ZXing-Apache-2.0.txt assets/sounds/move.wav assets/sounds/select.wav assets/sounds/back.wav @streaming @papers -C build classes.dex
 # D8 translates class files only. Preserve OkHttp's public suffix data and licence notice.
 Push-Location build
@@ -29,6 +31,7 @@ try {
 } finally { Pop-Location }
 $entries=& "$j\jar.exe" tf build/raw.apk
 if ($papers.Count -ne 8 -or ($papers | Where-Object {$_ -notin $entries})) { throw 'Invalid wallpaper packaging.' }
+if ($streaming | Where-Object {$_ -notin $entries}) { throw 'Missing setup artwork.' }
 if ('okhttp3/internal/publicsuffix/publicsuffixes.gz' -notin $entries) {throw 'Missing OkHttp resource.'}
 & "$bt\zipalign.exe" -f 4 build/raw.apk build/aligned.apk
 Protect-SimplyPackage build/aligned.apk build/Simply-TV.apk

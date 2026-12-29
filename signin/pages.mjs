@@ -6,16 +6,19 @@ const home = `
 <a class="action" href="${repo}/releases/latest">Get Simply TV</a>
 <h2>Sign in on your TV</h2>
 <p>Open Simply TV and choose <strong>Sign in with Google</strong>. Scan the QR code with your phone and enter the code on Google’s own page. Only enter a code you requested on a TV you control.</p>
-<p>Google supplies your name and photo. With your permission, Simply TV backs up your layout to <strong>Simply TV layout.json</strong> in Google Drive. You can also approve read-only YouTube access during sign-in to see uploads from your subscriptions.</p>
+<p>Google supplies your name and photo. With Google Drive access, Simply TV backs up your layout and syncs your watchlist and likes with your other TVs. You can also approve read-only YouTube access to see uploads from your subscriptions.</p>
 <p>Prefer to keep things local? Choose <strong>Continue as guest</strong>. You can sign in later from your profile.</p>
 `
 const privacy = `
 <h1>Privacy policy</h1>
-<p class="lead">You can use Simply TV as a guest. Google sign-in, layout backup and YouTube are optional.</p>
+<p class="lead">You can use Simply TV as a guest. Google sign-in, Google Drive sync and YouTube are optional.</p>
 <h2>Your Google profile</h2>
 <p>When you approve sign-in, Simply TV uses a Google account identifier to match your TV profile. Your display name and picture appear on the device. People using this TV may see them. A PIN can limit access to the profile inside Simply TV.</p>
 <h2>Layout backup</h2>
 <p>With your consent, the TV saves your chosen wallpaper, tabs, app IDs, favourites, apps unpinned from Home, home and library rows, display and navigation preferences to <strong>Simply TV layout.json</strong> in My Drive. Google grants access to individual files created or opened with the app. Simply TV looks for its own backup using a private app marker. It does not request access to your entire Drive. Keep the file private. If the TV detects a shared file, it stops syncing. A new TV asks before restoring. Backups exclude viewing history, sign-ins, PINs, passwords and network details.</p>
+<h2>Watchlist and likes</h2>
+<p>With Drive permission, Library sync runs automatically for your Google profile. It merges existing watchlist and liked titles, additions and removals with your other TVs. The TV writes a private <strong>Simply TV Library</strong> JSON file in My Drive with a random suffix for each installation that makes changes. Sign in with the same Google account on each TV to see your lists. Use different Google accounts for different people.</p>
+<p>Library files contain title and service identifiers, display information, artwork references, hashed account and Plex server identifiers, a random installation identifier and dated choices. A removal leaves a dated identifier so it can sync. Another TV’s file may still contain the older entry. They exclude viewing progress, searches, playback history, passwords, PINs, server addresses and tokens. Device-only previews and Guest choices stay on the TV. Keep these files private.</p>
 <h2>YouTube</h2>
 <p>You can authorise YouTube during Google sign-in or add access later. Simply TV uses YouTube API Services to read your subscriptions and recent uploads. The TV refreshes cached subscriptions after 24 hours when connected. Recent opens from this launcher stay on the device for up to 29 days if enabled. Channel order, your choices, likes and recent opens in Simply TV help rank the videos shown. Other viewers using this profile can see those rows. YouTube’s <a href="https://www.youtube.com/t/terms">terms</a> and <a href="https://policies.google.com/privacy">Google’s privacy policy</a> apply.</p>
 <h2>Optional weather</h2>
@@ -24,7 +27,8 @@ const privacy = `
 <p>Google handles your password. For the official TV client, Cloudflare runs our sign-in service and processes network information including your IP address to limit requests. The service passes codes and tokens between your TV and Google in memory over HTTPS. It does not store them. The TV contacts Google directly for your profile, Drive files and subscriptions. Saved access credentials are encrypted with Android Keystore. Profile information and preferences stay in the app’s private storage.</p>
 <p>Simply TV only uses this data to provide the features you choose. We do not sell Google user data, use it for advertising or train AI models with it. Our use and transfer of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
 <h2>Your controls</h2>
-<p>Under <strong>Settings → Accounts &amp; sign-in</strong>, use <strong>Your services → YouTube subscriptions</strong> to disconnect YouTube. Use <strong>Layout backup</strong> to pause backup or disconnect Drive. Remove a profile to clear its local sign-in and data. Use <strong>System → Factory reset Simply TV</strong> to clear all local profiles and caches. To remove the backup, turn off automatic backup on your TVs and delete <strong>Simply TV layout.json</strong> in Google Drive. Revoke Google permissions in <a href="https://myaccount.google.com/connections">Google Account connections</a>.</p>
+<p>Under <strong>Settings → Accounts &amp; sign-in</strong>, open <strong>Your services → YouTube</strong> to disconnect YouTube. In <strong>Google Drive</strong>, turn off <strong>Automatic layout backup</strong> and <strong>Sync watchlist and likes</strong> separately or disconnect Drive. Changes made while Library sync is paused stay on this TV until you resume.</p>
+<p>Remove a profile to clear its local sign-in and data. Use <strong>System → Factory reset Simply TV</strong> to clear all local profiles and caches. To erase cloud copies, pause syncing on all your TVs, then delete <strong>Simply TV layout.json</strong> and every <strong>Simply TV Library</strong> file in My Drive. You can revoke access in <a href="https://myaccount.google.com/connections">Google Account connections</a>.</p>
 <p>Read the <a href="${repo}/blob/main/PRIVACY.md">full device privacy guide</a> for Plex, the Home helper, updates, other services and local controls. Contact Jacob Nathan using the support address on the Google consent screen. Never send a code, password or token.</p>
 `
 

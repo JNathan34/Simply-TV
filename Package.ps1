@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 [CmdletBinding()]
-param([switch]$UseBuild,[string]$Tour)
+param([switch]$UseBuild,[string]$Tour,[switch]$IncludeViewers)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Set-Location -LiteralPath $PSScriptRoot
@@ -11,6 +11,9 @@ if (-not $UseBuild) {
     ./Build.ps1
     ./BuildHelper.ps1
     dotnet publish installer/Simply-TV-Setup.csproj -c Release -r win-x64 -o build/installer --verbosity quiet
+    if ($IncludeViewers) {
+        dotnet publish viewers/Simply-TV-Viewers.csproj -c Release -r win-x64 -o build/viewers --verbosity quiet
+    }
 }
 . "$PSScriptRoot/Dependencies.ps1"
 Set-SimplyAndroidTools
@@ -19,6 +22,7 @@ $exe = Join-Path $PSScriptRoot 'build/installer/Simply-TV-Setup.exe'
 $main = Join-Path $PSScriptRoot 'build/Simply-TV.apk'
 $helper = Join-Path $PSScriptRoot 'build/key/Simply-TV-Home-Button.apk'
 $expected = @('Simply-TV.apk','Simply-TV-Home-Button.apk','Simply-TV-Setup.exe','Simply-TV-Portable.zip','Simply-TV-update.json')
+if ($IncludeViewers) { $expected += 'Simply-TV-Viewers.zip' }
 if ($Tour) {
     $video = Get-Item -LiteralPath $Tour
     if ($video.Extension -ne '.mp4' -or !$video.Length) {throw 'Specify a reviewed MP4 of the TV interface.'}
@@ -127,17 +131,36 @@ foreach ($file in 'INSTALL.md','NOTICE.md','PRIVACY.md') {
     }
 }
 $inner=@('Simply-TV.apk','Simply-TV-Home-Button.apk','setup.sh','INSTALL.md','START-HERE.txt','NOTICE.md','PRIVACY.md')
-Write-SimplyChecksums $stage.FullName $inner
-$bundle=Join-Path $out 'Simply-TV-Portable.zip'
-$stream=[IO.File]::Open($bundle,[IO.FileMode]::Create)
-try{
-    $zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Create)
+function Write-SimplyArchive([string]$Folder,[string]$Name,[string[]]$Files) {
+    Write-SimplyChecksums $Folder $Files
+    $stream=[IO.File]::Open((Join-Path $out $Name),[IO.FileMode]::Create)
     try{
-        foreach($name in ($inner + 'SHA256SUMS.txt')){
-            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $stage.FullName $name),$name) | Out-Null
-        }
-    }finally{$zip.Dispose()}
-}finally{$stream.Dispose()}
+        $zip=[IO.Compression.ZipArchive]::new($stream,[IO.Compression.ZipArchiveMode]::Create)
+        try{
+            foreach($file in ($Files + 'SHA256SUMS.txt')){
+                [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,(Join-Path $Folder $file),$file) | Out-Null
+            }
+        }finally{$zip.Dispose()}
+    }finally{$stream.Dispose()}
+}
+Write-SimplyArchive $stage.FullName 'Simply-TV-Portable.zip' $inner
+if($IncludeViewers){
+    # Never archive the controller's working directory or anything from its pairing folder.
+    $controller=Get-Item -LiteralPath 'build/viewers/Simply-TV-Viewers.exe'
+    if($controller.VersionInfo.ProductVersion.Split('+')[0] -ne $update.version){throw 'Viewers and the launcher must be the same version.'}
+    $test=Start-Process -FilePath $controller.FullName -WindowStyle Hidden -Wait -PassThru -ArgumentList '--self-test'
+    if($test.ExitCode){throw "Viewers self-test failed ($($test.ExitCode))."}
+    $bundle=New-Item -ItemType Directory -Path (Join-Path $stage.FullName 'viewers')
+    Copy-Item -LiteralPath $controller.FullName,'viewers/Pair-Viewers.ps1','viewers/switch.png' -Destination $bundle.FullName
+    $readme=Get-Content -Raw -LiteralPath 'viewers/README.md'
+    $readme=$readme.Replace('../docs/INSTALL.md',($docs+'INSTALL.md')).Replace('../PRIVACY.md','PRIVACY.md')
+    $readme=$readme.Replace('../docs/images/', $images)
+    Write-SimplyText (Join-Path $bundle.FullName 'README.md') $readme
+    $privacy=Get-Content -Raw -LiteralPath (Join-Path $stage.FullName 'PRIVACY.md')
+    $privacy=$privacy.Replace(($repo+'viewers/README.md'),'README.md')
+    Write-SimplyText (Join-Path $bundle.FullName 'PRIVACY.md') $privacy
+    Write-SimplyArchive $bundle.FullName 'Simply-TV-Viewers.zip' @('Simply-TV-Viewers.exe','Pair-Viewers.ps1','README.md','switch.png','PRIVACY.md')
+}
 Write-SimplyChecksums $out $expected
 Get-Content -LiteralPath "$out/SHA256SUMS.txt"
 Write-Output 'Packaged in build/release. No network publication performed.'

@@ -90,7 +90,7 @@ final class TvSettings {
             case 2:
                 link("person",home.accounts.name,"Switch profile",Panels.PROFILES);
                 link("person","Manage accounts","Add, protect or remove a profile",Panels.MANAGE_ACCOUNTS);
-                link("history","Layout backup",home.layouts.summary(),Panels.DRIVE);
+                link("history","Google Drive",home.layouts.summary(),Panels.DRIVE);
                 link("services","Your services","Plex, YouTube and TV guide",Panels.SOURCES);
                 link("privacy","Profiles & PIN","PIN, idle time and Guest",Panels.ACCOUNT_LOCK);break;
             case 3:

@@ -4,7 +4,7 @@
 
 1. Install the [official Simply-TV.apk](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk) with a TV download app or file manager you trust. You can also copy the signed APK from [the latest release](https://github.com/JNathan34/Simply-TV/releases/latest) to the TV. If Fire OS allows it, give just that installer permission under **My Fire TV → Developer Options → Install unknown apps**. Turn the permission off afterwards.
 2. Open **Simply TV** in Apps. Choose **Sign in with Google**, scan the QR on your phone and enter the TV code on Google’s page. Only approve a code you just requested. You can also **Continue as guest**.
-3. If there’s a saved layout, choose whether to restore it. Otherwise tick the apps you want. Press **Down** past the last row, select **Continue** and confirm any downloads in the TV’s store. Press **Back** to return to the next app. Select **Start watching**.
+3. If there’s a saved layout, choose whether to restore it. Otherwise use **Left** and **Right** to browse, then **Select** to tick each app you want. Press **Down** once, select **Continue** and confirm any downloads in the TV’s store. Press **Back** to return to the next app. Select **Start watching**.
 4. **Settings → Apps → Popular apps** reopens the catalogue. **Settings → Home screen → Run setup again** replays the guide. Updates keep your profiles and layout.
 
 The launcher runs by itself. Google sign-in, backup, app selection and updates work from the TV. The optional Fire TV **Home** redirect may require a computer for initial setup. Fire OS controls which devices allow sideloading and accessibility services.
@@ -37,7 +37,7 @@ Use the address shown on your TV. The number in the picture below is just an exa
 3. If you don’t have Android tools, Setup offers to download [Platform Tools](https://developer.android.com/tools/releases/platform-tools) directly from Google. Review the [Android SDK terms](https://developer.android.com/studio/terms) first.
 4. On the TV choose **Allow** for this computer. Only accept the connection you started. With the box ticked, Setup installs both APKs, checks their hashes, enables the helper and sends a Home press. With the box unticked, it updates only the launcher.
 5. On first launch, follow the welcome screen. **Continue as guest** works immediately. Tick the apps you want and choose **Continue**. If any need downloading, open the store when prompted, confirm **Get** or **Download**, then press **Back**. Repeat for the other apps or choose **Skip this app**. Choose **Start watching** to finish. Upgrading an existing installation keeps your layout. You can reach the same catalogue from **Settings → Apps → Popular apps**.
-6. If you chose the shortcuts, launch another app and hold **Menu (☰)** for half a second. Check the quick panel appears, press **Back** to return to the app, then press **Home**. To change its destination, open **Settings → Home screen → Home button**. Leave the helper enabled for this to work on Fire TV. You can now [choose your services](PERSONALISE.md). Turn ADB Debugging off after setup.
+6. If you chose the shortcuts, launch another app and hold **Menu (☰)** for half a second. Check the quick panel appears, press **Back** to return to the app, then press **Home**. To change its destination, open **Settings → Home screen → Home button**. Leave the helper enabled for this to work on Fire TV. You can now [choose your services](PERSONALISE.md). Turn ADB Debugging off after setup unless you use [Simply TV Viewers](https://github.com/JNathan34/Simply-TV/tree/main/viewers).
 
 <p align="center"><img src="images/setup.png" width="560" alt="Simply TV Setup showing where to enter the IP address and enable the Home shortcut"></p>
 
@@ -94,7 +94,7 @@ adb -s TV_IP:5555 shell settings put secure accessibility_enabled 1
 adb -s TV_IP:5555 shell input keyevent 3
 ```
 
-End the connection with `adb disconnect TV_IP:5555`. Turn off ADB Debugging after setup. The helper works independently of the PC.
+End the connection with `adb disconnect TV_IP:5555`. Turn off ADB Debugging after setup unless you use Simply TV Viewers. The helper works independently of the PC.
 
 ## Other Android devices
 
@@ -102,7 +102,9 @@ The launcher APK targets Android 8 or newer. On a compatible Android TV or phone
 
 Use a D-pad, keyboard or compatible controller. On a touch display, swipe like a trackpad to move focus, tap to select, hold for Menu and use Android Back to return. The interface runs in landscape. A phone needs its own supported display output to drive a TV. Availability varies by model.
 
-Open the **Apps** tab and choose the **Appstore** tile on Fire TV, or **Google Play Store** where installed. The [store decides which versions match the device](https://support.google.com/googleplay/answer/2851648?hl=en). Simply TV cannot add Google Play, certify a device for protected playback or make an installed mobile app use a TV interface. The Apps grid shows all supported launchable apps. To bring a tile back to Home, highlight it in Apps and choose **Menu → Pin to home**.
+Open the **Apps** tab and choose the **Appstore** tile on Fire TV, or **Google Play Store** where installed. The [store decides which versions match the device](https://support.google.com/googleplay/answer/2851648?hl=en). Simply TV cannot add Google Play, certify a device for protected playback or make an installed mobile app use a TV interface. Each profile chooses its apps under **Settings → Apps → Apps on this profile**. The store stays available. To bring a tile back to Home, highlight it in Apps and choose **Menu → Pin to home**.
+
+**Using a separate Fire TV user?** Open **Apps → Appstore** in the second viewer. Choose **Add** under **On this TV**, or **Find more apps** to browse the main Amazon Appstore. After installing there, switch back and choose **Add**. The [Viewers guide](https://github.com/JNathan34/Simply-TV/tree/main/viewers#get-more-apps) covers sign-in and recovery.
 
 Choose the microphone in **Search** to speak on a compatible Android device. On a Fire TV without a speech service, use the phone option. Scan the code from the same Wi-Fi and use the microphone on your phone keyboard. [See all search controls](PERSONALISE.md#voice-input).
 
@@ -116,7 +118,7 @@ Choose the microphone in **Search** to speak on a compatible Android device. On 
 2. If prompted, choose **Allow updates** or open **Settings → Privacy → Permissions → Install updates**. Select **Allow in Fire TV settings**. In **My Fire TV → Developer Options → Install unknown apps**, allow only **Simply TV**, then press Back. Other Android devices show their own permission screen. You can revoke the permission later. If the switch is missing, use the PC installer.
 3. Confirm the system installation. The launcher checks the APK size, SHA-256, app identity, newer version and signing certificate before opening the installer. Nothing installs silently. If an update fails, the installed app remains available.
 
-**Updating the Home shortcut** · The on-TV updater installs only the launcher. To update the optional Home helper to **1.2.1**, run the matching Windows Setup with **Use Home and hold-Menu shortcuts** ticked or choose **y** in the portable installer. This also refreshes its accessibility connection. A manual APK replacement can leave the old connection active. The updated helper no longer plays the startup animation on a Home press. If you only use Simply TV inside the app, the launcher update is enough.
+**Updating the Home shortcut** · The on-TV updater installs only the launcher. To update the optional Home helper to **1.2.2**, run the matching Windows Setup with **Use Home and hold-Menu shortcuts** ticked or choose **y** in the portable installer. This also refreshes its accessibility connection. A manual APK replacement can leave the old connection active. The updated helper no longer plays the startup animation on a Home press. If you only use Simply TV inside the app, the launcher update is enough.
 
 To update another app, highlight its tile and press **Menu → Check for updates**. Follow the listing in the app’s store. **Settings → Apps → App updates** opens the update options for your store. **Settings → Apps → Your apps** shows installed versions and offers removal for supported apps, with a system confirmation. Some sideloaded apps need an update directly from their publisher.
 

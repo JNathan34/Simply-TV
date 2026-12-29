@@ -77,8 +77,8 @@ final class SettingsView {
         s.c.restore();
         if(count>Navigation.SETTINGS_ROWS){
             float track=bottom-top-12;
-            s.scrollBar(1191,top+6,3,track,1.5f,0x2effffff);
-            s.scrollBar(1191,top+6+track*scrollY/(dy*count),3,track*Navigation.SETTINGS_ROWS/count,1.5f,0xcaffffff);
+            s.scrollTrack(1191,top+6,track);
+            s.scrollBar(1191,top+6+track*scrollY/(dy*count),track*Navigation.SETTINGS_ROWS/count);
         }
     }
     void person(float cx,float cy,float factor,int color,boolean add){
@@ -94,60 +94,98 @@ final class SettingsView {
     private String[] oldNames;
     private Bitmap[] oldPictures;
     private boolean[] oldLocks;
-    private int oldPeer=-1;
+    private int oldPeer=-1,oldCurrent=-1;
     private int oldIndex;
+    private boolean oldStore;
     void keepProfiles(){
         if(s.h.reduceMotion)return;
         int count=menu.rows.size();
         oldIndex=menu.index;oldNames=new String[count];oldPictures=new Bitmap[count];oldLocks=new boolean[count];
         oldPeer=menu.members.indexOf(ViewerLink.PEER);
+        oldCurrent=menu.currentProfile();
+        oldStore=menu.storePicker();
         for(int i=0;i<count;i++){
             oldNames[i]=menu.rows.get(i).name;
             if(i>=menu.members.size())continue;
             String id=menu.members.get(i);
-            oldPictures[i]=menu.picture(id);oldLocks[i]=s.h.guard.pinned(id);
+            oldPictures[i]=menu.picture(id);oldLocks[i]=menu.memberPinned(id);
         }
     }
     void discardProfiles(){oldNames=null;oldPictures=null;oldLocks=null;}
     private long chosenAt;
     private float chosenX;
-    private boolean wasLocked,fromPin;
+    private boolean wasLocked,fromPin,landing;
+    void resetFocus(){if(lastMode==Panels.PROFILES)lastMode=-1;}
     void selectProfile(boolean locked,boolean unlocked){
         if(s.h.reduceMotion||s.h.hidePersonal)return;
         keepProfiles();
-        wasLocked=locked;fromPin=unlocked;
+        wasLocked=locked;fromPin=unlocked;landing=false;
         float scroll=lastMode==Panels.PROFILES?profileScroll:Math.max(0,Math.min(oldIndex-2,oldNames.length-5));
         chosenX=unlocked?640:640-(Math.min(5,oldNames.length)-1)*115+(oldIndex-scroll)*230;
         chosenAt=android.os.SystemClock.uptimeMillis();
     }
     void cancelArrival(){
-        if(chosenAt==0)return;
-        chosenAt=0;discardProfiles();
+        if(chosenAt!=0)discardProfiles();
+        chosenAt=0;landing=false;
+    }
+    void departProfile(){
+        cancelArrival();
+        selectProfile(s.h.guard.locked,false);
+    }
+    // Match the final frame of the outgoing viewer. The destination still
+    // owns the account decision and any PIN challenge.
+    void landProfile(){
+        cancelArrival();
+        if(s.h.reduceMotion||s.h.hidePersonal)return;
+        chosenX=640;fromPin=false;landing=true;
+        chosenAt=android.os.SystemClock.uptimeMillis();
+    }
+    void changingProfile(){
+        if(chosenAt!=0&&oldNames!=null&&oldIndex>=0&&oldIndex<oldNames.length&&!s.h.hidePersonal){
+            animateProfile(true,oldPictures[oldIndex],oldNames[oldIndex],false);
+        }else{
+            s.softBackground();
+            if(s.h.reduceMotion)s.center("Opening profile…",640,362,27,WHITE,body);
+            else ring(640,350,30);
+        }
+    }
+    private void ring(float x,float y,float r){
+        s.paint(0xcaffffff);s.p.setStyle(android.graphics.Paint.Style.STROKE);
+        s.p.setStrokeWidth(3.2f);s.p.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+        float angle=(s.now%1450L)*(360f/1450f);
+        s.c.drawArc(x-r,y-r,x+r,y+r,angle,84+24*(float)Math.sin(angle*.017453f),false,s.p);
+        s.more=true;
     }
     void arrival(){
-        if(chosenAt==0)return;
+        if(chosenAt==0||s.h.switchingViewer!=null)return;
         float age=s.now-chosenAt;
-        if(age>=625||oldNames==null||s.h.reduceMotion||s.h.hidePersonal||s.h.overlay()||!s.h.active){
+        if(age>=(landing?420:625)||!landing&&oldNames==null||s.h.reduceMotion||s.h.hidePersonal||s.h.overlay()||!s.h.active){
             cancelArrival();return;
         }
+        animateProfile(false,s.h.accounts.photo,s.h.accounts.name,!s.h.accounts.linked());
+    }
+    private void animateProfile(boolean leaving,Bitmap photo,String label,boolean guest){
         // The profile and PIN decision are already committed. No delayed actions or input lock.
         s.more=true;
-        float travel=Navigation.smooth(age/372f),out=Navigation.smooth((age-415)/210f);
+        float age=s.now-chosenAt;
+        float travel=landing?1:Navigation.smooth(age/372f);
+        float out=leaving?0:landing?Navigation.smooth((age-110)/310f):Navigation.smooth((age-415)/210f);
         float scale=1+.36f*travel+.052f*(float)Math.sin(travel*Math.PI)+out*.13f;
         float x=chosenX+(640-chosenX)*travel,y=347-23*travel;
         if(fromPin){y=115+(324-115)*travel;scale*=.69f+.31f*travel;}
         if(out>0)s.c.saveLayerAlpha(0,0,1280,720,Math.round((1-out)*255));
         s.softBackground();
-        if(!fromPin&&age<180){
+        if(!landing&&!fromPin&&age<180){
             float fade=Navigation.smooth(age/180f);
             s.c.saveLayerAlpha(0,0,1280,720,Math.round(255*(1-fade)));
             s.c.translate(0,-10*fade);drawProfiles(true);s.c.restore();
         }
         s.c.save();s.c.translate(x,y);s.c.scale(scale,scale);
         s.disc(0,0,80,0x09ffffff);s.disc(0,0,74,0xfff6f8ff);s.disc(0,0,71,0xff363636);
-        avatar(s.h.accounts.photo,s.h.accounts.name,!s.h.accounts.linked(),0,0,71);s.c.restore();
+        avatar(photo,label,guest,0,0,71);s.c.restore();
+        if(leaving&&age>390)ring(x,y,80*scale);
         float type=19+4*travel;
-        s.center(s.fit(s.h.accounts.name,216+156*travel,type,body),x,y+103+31*travel,type,WHITE,body);
+        s.center(s.fit(label,216+156*travel,type,body),x,y+103+31*travel,type,WHITE,body);
         if(out>0)s.c.restore();
     }
     void avatar(Bitmap image,String label,boolean guest,float x,float y,float r){
@@ -161,6 +199,7 @@ final class SettingsView {
     private void drawProfiles(boolean departing){
         int n=departing?oldNames.length:menu.rows.size();
         int selected=departing?oldIndex:menu.index;
+        int current=departing?oldCurrent:menu.currentProfile();
         boolean arriving=departing&&chosenAt!=0;
         boolean locked=departing?arriving&&wasLocked:s.h.guard.locked;
         if(n==0){s.box(0,0,1280,720,0,0xff0e0e0e);return;}
@@ -174,11 +213,16 @@ final class SettingsView {
         if(!arriving)s.softBackground();
         float opening=departing?1:s.phase(s.drawerStart,260);
         s.c.save();s.c.translate(0,22*(1-opening));
-        s.center("Who’s watching?",640,170,42,WHITE,s.regular);
+        boolean shopping=departing?oldStore:menu.storePicker();
+        if(shopping){
+            s.center("Open Amazon Appstore",640,149,40,WHITE,s.regular);
+            s.center("Choose a profile to switch to. Confirm any download in Amazon.",640,195,21,MUTED,body);
+            s.center("Then return to your profile and choose Add in Appstore.",640,576,19,MUTED,body);
+        }else s.center("Who’s watching?",640,170,42,WHITE,s.regular);
         for(int i=0;i<n;i++){
             float x=start+(i-profileScroll)*step;
             if(arriving&&i==selected||x<-100||x>1380)continue;
-            boolean add=!locked&&i==n-1;
+            boolean add=!locked&&!shopping&&i==n-1;
             boolean peer=departing?i==oldPeer:!add&&ViewerLink.PEER.equals(menu.members.get(i));
             float amount=Math.max(0,1-Math.abs(i-focus)),r=61+amount*10;
             int foreground=amount>.5f?WHITE:0xffc1c5cb;
@@ -188,22 +232,23 @@ final class SettingsView {
             }
             s.disc(x,347,r,add?0xffe8e8e8:0xff363636);
             if(peer){
-                s.disc(x,347,r,0xff283332);
-                s.symbols.draw("display",x,347,68,0xff9aeadb);
-                s.center("Separate apps",x,477,16,0xffc4d5d3,s.regular);
+                s.symbols.draw("person",x,347,62,0xffe1e1e1);
             }else if(add)person(x,347,1.02f,INK,true);
             else{
                 String id=departing?null:menu.members.get(i);
                 Bitmap image=departing?oldPictures[i]:menu.picture(id);
                 avatar(image,departing?oldNames[i]:menu.rows.get(i).name,
                     departing?"Guest".equals(oldNames[i]):Accounts.GUEST.equals(id),x,347,r);
-                if(departing?oldLocks[i]:s.h.guard.pinned(id)){
+                if(departing?oldLocks[i]:menu.memberPinned(id)){
                     s.disc(x+44,394,20,0xff222222);
                     s.symbols.draw("privacy",x+44,394,23,WHITE);
                 }
             }
             String name=departing?oldNames[i]:menu.rows.get(i).name;
             s.center(s.fit(name,216,19,body),x,450,19,foreground,body);
+            if(!add&&i==current){
+                s.center("Current",x,476,15.5f,0xe2ffffff,s.medium);
+            }
         }
         s.c.restore();
     }

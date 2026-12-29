@@ -2,6 +2,8 @@
 
 Press **Menu (☰)** while the Simply TV screensaver is showing to edit it. You can also open **Settings → Home screen → Wallpapers**. The **Screensaver** tile in quick settings starts it straight away.
 
+The photo and clock fade in together. Press **Back** to fade back to where you were. If you press Back during the transition, the fade reverses immediately. Automatic photo changes take two seconds. Left and Right use a shorter fade so you can skip quickly. **Reduce motion** makes these changes instant.
+
 - **Preview** shows the photo with the clock and credit. Use Left or Right to browse while the screensaver is running. Back returns to the previous screen. A locked profile requires unlocking before you can edit.
 - **Choose a photo** by going down to the photo strip. Left and Right show each photo full-size. Back keeps your old selection. Select saves the photo and pauses rotation.
 - **Rotate photos** cycles through Off, 1, 5, 10 and 30 minutes.
