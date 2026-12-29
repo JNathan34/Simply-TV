@@ -1,17 +1,20 @@
 # Wallpapers
 
-Hold **Menu**, open the cog and choose **Home screen → Wallpapers**. Use the arrow keys and Select. The **Screensaver** tile in quick settings opens ambient mode instantly.
+Press **Menu (☰)** while the Simply TV screensaver is showing to edit it. You can also open **Settings → Home screen → Wallpapers**. The **Screensaver** tile in quick settings starts it straight away.
 
-- **Start screensaver** shows the current photo with a clock and credit. Press Left or Right for another photo. Press Back to return.
-- **Change photo** cycles through Off, 1, 5, 10 and 30 minutes. Choosing a specific photo turns rotation off until you turn it back on.
-- **Use on home** replaces the spotlight background with a landscape. Open a title to see its own artwork.
+- **Preview** shows the photo with the clock and credit. Use Left or Right to browse while the screensaver is running. Back returns to the previous screen. A locked profile requires unlocking before you can edit.
+- **Choose a photo** by going down to the photo strip. Left and Right show each photo full-size. Back keeps your old selection. Select saves the photo and pauses rotation.
+- **Rotate photos** cycles through Off, 1, 5, 10 and 30 minutes.
+- **Show on Home** uses your photos as the background. Open a title to see its own artwork.
 - **Start after** sets the inactivity timer. Use Left or Right to choose Off or 1, 3, 5, 10, 15, 30 or 60 minutes. A new installation starts at three minutes. An existing choice of Off stays off. The timer runs in Simply TV, never over a separate player. Pairing, password entry and some editing screens pause automatic display.
-- **Brightness** dims the photo, clock and credits together. Press Left or Right to choose 0–10. The default is 7. Select previews the result. At 0 the screen is black. At 10 there is no extra dimming. Back wakes the launcher. The TV’s hardware brightness and sleep settings stay unchanged.
+- **Brightness** dims the photo, clock and credits together. Press Left or Right to choose 0–10. The default is 7. The editor keeps its controls visible while you adjust the preview. Select shows it full-screen. At 0 the screen is black. At 10 there is no extra dimming. The TV’s hardware brightness and sleep settings stay unchanged.
 - **Profiles & PIN** has a separate [idle lock](PERSONALISE.md#profiles-and-pin). When the profile timer expires during the screensaver, press Back to choose a profile.
+
+When a different app is open, Fire OS can show its own screensaver. The controls above apply inside Simply TV.
 
 | Pick a landscape | Show it behind your apps |
 |---|---|
-| [![Wallpaper selector](images/wallpapers.webp)](images/wallpapers.webp) | [![A landscape selected for the home screen](images/wallpaper-home.webp)](images/wallpaper-home.webp) |
+| [![Screensaver editor with clock preview and photo strip](images/screensaver-editor.png)](images/screensaver-editor.png) | [![A landscape selected for the home screen](images/wallpaper-home.webp)](images/wallpaper-home.webp) |
 
 [![A beach landscape in ambient mode](images/ambient.png)](images/ambient.png)
 

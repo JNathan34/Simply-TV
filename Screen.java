@@ -1638,7 +1638,7 @@ final class Screen extends View {
         if(b==null){scenery(x,y,w,height,radius);return;}
         c.save();
         if(radius>0)clip(x,y,w,height,radius);else c.clipRect(x,y,x+w,y+height);
-        float a=full&&gallery.prior!=null?phase(gallery.changedAt,520):1;
+        float a=full&&gallery.prior!=null?phase(gallery.changedAt,h.panels.mode==Panels.WALLPAPERS?270:520):1;
         if(a<1)cover(gallery.prior,x,y,w,height,255,.5f,.5f);
         cover(b,x,y,w,height,(int)(a*255),.5f,.5f);
         if(!full)gradient(x,y,w,height,0x00060b13,0x7a060b13,false);
@@ -1661,7 +1661,7 @@ final class Screen extends View {
         c.save();c.translate(0,-(minute*13%43));
         shadow(true);
         text(clockTime(),x,580,106,WHITE,light);
-        text(android.text.format.DateFormat.format("EEEE, d MMMM",new Date()).toString(),x+5,628,25,WHITE,regular);
+        text(saverDate(),x+5,628,25,WHITE,regular);
         int current=h.wallpapers.shown;
         if(current>=0){
             right(Wallpapers.TITLES[current],1201,601,20,WHITE,medium);
@@ -1670,66 +1670,112 @@ final class Screen extends View {
         shadow(false);c.restore();
         if(dim>0)box(0,0,1280,720,0,dim<<24);
     }
-    private static final String[] PAPER_OPTIONS={"Start screensaver","Change photo","Use on home","Start after","Brightness"};
+    private static final String[] PAPER_OPTIONS={"Preview","Start after","Rotate photos","Brightness","Show on Home"};
+    private static final String[] PAPER_ICONS={"play","clock","refresh","contrast","home"};
+    private float paperScroll,paperShade,paperLevel;
+    private long paperEntry=-1,paperMinute=-1;
+    private String paperDate="";
+    private String saverDate(){
+        long bucket=System.currentTimeMillis()/60000;
+        if(paperMinute!=bucket){
+            paperMinute=bucket;
+            paperDate=android.text.format.DateFormat.format("EEEE, d MMMM",new Date()).toString();
+        }
+        return paperDate;
+    }
     void wallpaperPanel(){
         Wallpapers g=h.wallpapers;
-        int focus=h.panels.index;
-        photo(0,0,1280,720,0,true);
-        gradient(0,0,760,720,0x85070e1c,0x00070e1c,true);
-        gradient(0,0,1280,170,0x65030a14,0x00030a14,false);
-        // Keep bright skies legible without putting an opaque block on the photo.
-        gradient(484,0,796,720,0x00000000,0x67000000,true);
-        gradient(0,170,1280,430,0x00050911,0xf7080b12,false);
-        box(0,600,1280,120,0,0xf7080b12);
+        int focus=h.panels.index,candidate=g.candidate();
+        boolean browsing=focus>=Wallpapers.OPTIONS;
+        float first=Math.max(0,Math.min(candidate-2,Wallpapers.FILES.length-5));
+        float shade=focus==Wallpapers.LIGHT?SessionPolicy.dimAlpha(g.brightness):0;
+        if(paperEntry!=drawerStart){
+            paperEntry=drawerStart;paperScroll=first;paperLevel=g.brightness;paperShade=shade;
+        }
+        paperScroll=ease(paperScroll,first,83,.002f);
+        paperLevel=ease(paperLevel,g.brightness,55,.01f);
+        paperShade=ease(paperShade,shade,90);
+        float open=phase(drawerStart,245);
+        // A full-bleed preview. Dimming includes the clock but never the controls.
+        scenic=true;photo(0,0,1280,720,0,true);
+        gradient(0,0,689,720,0x54040306,0x00040306,true);
+        gradient(550,0,730,720,0x00050409,0x56050409,true);
         shadow(true);
-        text("Wallpapers",76,94,39,WHITE,medium);
-        text("Screensaver",78,130,19,0xf3ecf2ff,regular);
-        int id=g.shown<0?g.index:g.shown;
-        text(Wallpapers.TITLES[id],77,271,33,WHITE,regular);
-        text("Romain Guy",78,307,19,0xffe1e8f8,regular);
-        outline(203,288,39,23,5,1.5f,0xccebf1ff);center("4K",222.5f,305,15,WHITE,medium);
+        text(clockTime(),68,247,96,WHITE,light);
+        text(saverDate(),73,294,24,WHITE,regular);
         shadow(false);
-        float x=795+(1-phase(drawerStart,180))*36;
-        settingsPane(x,36,408,288,28);
-        for(int i=0;i<Wallpapers.OPTIONS;i++){
-            float y=47+i*54;boolean on=focus==i;
+        if(paperShade>0)box(0,0,1280,720,0,Math.round(paperShade)<<24);
+        gradient(0,302,1280,418,0x00080a0f,0xef080a0f,false);
+        // An aligned frosted panel keeps the photo visible even on a small TV.
+        float x=774+(1-open)*44;
+        if(!h.highContrast){
+            frost(x,54,436,352,32,164);
+            box(x,54,436,352,32,0x6908090c);
+        }
+        settingsPane(x,54,436,352,32);
+        text("Screensaver",x+29,114,29,WHITE,medium);
+        boolean preview=focus==Wallpapers.PREVIEW;
+        int play=preview?INK:WHITE;
+        box(x+269,78,143,52,26,preview?accent:0x27ffffff);
+        symbols.draw("play",x+296,104,25,play);
+        text("Preview",x+317,111,19,play,medium);
+        for(int i=1;i<Wallpapers.OPTIONS;i++){
+            boolean on=focus==i;
             int col=on?INK:WHITE;
-            if(on)box(x+12,y,384,50,25,accent);
-            text(PAPER_OPTIONS[i],x+32,y+31.5f,19,col,medium);
-            if(i==0)chevron(x+360,y+25,col);
-            else if(i==1||i==3){
-                String value=i==1?g.period():SessionPolicy.label(g.delay);
-                right("‹   "+value+"   ›",x+371,y+31.5f,18,on?0xff343434:0xffe9e9e9,medium);
-            }else if(i==2)toggle(x+328,y+25,g.onHome,on);
+            float cy=176+(i-1)*60;
+            if(on)box(x+14,cy-27,408,54,27,accent);
+            symbols.draw(PAPER_ICONS[i],x+43,cy,24,col);
+            text(PAPER_OPTIONS[i],x+71,cy+6.5f,19,col,medium);
+            if(i==Wallpapers.DELAY||i==Wallpapers.ROTATE){
+                String value=i==Wallpapers.DELAY?SessionPolicy.label(g.delay):g.period();
+                int tone=on?INK:0xffefefef;
+                symbols.draw("left",x+283,cy,22,tone);
+                center(value,x+339,cy+6.3f,18.5f,tone,medium);
+                symbols.draw("right",x+395,cy,22,tone);
+            }else if(i==Wallpapers.ON_HOME)toggle(x+359,cy,g.onHome,on);
             else{
-                float left=x+189,point=left+13.5f*g.brightness;
-                box(left,y+23,135,4,2,on?0x42000000:0x51ffffff);
-                if(g.brightness>0)box(left,y+23,point-left,4,2,col);
-                disc(point,y+25,6,col);
-                right(String.valueOf(g.brightness),x+371,y+31.5f,18,col,medium);
+                float left=x+237,point=left+12.4f*paperLevel;
+                box(left,cy-3,124,6,3,on?0x33000000:0x42ffffff);
+                if(paperLevel>0)box(left,cy-3,point-left,6,3,col);
+                disc(point,cy,7.5f,col);
+                center(String.valueOf(g.brightness),x+393,cy+6.3f,18.5f,col,medium);
             }
         }
-        text("Choose a photo",78,366,22,WHITE,medium);
-        String note=focus==4?"Left or Right to dim  ·  OK to preview  ·  0 is black":focus==3?"Starts when Simply TV is idle":focus==2?"Replace spotlight backgrounds on For you":
-            focus==1?"Use Left or Right to change the interval":focus==0?"Use Left and Right to browse in ambient mode":
-            "Press Select to keep this photo and pause rotation";
-        right(note,1202,365,16.5f,0xffd2dbea,regular);
+        // Keep every photo reachable along one horizontal axis. Reserve both
+        // margins for navigation cues, without clipping the selected photo.
+        c.save();c.translate(0,(1-open)*30);
+        shadow(true);
+        text(Wallpapers.TITLES[candidate],70,475,27,WHITE,medium);
+        text("Romain Guy  ·  4K",71,504,17.5f,0xffe4e4e4,regular);
+        String hint=browsing?(candidate==g.index&&g.interval==0?"Current photo":"Select to keep this photo"):
+            focus==Wallpapers.LIGHT?"Left or right to adjust  ·  Select to preview":
+            focus==Wallpapers.ROTATE?"Turn rotation off to keep one photo":
+            focus==Wallpapers.DELAY?"Starts when Simply TV is idle":
+            focus==Wallpapers.ON_HOME?"Use these photos as your Home background":"";
+        if(!hint.isEmpty())right(hint,1208,496,17.5f,WHITE,regular);
+        shadow(false);
+        c.save();c.clipRect(58,518,1222,690);
         for(int i=0;i<Wallpapers.FILES.length;i++){
-            int col=i%4,row=i/4;
-            float l=78+col*285,y=389+row*144,w=269,ht=128;
-            boolean focused=focus==i+Wallpapers.OPTIONS;
             Bitmap b=g.small(i);
-            if(focused)outline(l-5,y-5,w+10,ht+10,17,3.4f,accent);
-            if(b==null)box(l,y,w,ht,12,0xff26334a);
-            else banner(b,l,y,w,ht,12);
-            c.save();clip(l,y,w,ht,12);
-            gradient(l,y+48,w,80,0x00030910,0xd6030910,false);c.restore();
-            text(Wallpapers.TITLES[i],l+14,y+ht-14,16.5f,WHITE,medium);
+            float l=70+(i-paperScroll)*232;
+            if(l>1222||l+212<58)continue;
+            boolean focused=browsing&&i==candidate;
+            float w=212,y=538,ht=119.25f;
+            c.save();
+            if(focused)c.scale(1.04f,1.04f,l+w/2,y+ht/2);
+            if(b==null)box(l,y,w,ht,15,0xff303136);
+            else banner(b,l,y,w,ht,15);
+            if(focused)outline(l-3,y-3,w+6,ht+6,18,3.5f,accent);
             if(i==g.index){
-                disc(l+w-22,y+22,12,accent);
-                stroke(l+w-27,y+22,l+w-23,y+26,2,INK);stroke(l+w-23,y+26,l+w-17,y+18,2,INK);
+                disc(l+w-23,y+23,13,accent);
+                symbols.draw("check",l+w-23,y+23,19,INK);
             }
+            c.restore();
         }
+        c.restore();
+        if(first>0)symbols.draw("left",37,597.5f,31,WHITE);
+        if(first+5<Wallpapers.FILES.length)symbols.draw("right",1243,597.5f,31,WHITE);
+        c.restore();
     }
     void panel(){
         Panels menu=h.panels;
@@ -1883,6 +1929,14 @@ final class Screen extends View {
                 sheet((1280-w)/2,625,w,56,28);center(msg,640,660,19,WHITE,medium);
             }
         }
+        else if(h.switchingViewer!=null){
+            softBackground();
+            box(0,0,1280,720,0,0x6909090b);
+            center("Switching to "+h.switchingViewer,640,386,34,WHITE,medium);
+            paint(WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);p.setStrokeCap(Paint.Cap.ROUND);
+            c.drawArc(618,275,662,319,h.reduceMotion?0:((now-h.viewerSince)%1200)*.3f,102,false,p);
+            if(!h.reduceMotion)more=true;
+        }
         else if(h.guard.entering())h.guard.draw(this);
         else if(h.guard.locked&&h.panels.mode!=Panels.AMBIENT){
             // A late settings callback must never expose the underlying page while locked.
@@ -1890,7 +1944,7 @@ final class Screen extends View {
             else c.drawColor(0xff101010);
         }
         else if(h.pin!=null||h.google.step!=GoogleLogin.Step.OFF)pairing();
-        else if(h.welcome.visible&&h.panels.mode!=Panels.AMBIENT)h.welcome.draw(this);
+        else if(h.welcome.visible&&h.panels.mode!=Panels.AMBIENT&&h.panels.mode!=Panels.WALLPAPERS)h.welcome.draw(this);
         else if(h.panels.mode==Panels.PHONE)phoneSheet();
         else if(h.voice.showing())voiceSheet();
         else if(quick.transition()){ /* Both screens are painted together during the handoff. */ }

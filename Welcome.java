@@ -16,11 +16,22 @@ final class Welcome {
     private final SetupStore store;
     private String installing="";
     private boolean tried;
+    private boolean localOffer,localPending,localError;
+    private final Runnable addTimeout=this::checkLocal;
     private Bitmap light,dark;
     private Drawable logo;
     boolean visible;
     boolean includeYouTube=true;
     private boolean offerYouTube(){return adding&&(h.tvDisplay||h.all.containsKey(YOUTUBE));}
+    private boolean offerReturn(){return !adding&&ViewerLink.secondary();}
+    private int accountActions(){return offerYouTube()||offerReturn()?3:2;}
+    void connectionChanged(){
+        if(step==ACCOUNT)choice=clamp(choice,accountActions());
+        if(step==INSTALL&&localPending&&ViewerLink.secondary()){
+            h.handler.removeCallbacks(addTimeout);
+            h.handler.postDelayed(addTimeout,h.all.containsKey(installing)?0:1600);
+        }
+    }
     int step,choice;
     private boolean adding,restored,connected,appsOnly,newViewer;
     private long entered;
@@ -65,6 +76,9 @@ final class Welcome {
         show(START);
     }
     private void show(int scene){
+        h.handler.removeCallbacks(addTimeout);
+        localPending=localError=false;
+        localOffer=scene==INSTALL&&ViewerLink.offered(installing);
         step=scene;choice=0;
         store.listen(scene==INSTALL);
         store.detail(scene==INSTALL?installing:"");
@@ -115,7 +129,7 @@ final class Welcome {
             if(newViewer&&!restored&&h.pref.contains(picks())){
                 selected=Arrays.asList(h.pref.getString(picks(),"").split(","));
             }
-            apps.load(adding?store.open():new ArrayList<>(apps.items),selected);
+            apps.load(adding||ViewerLink.secondary()?store.open():new ArrayList<>(apps.items),selected);
             show(START);
         }else offerPlex();
     }
@@ -143,10 +157,27 @@ final class Welcome {
         }
     }
     void installed(){
-        if(visible&&step==INSTALL&&h.all.containsKey(installing))advance();
+        // The package broadcast can beat the controller's next offer list.
+        // Keep a multi-app queue on the local path until that list arrives.
+        if(visible&&step==INSTALL&&h.all.containsKey(installing)&&
+            (!localPending||ViewerLink.secondary()))advance();
     }
-    void destroy(){store.close();}
+    boolean localChoice(String id){
+        return visible&&step==INSTALL&&localOffer&&!localPending&&installing.equals(id)&&choice==0;
+    }
+    private void checkLocal(){
+        if(!localPending||!visible||step!=INSTALL||h.isDestroyed())return;
+        String completed=installing;
+        localPending=false;
+        if(h.all.containsKey(completed))installed();else resume();
+        if(step==INSTALL&&completed.equals(installing)){
+            localError=true;choice=1;
+            h.refresh();
+        }
+    }
+    void destroy(){h.handler.removeCallbacks(addTimeout);store.close();}
     private void leave(){
+        h.handler.removeCallbacks(addTimeout);localPending=false;
         store.close();
         visible=false;incoming="";light=dark=null;logo=null;h.interacted();h.refresh();
     }
@@ -175,6 +206,7 @@ final class Welcome {
         if(h.accounts.linked())h.layouts.resume();
     }
     void key(int k){
+        if(localPending&&k!=BACK)return;
         if(k==BACK){
             if(step==PLEX_LINK){if(newViewer)show(READY);else finish();return;}
             if(step==CHECKING){h.layouts.cancelLookup();next();return;}
@@ -204,15 +236,25 @@ final class Welcome {
                     String target=installing;
                     resume();
                     if(step==INSTALL&&installing.equals(target)){
-                        boolean opened=store.launch(target,choice==2);
-                        tried=true;choice=0;
-                        if(!opened)h.toast("Couldn’t open "+store.name()+". Try search or skip this app.");
+                        if(localOffer&&choice==0){
+                            localPending=ViewerLink.addApp(h,target);
+                            localError=!localPending;
+                            if(localPending)h.handler.postDelayed(addTimeout,18000);
+                            else choice=1;
+                        }else{
+                            boolean opened=store.launch(target,!localOffer&&choice==2);
+                            tried=true;choice=0;
+                            if(!opened)h.toast("Couldn’t open "+store.name()+". Try search or skip this app.");
+                        }
                     }
                 }
-            }else if(k==UP||k==DOWN||k==LEFT||k==RIGHT)choice=clamp(choice+(k==UP||k==LEFT?-1:1),tried?3:2);
+            }else if(k==UP||k==DOWN||k==LEFT||k==RIGHT){
+                boolean third=localOffer?store.available():tried;
+                choice=clamp(choice+(k==UP||k==LEFT?-1:1),third?3:2);
+            }
             h.refresh();return;
         }
-        int count=step==READY?1:step==ACCOUNT&&offerYouTube()?3:2;
+        int count=step==READY?1:step==ACCOUNT?accountActions():2;
         if(k==UP||k==LEFT||k==DOWN||k==RIGHT){
             choice=clamp(choice+(k==UP||k==LEFT?-1:1),count);
             h.refresh();return;
@@ -221,6 +263,7 @@ final class Welcome {
         switch(step){
             case ACCOUNT:
                 if(choice==0)h.google.profile(true);
+                else if(choice==2&&!adding)ViewerLink.request(h);
                 else if(choice==1&&offerYouTube())includeYouTube=!includeYouTube;
                 else if(adding)leave();else next();
                 break;
@@ -297,9 +340,7 @@ final class Welcome {
             case ACCOUNT:
                 title=adding?"Add your account":"Welcome to Simply TV";
                 body=adding?"Your watchlist and Plex library stay with your profile. "+(offerYouTube()&&includeYouTube?
-                    "Include YouTube to see your subscriptions.":"You can change your services later in Settings."):
-                    h.tvDisplay||h.all.containsKey(YOUTUBE)?"Save your layout to Google Drive and see videos from your YouTube subscriptions.":
-                    "Sign in to save your Home screen, wallpaper and favourite apps to Google Drive.";
+                    "Include YouTube to see your subscriptions.":"You can change your services later in Settings."):"";
                 break;
             case PLEX_LINK:
                 title="Connect your Plex";
@@ -311,7 +352,10 @@ final class Welcome {
             case INSTALL:
                 StoreData.Entry entry=StoreData.brand(installing);
                 title="Get "+("channel5".equals(entry.mark)?"Channel 5":entry.label);
-                body=tried?"This step will finish when the app is installed. You can reopen the listing or skip it.":
+                body=localPending?"Adding this app to your viewer…":
+                    localError?"Couldn’t add the app. Check the PC connection or skip this app for now.":
+                    localOffer?"This app is already on the TV. Add it here to use your own sign-in and settings.":
+                    tried?"This step will finish when the app is installed. You can reopen the listing or skip it.":
                     "Confirm the download "+store.inStore()+". Then press Back to return here.";
                 break;
             default:title=restored?"Your layout is ready":"You’re all set";
@@ -319,29 +363,38 @@ final class Welcome {
                     apps.picked.isEmpty()?"Choose apps any time in Settings under Apps.":"Your apps are ready. You can change them in Settings under Apps on this profile.";
         }
         float size=53;
-        s.text(title,84,208,size,WHITE,s.medium);
-        s.paragraph(body,87,261,548,23,0xffe5e6e8,s.regular,3,31);
+        boolean welcome=step==ACCOUNT&&!adding;
+        s.text(title,84,welcome?255:208,size,WHITE,s.medium);
+        if(!body.isEmpty())s.paragraph(body,87,261,548,23,0xffe5e6e8,s.regular,3,31);
         if(step==ACCOUNT){
+            float first=welcome?305:359;
             Bitmap mark=choice==0?light:dark;
-            if(mark!=null)s.contain(mark,221,388,270,60);
-            else button(s,"Sign in with Google","",359,270,0);
+            if(mark!=null)s.contain(mark,221,first+29,270,60);
+            else button(s,"Sign in with Google","",first,270,0);
             if(offerYouTube()){
                 boolean on=choice==1;
                 s.box(86,435,270,58,29,on?WHITE:0x32ffffff);
                 s.text("Include YouTube",108,471,19,on?INK:WHITE,s.medium);
                 s.toggle(292,464,includeYouTube,on);
             }
-            button(s,adding?"Cancel":h.accounts.linked()?"Keep current profile":"Continue as guest","",offerYouTube()?511:435,270,offerYouTube()?2:1);
-            s.text("Manage backups later in Accounts & sign-in.",87,643,17,MUTED,s.regular);
+            button(s,adding?"Cancel":h.accounts.linked()?"Keep current profile":"Continue as guest","",first+(offerYouTube()?152:76),270,offerYouTube()?2:1);
+            if(offerReturn())button(s,"Main viewer","undo",first+152,270,2);
         }else if(step==PLEX_LINK){
             button(s,"Connect Plex","library",359,270,0);
             button(s,"Maybe later","",435,270,1);
             s.text("You can link Plex later in Your services.",87,643,17,MUTED,s.regular);
         }else if(step==INSTALL){
             store.draw(s,installing,727,191,467,263,31);
-            button(s,"Open "+store.name(),"download",369,336,0);
-            button(s,"Skip this app","",445,336,1);
-            if(tried)button(s,"Search "+store.name(),"search-apps",521,336,2);
+            if(localPending){
+                s.paint(WHITE);s.p.setStyle(Paint.Style.STROKE);s.p.setStrokeWidth(4);
+                s.c.drawArc(91,369,139,417,h.reduceMotion?0:(s.now%1600)*.225f,100,false,s.p);
+                if(!h.reduceMotion)s.more=true;
+            }else{
+                button(s,localOffer?"Add to this viewer":"Open "+store.name(),localOffer?"person":"download",369,336,0);
+                button(s,"Skip this app","",445,336,1);
+                if(localOffer&&store.available())button(s,"Open "+store.name(),"download",521,336,2);
+                else if(!localOffer&&tried)button(s,"Search "+store.name(),"search-apps",521,336,2);
+            }
         }else if(step==CHECKING){
             s.paint(WHITE);s.p.setStyle(Paint.Style.STROKE);s.p.setStrokeWidth(4);
             s.c.drawArc(91,369,139,417,h.reduceMotion?0:(s.now%1600)*.225f,100,false,s.p);

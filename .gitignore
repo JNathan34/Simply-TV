@@ -16,6 +16,7 @@
 !/helper/
 !/docs/
 !/installer/
+!/viewers/
 !/checks/
 /checks/*
 !/checks/*Check.java

@@ -8,7 +8,7 @@
     <ApplicationIcon>SimplyTV.ico</ApplicationIcon>
     <AssemblyName>Simply-TV-Setup</AssemblyName>
     <RootNamespace>SimplyTV</RootNamespace>
-    <Version>1.3.7</Version>
+    <Version>1.3.8</Version>
     <Company>Simply TV</Company>
     <Product>Simply TV Setup</Product>
     <Description>Set up Simply TV on a Fire TV device</Description>

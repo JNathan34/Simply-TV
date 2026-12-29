@@ -94,11 +94,13 @@ final class SettingsView {
     private String[] oldNames;
     private Bitmap[] oldPictures;
     private boolean[] oldLocks;
+    private int oldPeer=-1;
     private int oldIndex;
     void keepProfiles(){
         if(s.h.reduceMotion)return;
         int count=menu.rows.size();
         oldIndex=menu.index;oldNames=new String[count];oldPictures=new Bitmap[count];oldLocks=new boolean[count];
+        oldPeer=menu.members.indexOf(ViewerLink.PEER);
         for(int i=0;i<count;i++){
             oldNames[i]=menu.rows.get(i).name;
             if(i>=menu.members.size())continue;
@@ -177,6 +179,7 @@ final class SettingsView {
             float x=start+(i-profileScroll)*step;
             if(arriving&&i==selected||x<-100||x>1380)continue;
             boolean add=!locked&&i==n-1;
+            boolean peer=departing?i==oldPeer:!add&&ViewerLink.PEER.equals(menu.members.get(i));
             float amount=Math.max(0,1-Math.abs(i-focus)),r=61+amount*10;
             int foreground=amount>.5f?WHITE:0xffc1c5cb;
             if(amount>0){
@@ -184,7 +187,11 @@ final class SettingsView {
                 s.disc(x,347,r+3,0xfff6f8ff);
             }
             s.disc(x,347,r,add?0xffe8e8e8:0xff363636);
-            if(add)person(x,347,1.02f,INK,true);
+            if(peer){
+                s.disc(x,347,r,0xff283332);
+                s.symbols.draw("display",x,347,68,0xff9aeadb);
+                s.center("Separate apps",x,477,16,0xffc4d5d3,s.regular);
+            }else if(add)person(x,347,1.02f,INK,true);
             else{
                 String id=departing?null:menu.members.get(i);
                 Bitmap image=departing?oldPictures[i]:menu.picture(id);

@@ -21,6 +21,8 @@ A Google profile can have a four-digit PIN. Simply TV stores a profile-specific 
 
 A PIN gates that profile inside Simply TV. Device settings, other streaming apps and system permissions stay outside this protection. Use device and provider parental controls where needed. Clearing the app’s data removes all its local profiles and PINs.
 
+The optional [Simply TV Viewers](viewers/README.md) controller uses a PC you have authorised for Android debugging. ADB gives the PC extensive device access. Use a trusted private network. Setup records a local TV address, a hash of the device serial, and the new system user’s numeric ID and generated label in the Windows account’s local application data. The controller reads the current user, foreground app and package availability to confirm a switch or make a supported app available in the second user. The TV sends a single viewer change or an explicitly selected catalogue app over that ADB connection. The controller stores a short connection status locally. It does not copy accounts, credentials, key presses, app data or watch history between viewers. Disabling the controller leaves both users’ data on the TV.
+
 ## What goes online
 
 - The official build uses a [sign-in service](https://github.com/JNathan34/Simply-TV/tree/main/signin). Cloudflare processes connection metadata and the relay exchanges codes and tokens with Google. It rate limits by IP and does not save request bodies, credentials or tokens. The TV contacts Google directly for profile photos, account details, layout files and subscriptions. Your Google password stays on Google's sign-in page.

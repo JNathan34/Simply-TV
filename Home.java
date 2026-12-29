@@ -14,6 +14,12 @@ import java.util.*;
 public class Home extends Activity {
     boolean floating(){return false;}
     static Home launcher(){return current.get();}
+    String switchingViewer;
+    long viewerSince;
+    final Runnable viewerTimeout=()->{
+        ViewerLink.end(this);
+        toast("Switch unavailable. Check Simply TV Viewers on the PC.");
+    };
     static final String PLEZY="com.edde746.plezy";
     static final String NETFLIX="com.netflix.ninja";
     static final String LIVE="com.amazon.tv.livetv";
@@ -376,7 +382,7 @@ public class Home extends Activity {
         }
         if(google.step==GoogleLogin.Step.SCAN&&google.withYouTube||panels.mode==Panels.PHONE)refresh();
         if((panels.mode==Panels.ACCOUNT||panels.mode==Panels.BLUETOOTH||panels.mode==Panels.REMOTES)&&now-panels.lastStatus>=5000){panels.build();refresh();}
-        if((panels.mode==Panels.AMBIENT||panels.mode==Panels.ACCOUNT||panels.mode==Panels.SETTINGS||panels.mode==Panels.TIME)
+        if((panels.mode==Panels.AMBIENT||panels.mode==Panels.WALLPAPERS||panels.mode==Panels.ACCOUNT||panels.mode==Panels.SETTINGS||panels.mode==Panels.TIME)
                 &&panels.drawMinute!=minute){
             if(panels.mode==Panels.TIME)panels.build();
             panels.drawMinute=minute;refresh();
@@ -453,6 +459,10 @@ public class Home extends Activity {
         handler.removeCallbacks(tick);handler.post(tick);
     }
     @Override protected void onPause(){
+        if(switchingViewer!=null){
+            ViewerLink.end(this);
+            guard.protectViewer();
+        }
         appOpening.cancel();
         screen.hideScrollBar();
         screen.settingsView.cancelArrival();handler.removeCallbacks(endPresentation);hidePersonal=false;
@@ -484,6 +494,7 @@ public class Home extends Activity {
         super.onNewIntent(i);
         if(floating())return;
         screen.skipIntro();checkPair(i);guard.home();
+        if(i.getBooleanExtra("viewer_arrival",false))guard.protectViewer();
         if(active){updates.foreground();QuickOverlay.receive(this);}
     }
     @Override public void onBackPressed(){if(voice.showing())voice.stop();else navigate(BACK);}
@@ -550,6 +561,8 @@ public class Home extends Activity {
             +" profiles="+accounts.ids().size()+" ytEnabled="+tube.visible()+" userPlex="+(lib.linked()?"linked":lib.profile.needsLink(pref)?"relink":"off")
             +" homePositions="+catalog.homePositions()
             +" saved="+catalog.saved.size()+" metaLogos="+logos+" loads="+art.heroLoads+"/"+art.cardLoads+"/"+art.logoLoads
+            +" viewers="+(switchingViewer!=null?"switching":!ViewerLink.connected()?"off":ViewerLink.secondary()?"second":"main")
+            +" wizard="+(welcome.visible?welcome.step+"/"+welcome.choice:"off")
             +" alerts="+panels.alertCount+" panel="+(floating()?"overlay":"main")+" page="+page+" nav="+nav+" row="+row+" pos="+(rail()==null?0:rail().pos)+" menu="+panels.mode+" choice="+panels.index+" settings="+panels.tv.section+"/"+panels.tv.action+"/"+panels.tv.inside+" directory="+panels.directory.index+"/"+panels.directory.channels.size()+"/"+panels.directory.letter+"/"+panels.directory.letters+" detail="+(detail!=null)+" titleView="+details.diagnostic()
             +" simple="+simple+" clockStyle="+(clock12?12:24)+" sounds="+sounds.loaded()+" store="+(all.containsKey(StoreData.AMAZON)?"amazon":all.containsKey(StoreData.PLAY)?"play":"none")+" gate="+guard.state()+" saver="+wallpapers.delay+" intensity="+wallpapers.brightness+" idleLock="+guard.delay()+" guest="+guard.showGuest()+" landing="+landing+" tabs="+tabs.flags+" editor="+panels.editor.diagnostic()
             +" listings="+finder.listings.enabled()+"/"+finder.listings.state+"/"+finder.listings.results.size()+" queryRevision="+finder.request+" search="+finder.area+"/"+finder.list.size()+" key="+finder.keys.row+"/"+finder.keys.col+"/"+finder.preview+" videoRow="+finder.youtube.size()+"/"+finder.youtubeBusy+"/"+!finder.videoIssue.isEmpty()+" musicRow="+finder.music.size()+"/"+spotifySearch.status+" voice="+voice.state()+" results="+resultsScreen.mode+"/"+resultsScreen.status+"/"+resultsScreen.list.size()+"/"+resultsScreen.thumbs.size()
@@ -769,6 +782,7 @@ public class Home extends Activity {
         }else panels.open(Panels.ACCOUNT);
     }
     void navigate(int key){
+        if(switchingViewer!=null)return;
         if(appOpening.running()){
             if(key==BACK){appOpening.cancel();refresh();}
             return;
@@ -788,6 +802,7 @@ public class Home extends Activity {
             else if(key==OK&&pin.isEmpty())lib.pair();
             return;
         }
+        if(panels.mode==Panels.WALLPAPERS){wallpapers.key(key);return;}
         if(welcome.visible){if(vertical)screen.showScrollBar();welcome.key(key);return;}
         if(panels.mode!=0){if(vertical)screen.showScrollBar();panels.key(key);return;}
         if(resultsScreen.showing){resultsScreen.key(key);return;}
@@ -944,6 +959,7 @@ public class Home extends Activity {
         else if(key==KeyEvent.KEYCODE_BUTTON_X)key=MENU;
         boolean down=e.getAction()==KeyEvent.ACTION_DOWN;
         boolean volume=key==KeyEvent.KEYCODE_VOLUME_UP||key==KeyEvent.KEYCODE_VOLUME_DOWN||key==KeyEvent.KEYCODE_VOLUME_MUTE;
+        if(!volume&&switchingViewer!=null)return true;
         if(appOpening.running()&&!volume){
             if(down&&key==BACK)navigate(BACK);
             return true;
@@ -956,7 +972,7 @@ public class Home extends Activity {
             }
             return true;
         }
-        if(welcome.visible&&!volume&&panels.mode!=Panels.AMBIENT){
+        if(welcome.visible&&!volume&&panels.mode!=Panels.AMBIENT&&panels.mode!=Panels.WALLPAPERS){
             if(down&&e.getRepeatCount()==0){
                 if(key==KeyEvent.KEYCODE_ENTER||key==KeyEvent.KEYCODE_NUMPAD_ENTER)key=OK;
                 if(key==OK||key==BACK||key>=UP&&key<=RIGHT||key==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)navigate(key);
@@ -976,6 +992,9 @@ public class Home extends Activity {
             if(down&&e.getRepeatCount()==0){
                 interacted();
                 if(key==LEFT||key==RIGHT)wallpapers.advance(key==LEFT?-1:1);
+                else if(key==MENU&&!guard.locked&&!guard.entering()){
+                    cancelMenu();cancelSelect();wallpapers.editAmbient();
+                }
                 else panels.previous();
                 refresh();
             }

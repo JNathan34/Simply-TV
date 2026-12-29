@@ -39,16 +39,17 @@ Set-Content -LiteralPath "$out\AndroidManifest.xml" -Value $manifest -Encoding u
 & "$j\java.exe" --enable-native-access=ALL-UNNAMED -jar "$bt\lib\apksigner.jar" sign --ks $key --ks-key-alias androiddebugkey --ks-pass pass:android --out "$out\test.apk" "$out\aligned.apk"
 $info=& "$bt\aapt2.exe" dump badging "$out\test.apk"
 if($info -match '^uses-permission' -or !($info -match "^package: name='$([regex]::Escape($id))'")){throw 'Unexpected test manifest'}
-if((& $adb -s $Device shell pm list packages $id) -contains "package:$id"){throw 'Test package already present. Refusing to replace it.'}
+if((& $adb -s $Device shell am get-current-user).Trim() -ne '0'){throw 'Run this check in the main Android user.'}
+if((& $adb -s $Device shell pm list packages -u --user 0 $id) -contains "package:$id"){throw 'Test package already present. Refusing to replace it.'}
 if(!((& $adb -s $Device shell dumpsys power) -match 'mWakefulness=Awake')){throw 'Test device is asleep'}
-$install=& $adb -s $Device install "$out\test.apk"
+$install=& $adb -s $Device install --user 0 "$out\test.apk"
 if($install -notcontains 'Success'){throw "Fixture install failed. $install"}
 try{
-    $result=& $adb -s $Device shell am instrument -w "$id/uk.plexpoint.tvhome.ProfileCheck"
+    $result=& $adb -s $Device shell am instrument --user 0 -w "$id/uk.plexpoint.tvhome.ProfileCheck"
     $result
     if(!($result -match 'INSTRUMENTATION_CODE: -1')){throw 'Profile checks failed'}
     if($Screenshots){
-        foreach($name in 'adding','picker','link','ready','commands','commands-focus','services','hidden','player','apps','empty','wallpaper','library','opening','simple'){
+        foreach($name in 'adding','picker','link','ready','commands','commands-focus','services','hidden','player','apps','empty','wallpaper','library','opening','simple','viewer-add','viewer-change','viewer-welcome','saver-light','saver-gallery'){
             & $adb -s $Device exec-out run-as $id cat "files/$name.png" > "$out\$name.png"
         }
     }

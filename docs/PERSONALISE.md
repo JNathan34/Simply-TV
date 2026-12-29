@@ -242,6 +242,8 @@ On an upgrade from 1.3.2 or earlier, the old Plex link goes to the only named pr
 
 **App sign-ins** stay with the installed apps. Two Simply TV profiles on the same Fire OS user open the same copy of each app. Picking different apps changes what appears in Simply TV. It does not create a second login, and a Simply TV PIN only protects the launcher profile. [Android stores app data separately for each system user](https://source.android.com/docs/devices/admin/multi-user).
 
+**Separate apps with a paired PC**. In **Who’s watching?**, choose the turquoise TV marked **Second viewer**. Set up that viewer on the welcome screen and sign into each player once. To go back, choose **Main viewer** on the welcome screen or in the profile picker. The two original profiles and their links stay in the main Android user. [How the optional controller works and how to return if Home is unavailable](../viewers/README.md)
+
 On a shared TV, [Plezy 2.26 or newer](https://github.com/edde746/plezy/blob/2.26.0/README.md#plezy-links) can switch to the matching Plex Home user when opening Plezy or playing a title from Simply TV. Set up each viewer in Plezy first. Plezy still asks for its own PIN. For a local Plezy profile, choose **Your services → Plezy profile → Enter profile name** and enter its unique name. **Use current in Plezy** leaves the choice to the player.
 
 In the official Plex and [YouTube TV apps](https://support.google.com/youtube/answer/7612539), select the right viewer in the app itself before playing. Simply TV cannot switch those sign-ins. YouTube’s recent row records what this profile opens in Simply TV. YouTube does not provide playback progress for it.

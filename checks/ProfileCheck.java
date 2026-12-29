@@ -25,6 +25,17 @@ public class ProfileCheck extends Instrumentation {
     private static volatile String feature,secondClient,backup;
     private static volatile CountDownLatch requestStarted,releaseResponse;
     private static final String TEST="tv.simply.profilecheck";
+    private boolean testFocus;
+    public static final class FocusedHome extends Home {
+        private String extra;
+        @Override public boolean hasWindowFocus(){return true;}
+        @Override boolean open(Intent intent){throw new AssertionError("test tried to open another app");}
+        @Override boolean scan(){
+            boolean changed=super.scan();
+            if(extra!=null&&!all.isEmpty())all.put(extra,all.values().iterator().next());
+            return changed;
+        }
+    }
     public void onCreate(Bundle b){super.onCreate(b);start();}
     interface Step{void go() throws Exception;}
     void main(Step step)throws Throwable{
@@ -41,7 +52,7 @@ public class ProfileCheck extends Instrumentation {
             boolean legacy=!prefs.getBoolean("profileAppSelection",false)&&prefs.contains("identity.active");
             Intent i=new Intent(context,Home.class);
             ActivityInfo info=context.getPackageManager().getActivityInfo(i.getComponent(),0);
-            h=(Home)newActivity(Home.class,new ContextThemeWrapper(context,info.getThemeResource()),new Binder(),
+            h=(Home)newActivity(testFocus?FocusedHome.class:Home.class,new ContextThemeWrapper(context,info.getThemeResource()),new Binder(),
                 (Application)context.getApplicationContext(),i,info,"Offline Test",null,"test",null);
             h.setTheme(info.getThemeResource());
             callActivityOnCreate(h,null);
@@ -434,6 +445,157 @@ public class ProfileCheck extends Instrumentation {
             status.putString("restoreAndEdit","PASS");
         });
     }
+    // Exercise the same anonymous pipe, isolated in the test process. The
+    // fixture has no exported provider and cannot actually switch or install.
+    private static final String PIPE="content://uk.plexpoint.tvhome.viewers/v1/";
+    private static final String NONCE="0123456789abcdef0123456789abcdef";
+    private BufferedReader viewerPipe(String suffix)throws Exception{
+        android.net.Uri uri=android.net.Uri.parse(PIPE+suffix);
+        check(ViewerLink.valid(uri,"r",2000),"valid viewer request");
+        BufferedReader reader=new BufferedReader(new InputStreamReader(
+            new ParcelFileDescriptor.AutoCloseInputStream(ViewerLink.connect(uri)),"US-ASCII"));
+        check(("READY "+NONCE).equals(reader.readLine()),"session acknowledgement");
+        return reader;
+    }
+    private void viewerChecks()throws Throwable{
+        android.net.Uri mainUri=android.net.Uri.parse(PIPE+"main/"+NONCE);
+        check(!ViewerLink.valid(mainUri,"rw",2000)&&!ViewerLink.valid(mainUri,"r",12345),"caller or mode");
+        for(String path:new String[]{"main/"+NONCE+"/bbc","second/"+NONCE+"/unknown",
+            "second/"+NONCE+"/bbc/plex","other/"+NONCE,"main/"+NONCE+"?user=0","main/abc","main/"+NONCE+"%0A"}){
+            check(!ViewerLink.valid(android.net.Uri.parse(PIPE+path),"r",2000),"invalid viewer offer");
+        }
+        status.putString("viewerBoundary","PASS");
+        testFocus=true;create(true);
+        main(()->{
+            h.panels.open(Panels.PROFILES);
+            check(!h.panels.members.contains(ViewerLink.PEER),"phantom viewer");
+        });
+        try(BufferedReader reader=viewerPipe("main/"+NONCE)){
+            until("viewerArrived",()->h.panels.members.contains(ViewerLink.PEER));
+            main(()->{
+                check(!ViewerLink.secondary()&&!ViewerLink.offered(BBC),"main cannot add apps");
+                h.panels.index=h.panels.members.indexOf(ViewerLink.PEER);
+                h.panels.key(OK);
+                check("Second viewer".equals(h.switchingViewer),"wrong switch destination");
+            });
+            check(("SWITCH "+NONCE).equals(reader.readLine())&&reader.readLine()==null,"one-shot viewer switch");
+            shot("viewer-change");
+        }
+        main(()->{
+            ViewerLink.end(h);
+            check(!h.panels.members.contains(ViewerLink.PEER),"stale peer");
+            h.panels.close();h.welcome.open(false);
+        });
+        final ArrayList<String> available=new ArrayList<>();
+        main(()->{
+            for(StoreData.Entry entry:StoreData.APPS)if(!h.all.containsKey(entry.service)){
+                available.add(entry.mark);
+            }
+            check(available.size()>1,"fixture needs two uninstalled catalogue apps");
+        });
+        String first=available.get(0),second=available.get(1);
+        String pkg=StoreData.featured(first).service,other=StoreData.featured(second).service;
+        try(BufferedReader reader=viewerPipe("second/"+NONCE+"/"+first+"."+second)){
+            SystemClock.sleep(360);shot("viewer-welcome");
+            main(()->{
+                check(ViewerLink.secondary()&&ViewerLink.offered(pkg),"second viewer offer");
+                check(!ViewerLink.addApp(h,pkg),"add outside confirmation");
+                h.welcome.key(DOWN);h.welcome.key(OK);
+                check(h.welcome.step==Welcome.START&&h.welcome.apps.items.contains(pkg)
+                    &&h.welcome.apps.items.contains(other),"fresh app picker");
+                h.welcome.apps.picked.clear();h.welcome.apps.picked.add(pkg);h.welcome.apps.picked.add(other);
+                h.welcome.key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                check(h.welcome.step==Welcome.INSTALL,"add confirmation missing");
+            });
+            SystemClock.sleep(360);shot("viewer-add");
+            main(()->h.welcome.key(OK));
+            check(("ADD "+first+" "+NONCE).equals(reader.readLine())&&reader.readLine()==null,"one-shot local app selection");
+        }
+        // Simulate only an in-memory catalogue update. The real first app
+        // broadcast may arrive just before the next PC connection is ready.
+        main(()->{
+            check(!ViewerLink.connected(),"reader stayed alive after add");
+            ((FocusedHome)h).extra=pkg;
+            h.all.put(pkg,h.all.values().iterator().next());
+            h.welcome.installed();
+            check(h.welcome.step==Welcome.INSTALL,"lost local app queue");
+        });
+        try(BufferedReader reader=viewerPipe("second/"+NONCE+"/"+second)){
+            main(()->{
+                h.welcome.installed();
+                check(h.welcome.localChoice(other),"missing second confirmation");
+                h.welcome.key(OK);
+            });
+            check(("ADD "+second+" "+NONCE).equals(reader.readLine()),"next app fell through to store");
+        }
+        status.putString("viewerAppQueue","PASS");
+        status.putString("viewerAppChoice","PASS");
+        main(()->{h.welcome.key(BACK);h.welcome.key(BACK);});
+        try(BufferedReader reader=viewerPipe("second/"+NONCE)){
+            main(()->{
+                h.welcome.key(DOWN);h.welcome.key(DOWN);h.welcome.key(OK);
+                check("Main viewer".equals(h.switchingViewer),"return from setup");
+            });
+            check(("SWITCH "+NONCE).equals(reader.readLine()),"return event");
+        }
+        main(()->ViewerLink.end(h));
+        try(BufferedReader reader=viewerPipe("second/"+NONCE)){
+            check(ViewerLink.secondary(),"missing new session");
+        }
+        until("viewerDisconnect",()->!ViewerLink.connected());
+        screensaverChecks();
+        quit();
+    }
+    private void press(int code){
+        h.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));
+        h.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,code));
+    }
+    private void screensaverChecks()throws Throwable{
+        main(()->{
+            h.welcome.open(false);
+            h.wallpapers.reset();h.guard.touch();
+            h.panels.open(Panels.AMBIENT);
+            press(MENU);
+            check(h.panels.mode==Panels.WALLPAPERS&&h.panels.index==0,"Menu did not edit the saver");
+            h.navigate(OK);
+            check(h.panels.mode==Panels.AMBIENT&&h.panels.back.isEmpty(),"preview stacked a second saver");
+            press(MENU);
+            h.navigate(DOWN);h.navigate(RIGHT);
+            check(h.wallpapers.delay==5,"idle timer");
+            h.navigate(DOWN);h.navigate(LEFT);
+            check(h.wallpapers.period().equals("1 min"),"photo interval");
+            h.navigate(DOWN);
+            for(int i=0;i<12;i++)h.navigate(LEFT);
+            check(h.wallpapers.brightness==0,"brightness minimum");
+            for(int i=0;i<13;i++)h.navigate(RIGHT);
+            check(h.wallpapers.brightness==10,"brightness maximum");
+            for(int i=0;i<4;i++)h.navigate(LEFT);
+            for(int i=0;i<Wallpapers.FILES.length;i++)h.wallpapers.small(i);
+        });
+        until("ambientEditor",()->h.wallpapers.shown==0&&!Arrays.asList(h.wallpapers.thumbnails).contains(null));
+        shot("saver-light");
+        keys(DOWN,RIGHT,DOWN,RIGHT,RIGHT,RIGHT,RIGHT,RIGHT,RIGHT,RIGHT,RIGHT);
+        until("ambientBrowse",()->h.wallpapers.shown==7);
+        main(()->{
+            check(h.wallpapers.candidate()==7&&h.wallpapers.index==0&&h.wallpapers.interval==1&&h.wallpapers.onHome,"hover saved a photo");
+            check(h.pref.getInt(h.personal("paper"),-1)==0,"preview changed saved wallpaper");
+        });
+        shot("saver-gallery");keys(BACK);
+        until("ambientRevert",()->h.wallpapers.shown==0&&h.panels.mode==Panels.AMBIENT);
+        main(()->{
+            press(MENU);
+            for(int i=0;i<Wallpapers.OPTIONS;i++)h.navigate(DOWN);
+            h.navigate(RIGHT);h.navigate(OK);
+            check(h.wallpapers.index==1&&h.wallpapers.interval==0&&h.wallpapers.brightness==6,
+                "photo selection did not stop rotation");
+            h.navigate(BACK);press(BACK);
+            check(h.welcome.visible&&h.panels.mode==0,"leaving the saver changed setup");
+            h.welcome.cancelForLock();h.panels.open(Panels.PROFILES);h.guard.locked=true;
+            h.panels.push(Panels.AMBIENT);press(MENU);
+            check(h.guard.locked&&h.panels.mode==Panels.PROFILES,"saver editor exposed a locked profile");
+            status.putString("ambientLock","PASS");
+        });
+    }
     void test()throws Throwable{
         reportAppProfiles();
         create(true);
@@ -593,6 +755,7 @@ public class ProfileCheck extends Instrumentation {
         setupAndCommands();
         restoredSelection();
         quit();
+        viewerChecks();
     }
     /** Read-only device capability check. No profile IDs, names or account data. */
     private void reportAppProfiles(){

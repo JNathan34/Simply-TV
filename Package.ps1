@@ -112,7 +112,7 @@ Sign in on the TV by scanning the Google QR code with your phone, or continue as
 '@
 foreach ($file in @('NOTICE.md','PRIVACY.md')) {
     $document=Get-Content -LiteralPath $file -Raw
-    $document=$document -replace '\]\((?=(assets|checks|docs)/)',"]($repo"
+    $document=$document -replace '\]\((?=(assets|checks|docs|viewers)/)',"]($repo"
     $document=$document.Replace('/blob/main/checks/preview)', '/tree/main/checks/preview)')
     Write-SimplyText (Join-Path $stage.FullName $file) $document
 }

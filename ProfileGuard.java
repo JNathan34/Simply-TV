@@ -129,6 +129,9 @@ final class ProfileGuard {
         if(h.panels.editing())return;
         h.voice.stop();h.panels.push(AMBIENT);
     }
+    void protectViewer(){
+        if(!locked&&pinned(h.accounts.active))lock();
+    }
     private void lock(){
         h.welcome.cancelForLock();
         boolean keepSaver=h.panels.mode==AMBIENT;

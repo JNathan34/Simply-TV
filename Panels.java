@@ -45,6 +45,11 @@ final class Panels {
     }
     void push(int next){
         if(h.floating()&&((QuickOverlay)h).route(next))return;
+        // The editor can be opened from a running saver or from Settings.
+        // Reuse the existing saver on preview or timeout instead of nesting it.
+        if(next==AMBIENT&&mode==WALLPAPERS&&!back.isEmpty()&&back.peek()[0]==AMBIENT){
+            previous();return;
+        }
         if(mode==PHONE)close();
         if(mode==ACCOUNT&&(next==SETTINGS||next==PROFILES))h.screen.quick.enter(this,next==PROFILES);
         boolean inPlace=mode==ACCOUNT&&next==QUICK_EDIT;
@@ -69,6 +74,7 @@ final class Panels {
         members.clear();members.addAll(h.accounts.ids());
         members.sort((a,b)->h.accounts.displayName(a).compareToIgnoreCase(h.accounts.displayName(b)));
         if(h.guard.showGuest())members.add(Accounts.GUEST);
+        if(ViewerLink.connected())members.add(ViewerLink.PEER);
     }
     void close(){if(mode==PHONE)h.phone.stop();if(mode==ACCOUNT&&h.screen!=null)h.screen.quick.dismiss(this);devices.leaveAll();back.clear();portraits.clear();members.clear();mode=index=0;if(h.screen!=null)h.screen.drawerChanged();h.refresh();if(h.floating())((QuickOverlay)h).dismiss();}
     void previous(){
@@ -299,6 +305,9 @@ final class Panels {
             case PROFILES:
                 heading="Switch account";
                 for(String id:members){
+                    if(ViewerLink.PEER.equals(id)){
+                        option(ViewerLink.destination(),()->ViewerLink.request(h));continue;
+                    }
                     String label=id.equals(Accounts.GUEST)?"Guest":h.accounts.displayName(id);
                     option(label,()->h.guard.choose(id));
                 }

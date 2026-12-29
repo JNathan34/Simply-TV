@@ -13,7 +13,7 @@ final class Wallpapers {
     static final String[] TITLES={"The Night is Coming","Lone Pine Sunset","Tufa at Night","Golden Gate Afternoon","Ripples","Sierra Heavens","Bonzai Rock Sunset","Horseshoe Bend Sunset"};
     static final String[] FILES={"the-night-is-coming","lone-pine-sunset","tufa-at-night","golden-gate-afternoon","ripples","sierra-heavens","bonzai-rock-sunset","horseshoe-bend-sunset"};
     static final int[] INTERVALS={0,1,5,10,30};
-    static final int OPTIONS=5;
+    static final int PREVIEW=0, DELAY=1, ROTATE=2, LIGHT=3, ON_HOME=4, OPTIONS=5;
     final Home h;
     final Bitmap[] thumbnails=new Bitmap[FILES.length];
     final boolean[] queued=new boolean[FILES.length];
@@ -24,6 +24,10 @@ final class Wallpapers {
     boolean onHome;
     int delay,brightness;
     private int target=-1,quality;
+    // Browsing never replaces the selected wallpaper. Debounce the larger
+    // decode so a held D-pad does not decode every photo along the way.
+    private int preview=-1;
+    private final Runnable previewPhoto=this::displayFocus;
     long next,changedAt;
     Bitmap image,prior,frost;
     private boolean inAmbient,highRes,failedSurface;
@@ -34,6 +38,7 @@ final class Wallpapers {
         if(!h.floating())small(index);
     }
     void profile(){
+        cancelPreview();
         generation++;
         target=shown=-1;
         prior=image=frost=null;
@@ -60,33 +65,52 @@ final class Wallpapers {
         schedule();request();h.refresh();
     }
     String period(){return interval==0?"Off":INTERVALS[interval]+" min";}
+    int candidate(){
+        Panels p=h.panels;
+        return p.mode==Panels.WALLPAPERS&&p.index>=OPTIONS?clamp(p.index-OPTIONS,FILES.length):index;
+    }
+    private void displayFocus(){
+        if(closed||!h.active||h.panels.mode!=Panels.WALLPAPERS)return;
+        preview=candidate();request();h.refresh();
+    }
+    private void cancelPreview(){h.handler.removeCallbacks(previewPhoto);preview=-1;}
+    void editAmbient(){
+        Panels p=h.panels;
+        if(h.guard.locked||h.guard.entering()||p.mode!=Panels.AMBIENT)return;
+        if(!p.back.isEmpty()&&p.back.peek()[0]==Panels.WALLPAPERS)p.previous();
+        else p.push(Panels.WALLPAPERS);
+    }
     void choose(int item,int dir){
-        if(item==0)h.panels.push(Panels.AMBIENT);
-        else if(item==1)interval=Math.floorMod(interval+dir,INTERVALS.length);
-        else if(item==2)onHome=!onHome;
-        else if(item==3)delay=SessionPolicy.next(delay,dir);
-        else if(item==4)brightness=SessionPolicy.brightness(brightness+dir);
-        else{index=item-OPTIONS;interval=0;request();}
+        if(item==PREVIEW){h.panels.push(Panels.AMBIENT);return;}
+        else if(item==DELAY)delay=SessionPolicy.next(delay,dir);
+        else if(item==ROTATE)interval=Math.floorMod(interval+dir,INTERVALS.length);
+        else if(item==LIGHT)brightness=SessionPolicy.brightness(brightness+dir);
+        else if(item==ON_HOME)onHome=!onHome;
+        else{cancelPreview();index=item-OPTIONS;interval=0;request();}
         save();
     }
     void key(int key){
         Panels m=h.panels;
         int i=m.index;
         if(key==BACK||key==MENU){m.previous();return;}
-        if(key==OK){choose(i==4?0:i,1);return;}
+        if(key==OK){choose(i==LIGHT?PREVIEW:i,1);return;}
         if(i<OPTIONS){
             if(key==UP)m.index=Math.max(0,i-1);
             if(key==DOWN)m.index=i==OPTIONS-1?OPTIONS+index:i+1;
             if(key==LEFT||key==RIGHT){
-                if(i==1||i==3||i==4)choose(i,key==LEFT?-1:1);
-                if(i==2&&onHome!=(key==RIGHT))choose(i,1);
+                if(i==DELAY||i==ROTATE||i==LIGHT)choose(i,key==LEFT?-1:1);
+                if(i==ON_HOME&&onHome!=(key==RIGHT))choose(i,1);
             }
         }else{
             int pos=i-OPTIONS;
-            if(key==UP)m.index=pos<4?OPTIONS-1:i-4;
-            if(key==DOWN&&pos+4<FILES.length)m.index=i+4;
+            if(key==UP)m.index=OPTIONS-1;
             if(key==LEFT&&pos>0)m.index--;
             if(key==RIGHT&&pos+1<FILES.length)m.index++;
+        }
+        if(m.index!=i&&(m.index>=OPTIONS||i>=OPTIONS)){
+            cancelPreview();
+            if(m.index>=OPTIONS)h.handler.postDelayed(previewPhoto,h.reduceMotion?0:145);
+            else request();
         }
     }
     private boolean uhd(){
@@ -97,6 +121,8 @@ final class Wallpapers {
     }
     // Invoked on the main thread on transitions and once a second while visible.
     void sync(){
+        boolean restore=(preview>=0||target>=0&&target!=index)&&h.panels.mode!=Panels.WALLPAPERS;
+        if(h.panels.mode!=Panels.WALLPAPERS)cancelPreview();
         boolean ambient=h.active&&h.panels.mode==Panels.AMBIENT;
         if(ambient!=inAmbient){
             inAmbient=ambient;
@@ -112,7 +138,7 @@ final class Wallpapers {
         boolean native4k=h.screen.getWidth()>1920||h.screen.getHeight()>1080;
         boolean separate=ambient&&!native4k&&!failedSurface&&uhd();
         highRes=native4k||separate;
-        if(ambient||onHome||h.panels.mode==Panels.WALLPAPERS)request();
+        if(ambient||onHome||h.panels.mode==Panels.WALLPAPERS||restore)request();
         if(separate&&image!=null&&image.getWidth()>=3840){
             if(surface==null){
                 surface=new AmbientSurface();
@@ -190,10 +216,11 @@ final class Wallpapers {
         }catch(OutOfMemoryError unavailable){return null;}
     }
     void request(){
-        int sample=highRes?1:2;
-        if(closed||target==index&&quality==sample)return;
-        target=index;quality=sample;
-        final int id=index,job=++generation;
+        int sample=highRes&&h.panels.mode!=Panels.WALLPAPERS?1:2;
+        int selected=preview>=0&&h.panels.mode==Panels.WALLPAPERS?preview:index;
+        if(closed||target==selected&&quality==sample)return;
+        target=selected;quality=sample;
+        final int id=selected,job=++generation;
         worker.execute(()->{
             if(job!=generation)return;
             Bitmap result=decode(id,sample);
@@ -214,7 +241,7 @@ final class Wallpapers {
             generation++;target=shown=-1;image=null;
         }
     }
-    void close(){closed=true;generation++;removeSurface();worker.shutdownNow();prior=image=frost=null;}
+    void close(){closed=true;cancelPreview();generation++;removeSurface();worker.shutdownNow();prior=image=frost=null;}
     String diagnostic(){
         return (shown+1)+"/"+(image==null?"idle":image.getWidth()+"x"+image.getHeight())+
             "/"+(surface==null?"ui":surface.size)+"/"+interval+"/"+onHome+"/"+(delay>0)+"/"+delay+"/"+brightness;

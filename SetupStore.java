@@ -27,7 +27,9 @@ final class SetupStore {
     }
     String name(){return amazon?"Amazon Appstore":"Google Play";}
     String inStore(){return amazon?"in the Amazon Appstore":"in Google Play";}
+    boolean available(){return available;}
     String intro(){
+        if(ViewerLink.secondary())return "Choose apps for this viewer. Each app starts with its own sign-in.";
         return available?"Choose apps for this profile. Confirm any downloads "+inStore()+".":
             "Choose the installed apps you want on this profile.";
     }
@@ -42,9 +44,13 @@ final class SetupStore {
         int batch=++generation;
         for(String mark:StoreData.POPULAR){
             StoreData.Entry e=StoreData.featured(mark);
-            if(!available&&!h.all.containsKey(e.service))continue;
+            if(!available&&!h.all.containsKey(e.service)&&!ViewerLink.offered(e.service))continue;
             items.add(e.service);
             // Decode only while setup is open. No catalogue calls or artwork downloads.
+            if(!marks.containsKey(e.service))load(e,batch,false);
+        }
+        for(StoreData.Entry e:StoreData.APPS)if(ViewerLink.offered(e.service)&&!items.contains(e.service)){
+            items.add(e.service);
             if(!marks.containsKey(e.service))load(e,batch,false);
         }
         for(String pkg:h.profileApps.grid())if(!items.contains(pkg))items.add(pkg);
