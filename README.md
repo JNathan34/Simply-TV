@@ -127,3 +127,7 @@ Hold **Menu** to see the connection status, audio output, remote battery when av
 **About the gallery** · The main Home, Apps, Library and Quick Settings pictures come from a signed-in Fire TV Stick with personal details hidden. The tour and examples for profile setup, sign-in, search, subscriptions, sync and updates use sample data. The product includes no films, subscriptions or streaming apps. Plex requires a separate link. YouTube uses authorised subscriptions and recent uploads. The exact YouTube Home feed is available in YouTube. Other service rows use public listings or shortcuts where supported.
 
 [Privacy](PRIVACY.md) · [Build and test](docs/BUILD.md) · [Notices](NOTICE.md) · [Release history](https://github.com/JNathan34/Simply-TV/releases)
+
+## Licence
+
+No repository-wide licence has been granted. Public source does not grant general permission to reuse or redistribute this project. Third-party app marks and media retain their own rights.
