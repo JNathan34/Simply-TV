@@ -1,6 +1,6 @@
 # Simply TV notices
 
-Created by Jacob Nathan. © 2026 Jacob Nathan. All rights reserved for original Simply TV work. Third-party terms are listed below.
+Created by Jacob Nathan. © 2026 Jacob Nathan. The original source code is licensed under [MIT](LICENSE). Branding and media are outside that grant; third-party terms are listed below.
 
 Simply TV is an independent Android TV launcher and an optional companion for the Fire TV Home button. This project is unaffiliated with Amazon, Google, Plex or the streaming services shown in the screenshots. Product names, logos and app icons belong to their respective owners. Installed apps supply most of their own artwork. The release does not include third-party streaming apps, films, Google Play services or a Google TV system image.
 
@@ -35,4 +35,4 @@ The launcher APK includes the Apache licence, the font licence and the public su
 
 Windows Setup includes the .NET runtime and Windows Desktop components. Their [MIT licence](docs/licenses/DotNet-MIT.txt), [Windows Desktop licence](docs/licenses/WindowsDesktop-MIT.txt) and [third-party notices](docs/licenses/DotNet-Notices.txt) are also embedded in the executable. Android SDK Platform Tools are obtained separately from [Google](https://developer.android.com/tools/releases/platform-tools) under the [Android SDK licence](https://developer.android.com/studio/terms).
 
-Third-party licences apply to their respective components. The repository does not currently grant a separate open-source licence for original Simply TV code and branding.
+Third-party licences apply to their respective components. The MIT grant for original Simply TV code does not override any of the notices or terms listed here.

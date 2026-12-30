@@ -130,4 +130,4 @@ Hold **Menu** to see the connection status, audio output, remote battery when av
 
 ## Licence
 
-No repository-wide licence has been granted. Public source does not grant general permission to reuse or redistribute this project. Third-party app marks and media retain their own rights.
+The original Simply TV source code is licensed under [MIT](LICENSE), with copyright retained by Jacob Nathan. The grant does not cover branding, screenshots, programme artwork or other media. See [notices](NOTICE.md) for third-party components, assets and data.
