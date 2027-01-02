@@ -154,3 +154,29 @@ body[data-theme="3"] #panel{background:#0d0d0df5}
 .track .picked:after{border-style:dashed}
 .appStrip .tile{font-size:39px}
 #toast{z-index:8;max-width:1640px;white-space:normal}
+
+/* Composited opening. The artwork is a sheet of exact Fire TV poses. */
+#screen[data-opening] > :not(#startup) {opacity:0!important}
+#startup {
+  position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:50;
+  pointer-events:none;overflow:hidden;background:#060811;will-change:opacity
+}
+/* Match the system's launch.png without decoding another full-screen image. */
+#startup:not(.playing) {
+  background-image:url(spark.png),
+    radial-gradient(ellipse 487.5px 405px at 1032px 483px,rgba(19,105,148,.35),transparent),
+    radial-gradient(ellipse 567px 459px at 909px 595.5px,rgba(57,44,142,.41),transparent);
+  background-position:center;background-repeat:no-repeat
+}
+#startup:not(.playing) > * {visibility:hidden}
+#startup .bloom,#startup .markCrop,#startup .wordCrop {
+  position:absolute;top:0;left:0;will-change:transform
+}
+#startup .bloom {width:360px;height:360px;opacity:0;will-change:opacity,transform}
+#startup .markCrop {overflow:hidden}
+#startup .markCrop img {display:block;max-width:none;will-change:transform}
+#startup .wordCrop {width:640px;height:192px;overflow:hidden}
+#startup span {
+  display:inline-block;white-space:nowrap;line-height:192px;
+  opacity:0;will-change:transform,opacity
+}

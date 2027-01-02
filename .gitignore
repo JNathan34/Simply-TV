@@ -74,4 +74,6 @@ __pycache__/
 Thumbs.db
 !/webos/
 !/webos/appinfo.json
+!/webos/ribbon.json
+!/webos/panel/appinfo.json
 !/webos/google-service/*.json

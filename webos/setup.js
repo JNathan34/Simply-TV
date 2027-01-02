@@ -143,46 +143,86 @@ async function applyAccount(result,run,restoreOnly) {
   skip();
 }
 function chooseApps(done,cancel,only=false) {
-  const chosen=new Set(catalogue.filter(a=>!prefs.lgHidden.includes(a.key)).map(a=>a.key));
+  const simple=only&&prefs.simple;
+  const hidden=new Set(prefs.lgHidden.concat(simple?prefs.simpleHidden:[]));
+  const installed=a=>!!a.id||a.key==='store';
   let start=0,col=0;
   const order=['youtube','netflix','plex','disney','prime'];
   const rank=a=>order.includes(a.key)?order.indexOf(a.key):10+Number(!a.id);
-  const available=catalogue.filter(a=>a.key!=='store').sort((a,b)=>rank(a)-rank(b));
-  const box=setupPage(only?0:2,'Choose your apps','Choose apps for this profile. Confirm any downloads in the LG Appstore.',cancel,'chooser');
+  const available=(simple?catalogue.concat(inputs.filter(a=>prefs.pins.includes(a.key))):catalogue.filter(a=>a.key!=='store')).sort((a,b)=>rank(a)-rank(b));
+  const chosen=new Set(available.filter(a=>!hidden.has(a.key)).map(a=>a.key));
+  const mode=simple?'chooser simplePicker':'chooser';
+  const back=simple?apply:cancel;
+  const box=setupPage(only?0:2,'Choose your apps',simple?'Press OK to select or remove apps. Press Back or choose Continue to save.':'Choose apps for this profile. Confirm any downloads in the LG Appstore.',back,mode);
   const strip=el(box,'div','appStrip');
-  const next=choice(box,'Continue',()=>{
-    const exclusions=new Set(prefs.lgHidden);
-    for(const app of available) if(app.id) {
+  const caption=simple?el(box,'div','pickerCaption'):null;
+  const next=choice(box,'Continue',apply);
+  function apply() {
+    const exclusions=new Set(simple?prefs.simpleHidden:prefs.lgHidden);
+    for(const app of available) if(installed(app)) {
       if(chosen.has(app.key)) exclusions.delete(app.key);
       else exclusions.add(app.key);
     }
-    prefs.lgHidden=Array.from(exclusions);
+    if(simple){
+      // An app hidden for the whole profile already stays off this grid.
+      // Reserve Simple mode exclusions for apps hidden only in this mode.
+      prefs.simpleHidden=Array.from(exclusions).filter(key=>!prefs.lgHidden.includes(key));
+      prefs.lgHidden=prefs.lgHidden.filter(key=>!chosen.has(key));
+    } else prefs.lgHidden=Array.from(exclusions);
     save();done();
-  });
-  function show(idx) {
-    col=Math.min(Math.max(idx,0),available.length-1);
-    start=Math.min(col,Math.max(start,col-4));strip.textContent='';
-    if(start) glyph(strip,'e314').className+=' prev';
-    available.slice(start,start+5).forEach((item,i)=>{
-      const b=button(strip,item.name,()=>{
-        if(!item.id) return install(item,i+start);
-        if(chosen.has(item.key)) chosen.delete(item.key);else chosen.add(item.key);
-        show(i+start);
-      });
-      b.className='tile';appFace(b,item);
-      b.setAttribute('aria-pressed',String(chosen.has(item.key)&&!!item.id));
-      glyph(b,!item.id?'f090':chosen.has(item.key)?'e668':'e145');
-      b.onfocus=()=>{col=i+start;};
-      if(col===i+start) focusOn(b);
+  }
+  function updateBadge(b,item) {
+    const active=installed(item)&&chosen.has(item.key);
+    b.setAttribute('aria-pressed',String(active));
+    const code=!installed(item)?'f090':active?'e668':'e145';
+    if(b.lastChild.classList.contains('symbol')) b.lastChild.textContent=String.fromCodePoint(parseInt(code,16));
+    else glyph(b,code);
+  }
+  function addTile(item,index) {
+    const b=button(strip,item.name,()=>{
+      if(!installed(item)) return install(item,index);
+      if(chosen.has(item.key)) chosen.delete(item.key);else chosen.add(item.key);
+      updateBadge(b,item);
     });
+    b.className='tile';appFace(b,item);
+    updateBadge(b,item);
+    b.onfocus=()=>{
+      col=index;
+      if(!simple) return;
+      caption.textContent=item.name+'  ·  '+(index+1)+' of '+available.length;
+      // Scroll by complete rows, with room for the focus ring on both sides.
+      const top=b.offsetTop-strip.firstChild.offsetTop;
+      const bottom=top+b.offsetHeight+2*strip.firstChild.offsetTop;
+      if(top<strip.scrollTop) strip.scrollTop=top;
+      else if(bottom>strip.scrollTop+strip.clientHeight) strip.scrollTop=bottom-strip.clientHeight;
+    };
+  }
+  function show(idx) {
+    if(simple) {
+      if(!strip.firstChild) available.forEach(addTile);
+      const b=strip.children[idx];
+      if(b) focusOn(b);
+      return;
+    }
+    const previous=col;
+    col=Math.min(Math.max(idx,0),available.length-1);
+    // Keep one neighbour ahead of the focus until the last window.
+    if(col>previous) start=Math.min(Math.max(0,available.length-5),Math.max(start,col-3));
+    if(col<previous) start=Math.max(0,Math.min(start,col-1));
+    strip.textContent='';
+    if(start) glyph(strip,'e314').className+=' prev';
+    available.slice(start,start+5).forEach((item,i)=>addTile(item,start+i));
     if(start+5<available.length) glyph(strip,'e315').className+=' next';
+    focusOn(strip.querySelectorAll('button')[col-start]);
   }
   function install(item,index) {
     const resumePicker=()=>{flow.hidden=false;flow.textContent='';flow.appendChild(old);};
     const old=document.createDocumentFragment();
     while(flow.firstChild) old.appendChild(flow.firstChild);
     const backToList=()=>{
-      openFlow('setup chooser',cancel,keys);resumePicker();show(index);
+      openFlow('setup '+mode,back,keys);resumePicker();
+      if(simple) updateBadge(strip.children[index],item);
+      show(index);
     };
     const card=setupPage(2,'Get '+item.name,'Find this app in LG Apps. If it’s available, install it and come back to Simply TV.',backToList);
     choice(card,'Open Appstore',()=>{
@@ -198,6 +238,21 @@ function chooseApps(done,cancel,only=false) {
     const face=el(flow,'div','installApp tile');appFace(face,item);
   }
   function keys(k) {
+    if(simple) {
+      if(document.activeElement===next) {
+        if(k===38) show(col);
+        return;
+      }
+      const column=col%5;
+      if(k===37 && column>0) show(col-1);
+      if(k===39 && column<4) show(col+1);
+      if(k===38 && col>=5) show(col-5);
+      if(k===40) {
+        if(col-column+5>=available.length) focusOn(next);
+        else show(Math.min(col+5,available.length-1));
+      }
+      return;
+    }
     if(k===40) focusOn(next);
     else if(k===38) show(col);
     else if(document.activeElement!==next) show(col+(k===37?-1:1));

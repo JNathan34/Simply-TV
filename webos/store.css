@@ -21,6 +21,9 @@
 .highRes.disney,.highRes.geforce,.highRes.tubi,.highRes.rakuten,.highRes.luna,.highRes.lg_chilieu{--markH:112%}
 .fromLG.highRes.bbc .face img.tvIcon,.fromLG.highRes.iplayerSounds .face img.tvIcon{object-fit:cover}
 .fromLG:not(.highRes) .face img.tvIcon{max-height:152px}
+.fromSetup.amazonMusic .face{background:linear-gradient(#43eaf2,#25d1db)}
+.fromSetup.appleMusic .face{background:linear-gradient(#fff,#ebebed)}
+.fromSetup .face img.tvIcon[src$=".jpg"]{width:auto!important;border-radius:21%}
 #cells button.fromLG:focus:after,#cells button.fromSetup:focus:after,
 .remoteGrid button.fromLG.remoteSelected:after,.remoteGrid button.fromSetup.remoteSelected:after,
 .remoteGrid button.fromLG:focus:after,.remoteGrid button.fromSetup:focus:after{

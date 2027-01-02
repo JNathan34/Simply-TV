@@ -49,7 +49,7 @@ const {chromium}=require('playwright');
       };
     },{simple,motion});
     await page.goto('https://simply.invalid/');
-    await page.waitForFunction(()=>ready && performance.getEntriesByName('library-complete').length &&
+    await page.waitForFunction(()=>ready && (prefs.simple ? plexChecked : performance.getEntriesByName('library-complete').length) &&
       appList().apps.some(t=>t.key==='youtube') && document.activeElement.matches('button'));
     assert.deepEqual(await page.evaluate(()=>transitions),[],'Startup should not slide in a tab');
     return page;

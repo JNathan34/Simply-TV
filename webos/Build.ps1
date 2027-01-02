@@ -9,10 +9,11 @@ if (!(Test-Path $package)) { throw 'Install @webos-tools/cli as described in web
 $sdk = Get-ChildItem "$cli\files\templates\tv-sdk-templates\bootplate-web" -Recurse -Filter webOSTV.js | Select-Object -First 1
 if (!$sdk) { throw 'The LG CLI web application template is missing.' }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
-foreach ($file in 'index.html','appinfo.json','style.css','app.js','library.js','google.js','layout.js','setup.js','settings.js','screens.css','search.css','search.js','ambient.js','ambient.css','weather.js','weather.css','lock.js','lock.css','remote.js','remote.css','store.js','store.css','quick.js','quick.css') {
+foreach ($file in 'index.html','appinfo.json','intro.js','style.css','app.js','library.js','google.js','layout.js','setup.js','settings.js','screens.css','search.css','search.js','ambient.js','ambient.css','weather.js','weather.css','lock.js','lock.css','remote.js','remote.css','store.js','store.css','quick.js','quick.css') {
     Copy-Item "$PSScriptRoot\$file" $stage
 }
 Copy-Item $sdk.FullName $stage
+Copy-Item "$PSScriptRoot\launch.png","$PSScriptRoot\spark.png" $stage
 Copy-Item "$root\NOTICE.md" $stage
 $inventory = Join-Path $out 'inventory\apps.json'
 $apps = if (Test-Path -LiteralPath $inventory) { Get-Content -Raw -LiteralPath $inventory | ConvertFrom-Json | Select-Object -Property id,name,icon,color }
@@ -53,7 +54,27 @@ if ($python -and ($python.Source -notlike '*\WindowsApps\python.exe' -or
         Add-Content "$stage\style.css" -Encoding utf8 -Value "@font-face{font-family:TV;src:url(TV-UI.ttf);font-weight:100 1000;unicode-range:$ranges}"
     } else { Write-Warning 'Install fonttools for the smaller UI font. Using the complete Google Sans face.' }
 }
-Copy-Item "$root\assets\setup","$root\assets\wallpapers" $stage -Recurse
+Copy-Item "$root\assets\setup" $stage -Recurse
+Copy-Item "$PSScriptRoot\catalogue\*.jpg" "$stage\setup"
+Get-Content "$PSScriptRoot\catalogue\credits.md" | Add-Content "$stage\NOTICE.md" -Encoding utf8
+# webOS renders this app at 1920 wide. Keep the full aspect ratio so both
+# the centred screensaver and the higher Home crop retain their framing.
+Add-Type -AssemblyName PresentationCore
+$papers = New-Item -ItemType Directory -Path "$stage\wallpapers"
+foreach ($file in Get-ChildItem -LiteralPath "$root\assets\wallpapers" -File -Filter '*.jpg') {
+    $image = [System.Windows.Media.Imaging.BitmapImage]::new()
+    $image.BeginInit()
+    $image.CacheOption = 'OnLoad'
+    $image.UriSource = [uri]$file.FullName
+    $image.DecodePixelWidth = 1920
+    $image.EndInit()
+    if ($image.PixelHeight -lt 1080) { throw "Wallpaper too short for Home $file" }
+    $jpg = [System.Windows.Media.Imaging.JpegBitmapEncoder]::new()
+    $jpg.QualityLevel = 95
+    $jpg.Frames.Add([System.Windows.Media.Imaging.BitmapFrame]::Create($image))
+    $stream = [IO.File]::Create((Join-Path $papers.FullName $file.Name))
+    try { $jpg.Save($stream) } finally { $stream.Dispose() }
+}
 Copy-Item "$root\assets\badges","$root\assets\sounds" $stage -Recurse
 Copy-Item "$root\docs\brand\mark.svg","$root\assets\google-sign-in-*.png","$root\assets\Symbols.ttf","$root\assets\MaterialSymbols-Apache-2.0.txt" $stage
 Copy-Item "$env:LOCALAPPDATA\SimplyTV\qr\node_modules\qrcode-generator\dist\qrcode.js" $stage

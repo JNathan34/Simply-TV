@@ -30,14 +30,27 @@
 .chooser p{width:1560px;max-width:none;margin-top:7px;font-size:31.5px}
 .chooser .choices{top:218px}
 .appStrip{display:flex;width:1662px;position:relative;margin-bottom:90px}
-.appStrip button{width:303.6px;height:171px;border-radius:21px;margin-right:36px}
+.chooser .appStrip button.tile{width:303.6px;height:171px;border-radius:21px;margin-right:36px}
+.chooser .appStrip button.tile:last-of-type{margin-right:0}
 .appStrip button:focus{transform:scale(1.025)}
 .appStrip .symbol{position:absolute;bottom:12px;right:12px;font-size:28px;width:40px;height:40px;padding:6px;background:#080b0fcf;border-radius:50%;color:white}
 .appStrip [aria-pressed=true] .symbol{background:#fafafa;color:#111;border:2px solid #111;padding:4px}
 .appStrip .prev,.appStrip .next{background:none;top:65px;bottom:auto;right:-70px;font-size:36px;padding:2px}
 .appStrip .prev{left:-70px}
 .chooser .pill{width:306px}
-.installApp{position:absolute;left:1090px;top:286px;width:700px;height:394px;border-radius:46px;font-size:80px}
+.simplePicker .brand{top:44px;height:55px;background-size:55px;padding-left:70px;font-size:33px}
+.simplePicker .intro{top:116px;animation:none}
+.simplePicker h1{font-size:63px}
+.simplePicker p{margin-top:0;font-size:30px}
+.simplePicker .choices{top:142px;width:1662px}
+.simplePicker .appStrip{
+  display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:171px;grid-gap:36px;
+  width:1702px;height:625px;overflow:hidden;padding:20px;margin:0 0 26px -20px
+}
+.simplePicker .appStrip button.tile{width:100%;margin:0;font-size:39px}
+.simplePicker .pickerCaption{font-size:30px;line-height:87px;color:#e5e6e8}
+.simplePicker .pill{position:absolute;right:0;bottom:0;margin:0}
+.setup .installApp.tile{position:absolute;left:1090px;top:286px;width:700px;height:394px;border-radius:46px;font-size:80px}
 .codeBox{position:absolute;left:246px;top:214px;width:1428px;height:652px;border-radius:63px;border:3px solid #ffffff14;background:linear-gradient(155deg,#222224ee,#0a0a0cef);padding:138px 88px}
 .codeBox h1{font-size:57px}
 .codeBox p{font-size:36px;color:#e8e8e8;margin:56px 0 22px;max-width:760px}

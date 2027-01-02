@@ -66,7 +66,7 @@
       landing:'For you', theme:0, size:1, spotlight:0, wall:7, paperTime:2, paperDelay:3,
       paperBrightness:7, saved:[], liked:[], compactOrder:[], compactHidden:extras.slice(),
       libraryOrder:[], libraryHidden:['Spotify'], appOrder:[], homeUnpinned:[],
-      lgHidden:[], lgStoreHidden:false,
+      lgHidden:[], simpleHidden:[], lgStoreHidden:false,
       pins:['spotify', 'youtube', 'plezy', 'live', 'netflix', 'prime', 'bbc', 'plex', 'store']
     };
     if (!record(local)) return p;

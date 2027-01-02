@@ -5,12 +5,12 @@ let priorPosition,priorSettings,quickOrigin,refreshNeeded=false;
 function rememberPage() {
   priorPosition=position();priorSettings=document.activeElement===byId('settings');
 }
-function returnToPage() {
+function returnToPage(manualPlex=false) {
   dismissFlow();resetQuickPanel();menu='';byId('veil').hidden=true;
   applyPrefs();render();
   if(!priorPosition || priorSettings) focusOn(byId('settings'));
   else select(...priorPosition);
-  if(refreshNeeded){refreshNeeded=false;loadMedia();}
+  if(refreshNeeded || manualPlex===true){refreshNeeded=false;loadMedia(manualPlex===true);}
 }
 function closeSettings() {
   if(refreshNeeded) return returnToPage();
@@ -19,6 +19,11 @@ function closeSettings() {
 function line(parent,entry,run) {
   const [name,,value]=entry;
   const b=button(parent,name,run);b.className='settingRow';b.textContent='';
+  if(entry.actionIcon) {
+    const path=appActionPaths[entry.actionIcon];
+    if(path) b.innerHTML='<svg class="symbol" aria-hidden="true" width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>';
+    else glyph(b,Fire.symbols[entry.actionIcon]);
+  }
   el(b,'span','label',name);
   if(typeof value==='boolean') {
     b.setAttribute('aria-pressed',String(value));el(b,'span','switch');
@@ -103,7 +108,7 @@ function accounts(cancel) {
 function plexSettings(cancel) {
   if(!Plex.linked()) return openPlex(finishSetup,cancel);
   dialog('Plex',[
-    ['Refresh library',()=>{refreshNeeded=true;returnToPage();notify('Refreshing Plex…');}],
+    ['Refresh library',()=>{returnToPage(true);notify('Refreshing Plex…');}],
     ['Disconnect Plex',async()=>{
       ++generation;
       try {await Plex.disconnect();} catch(_) {notify('Couldn’t remove the stored Plex connection.');}
@@ -117,7 +122,7 @@ function inputsPage(cancel) {
 }
 function about(cancel) {
   dialog('About Simply TV',[['Back',cancel]],cancel,0,
-    'Simply TV for LG webOS 0.4.9 · Jacob Nathan\nTV listings from TVmaze · tvmaze.com/api · CC BY-SA\nWallpapers by Romain Guy · CC0\nGoogle Sans · SIL OFL\nMaterial Symbols · Apache 2.0\nQR Code Generator by Kazuhiko Arase · MIT');
+    'Simply TV for LG webOS 0.4.20 · Jacob Nathan\nTV listings from TVmaze · tvmaze.com/api · CC BY-SA\nWallpapers by Romain Guy · CC0\nGoogle Sans · SIL OFL\nMaterial Symbols · Apache 2.0\nQR Code Generator by Kazuhiko Arase · MIT');
 }
 function settingsPage(category=0,sub='',index=-1) {
   const inside=index>=0;
@@ -259,17 +264,34 @@ function editShelves(library,cancel,index=0) {
     dialog(name,options,current);
   },!prefs[hidden].includes(name)]),cancel,index);
 }
+const appActionPaths={
+  open:'M14 4h6v6 M20 4l-9 9 M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5',
+  move:'M12 2v20 M2 12h20 M9 5l3-3 3 3 M9 19l3 3 3-3 M5 9l-3 3 3 3 M19 9l3 3-3 3'
+};
 function itemMenu() {
   const [r,c]=position();if(r<0 || !rows[r].items[c]) return;
   rememberPage();
   const item=rows[r].items[c], options=[];
+  const action=(name,actionIcon,run)=>options.push(Object.assign([name,run],{actionIcon}));
   if(item.app) return TVRemote.titleMenu(item);
   if(all.includes(item)) {
-    options.push(['Open',()=>{returnToPage();launch(item);}],
-      [appList().pins.includes(item)?'Unpin from Home':'Pin to Home',()=>{pin(item);returnToPage();}],
-      ['Move',()=>startMove(item)],['Choose apps',()=>chooseApps(finishSetup,returnToPage,true)]);
+    action('Open','open',()=>{returnToPage();launch(item);});
+    if(!prefs.simple) {
+      const pinned=appList().pins.includes(item);
+      action(pinned?'Unpin from Home':'Pin to Home',pinned?'unpin':'pin',()=>{pin(item);returnToPage();});
+    }
+    action('Move','move',()=>startMove(item));
+    if(prefs.simple) action('Unpin from Simple mode','unpin',()=>{
+      prefs.simpleHidden.push(item.key);
+      const cols=Fire.gridColumns(prefs.size);
+      const index=Math.max(0,Math.min(r*cols+c,gridApps().length-1));
+      priorPosition=[Math.floor(index/cols),index%cols];
+      save();returnToPage();
+    });
+    action('Choose apps','dots',()=>chooseApps(finishSetup,returnToPage,true));
   }
-  options.push([tabs[page]==='Library'?'Customise Library':'Customise home',()=>editShelves(tabs[page]==='Library',returnToPage)]);
+  if(!prefs.simple) action(tabs[page]==='Library'?'Customise Library':'Customise home','appearance',()=>editShelves(tabs[page]==='Library',returnToPage));
+  if(!options.length)return;
   dialog(item.name||'Options',options,returnToPage);
 }
 function startMove(item) {
@@ -278,7 +300,7 @@ function startMove(item) {
     page=tabs.indexOf(target);searchReset();
   }
   const grid=prefs.simple||tabs[page]==='Apps', key=grid?'appOrder':'pins';
-  const ids=(grid?appList().apps:appList().pins).map(t=>t.key);
+  const ids=(grid?gridApps():appList().pins).map(t=>t.key);
   if(!ids.includes(item.key)) return returnToPage();
   moving={key,grid,ids,old:prefs[key],index:ids.indexOf(item.key),recent:prefs.recentApps};
   prefs.recentApps=false;returnToPage();moveItem(0,0);

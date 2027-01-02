@@ -1,5 +1,7 @@
 /* QuickView uses a 1280 × 720 canvas. The LG stage uses 1.5 pixels per unit. */
-#veil,#flow.remoteEdit{background:rgba(0,0,0,.361)}
+#veil{background:transparent}
+#veil:before,#flow.remoteEdit{background:rgba(0,0,0,.361)}
+#veil:before{content:"";position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none}
 #veil #panel,#flow.remoteEdit .remotePane{
   position:absolute;top:27px;bottom:27px;right:58.5px;width:663px;
   padding:0;border:0;border-radius:51px;color:#fafafa;
@@ -7,8 +9,13 @@
   background:linear-gradient(90deg,#ffffff19,#ffffff08),linear-gradient(#282828,#171717);
   animation:none
 }
+/* Avoid resampling the entire backdrop on every frame of the slide. */
+#veil #panel{
+  backdrop-filter:none;
+  background:linear-gradient(90deg,#ffffff19,#ffffff08),linear-gradient(#282828f5,#171717f5)
+}
 @supports (backdrop-filter:blur(14px)){
-  #veil #panel,#flow.remoteEdit .remotePane{
+  #flow.remoteEdit .remotePane{
     background:linear-gradient(90deg,#ffffff19,#ffffff08),linear-gradient(#191919a6,#090909c4),#444444cc;
     backdrop-filter:blur(14px)
   }
@@ -16,19 +23,19 @@
 body.contrast #veil #panel,body.contrast #flow.remoteEdit .remotePane{background:#171717;backdrop-filter:none}
 
 /* The underlying page stays in place. Only the scrim and drawer animate. */
-@keyframes quickDim{from{background-color:transparent}to{background-color:rgba(0,0,0,.361)}}
+@keyframes quickDim{from{opacity:0}to{opacity:1}}
 @keyframes quickSlide{from{transform:translateX(732px)}to{transform:translateX(0)}}
-@keyframes quickUndim{to{background-color:transparent}}
+@keyframes quickUndim{to{opacity:0}}
 @keyframes quickExit{to{transform:translateX(732px)}}
-body:not(.still) #veil{animation:quickDim 240ms cubic-bezier(.333,1,.667,1)}
-body:not(.still) #veil #panel{animation:quickSlide 240ms cubic-bezier(.333,1,.667,1)}
+body:not(.still) #veil:before{animation:quickDim 165ms ease-out}
+body:not(.still) #veil #panel{animation:quickSlide 165ms cubic-bezier(.2,.75,.3,1)}
 #veil.quickLeaving{pointer-events:none}
 #veil.quickLeaving[hidden]{display:block!important}
 body.still #veil.quickLeaving[hidden]{display:none!important}
-body:not(.still) #veil.quickLeaving{animation:quickUndim 186ms cubic-bezier(.333,0,.667,.333) forwards}
-body:not(.still) #veil.quickLeaving #panel{animation:quickExit 186ms cubic-bezier(.333,0,.667,.333) forwards}
+body:not(.still) #veil.quickLeaving:before{animation:quickUndim 125ms ease-in forwards}
+body:not(.still) #veil.quickLeaving #panel{animation:quickExit 125ms ease-in forwards}
 @media (prefers-reduced-motion:reduce){
-  #veil,#veil #panel{animation:none!important}
+  #veil:before,#veil #panel{animation:none!important}
   #veil.quickLeaving[hidden]{display:none!important}
 }
 

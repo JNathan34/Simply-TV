@@ -185,6 +185,55 @@ const path=require('node:path');
         plex:catalogue.find(t=>t.key==='plex').id};
     });
     assert.deepEqual(recovered,{spotify:['spotify'],plex:'cdp-30'});
+    const tvArt=new Set(['discovery','pluto','amazonMusic','appleMusic','max','britbox','crunchyroll']);
+    for(const mode of ['simple','apps','home']){
+      const count=await p.evaluate(mode=>{
+        screenEl.className=mode;
+        prefs.simple=mode==='simple';
+        chooseApps(dismissFlow,dismissFlow,true);
+        if(prefs.simple) return flow.querySelectorAll('.appStrip button').length;
+        return catalogue.filter(a=>a.key!=='store').length;
+      },mode);
+      const seen=[];
+      for(let i=0;i<count;i++){
+        if(i && mode==='simple' && i%5===0) await keys('ArrowLeft','ArrowLeft','ArrowLeft','ArrowLeft','ArrowDown');
+        else if(i)await keys('ArrowRight');
+        const row=await p.evaluate(async()=>{
+          const b=document.activeElement,img=b.querySelector('img');
+          if(img)await img.decode();
+          const tiles=[...document.querySelectorAll('.appStrip button')];
+          const box=b.getBoundingClientRect(),grid=b.parentNode.getBoundingClientRect();
+          return {key:b.dataset.key,slot:tiles.indexOf(b),art:!!(img&&img.naturalWidth||b.querySelector('svg')),
+            visible:box.top>=grid.top+10 && box.bottom<=grid.bottom-10 && grid.bottom<innerHeight,
+            fits:tiles.every(t=>{const r=t.getBoundingClientRect();return r.left>80&&r.right<1840;})};
+        });
+        assert(row.fits,mode+' clipped '+row.key);
+        if(mode==='simple') {assert.equal(row.slot,i);assert(row.visible,'Clipped focus on '+row.key);}
+        else if(i===4)assert.equal(row.slot,3);
+        if(tvArt.has(row.key))assert(row.art,row.key);
+        seen.push(row.key);
+      }
+      assert.equal(new Set(seen).size,count);
+      if(mode==='simple'&&process.env.CHOOSER_PREVIEW)await p.screenshot({path:process.env.CHOOSER_PREVIEW});
+      if(mode==='simple'){
+        // The final download varies with the inventory bundled at build time.
+        // Back from the prompt must restore the picker before Back saves it.
+        await keys('Enter');
+        assert.equal(await p.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Open Appstore');
+        await keys('Escape');
+        assert.equal(await p.evaluate(()=>document.activeElement.dataset.key),seen[count-1]);
+        await keys('ArrowDown');
+        assert.equal(await p.evaluate(()=>document.activeElement.textContent),'Continue');
+        await keys('ArrowUp');
+        assert.equal(await p.evaluate(()=>document.activeElement.dataset.key),seen[count-1]);
+      }
+      for(let i=count-2;i>=0;i--){
+        if(mode==='simple' && i%5===4) await keys('ArrowUp','ArrowRight','ArrowRight','ArrowRight','ArrowRight');
+        else await keys('ArrowLeft');
+        assert.equal(await p.evaluate(()=>document.activeElement.dataset.key),seen[i]);
+      }
+      await keys('Escape');
+    }
     assert.deepEqual(failures,[]);
     console.log('Pass: first render and input before LG replies, cached warm start, offline fallback, inventory, icons, grid navigation, Appstore and app changes.',summary);
   } finally {await browser.close();}

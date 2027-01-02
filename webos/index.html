@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=1920">
   <title>Simply TV</title>
+  <link rel="preload" href="ribbon.webp" as="image">
+  <script>
+    // Ask the decoder for the sheet while webOS reads the launcher scripts.
+    // Reuse this exact image for the opening, then release the reference.
+    window.simplyRibbon = new Image();
+    window.simplyRibbon.src = 'ribbon.webp';
+    if (window.simplyRibbon.decode) window.simplyRibbon.decode().catch(function(){});
+  </script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="screens.css">
   <link rel="stylesheet" href="search.css">
@@ -33,6 +41,7 @@
     <div id="veil" hidden><aside role="dialog" aria-modal="true" aria-label="Quick settings" id="panel"></aside></div>
     <section id="flow" hidden></section>
     <section id="ambient"><div></div><div></div><time></time><span></span></section>
+    <section id="startup" aria-hidden="true"></section>
     <div role="status" id="toast" hidden></div>
   </main>
   <script src="webOSTV.js"></script>
@@ -51,6 +60,7 @@
   <script src="remote.js"></script>
   <script src="inventory.js"></script>
   <script src="store.js"></script>
+  <script src="intro.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

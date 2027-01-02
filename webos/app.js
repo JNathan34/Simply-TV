@@ -37,6 +37,7 @@ const all = catalogue.concat(inputs);
 let viewer,owner='',prefs,page=1,ready=false,rows=[],detail=null,menu='',lastFocus;
 let media=[],features=[],hero=0,query='',exitUntil=0,launching=false,toastTimer;
 let returnPosition=[0,0], generation=0, videos=[], channels=[], refreshPending=false;
+let spotlightTimer=0;
 let moving=null, selectedColumn=0;
 let youtubeRelinkNeeded=false,plexChecked=false;
 const sounds={};
@@ -55,6 +56,7 @@ function notify(text) {
 }
 function save() {
   invalidateViews();
+  sharePanel();
   if(!TVLayout.save(owner,prefs)) notify('Unable to save your settings on this TV.');
 }
 function fit() {
@@ -65,8 +67,9 @@ function clock() {
   const t = (prefs.twelve ? h%12 || 12 : String(h).padStart(2,'0')) + ':' + m;
   const period = prefs.twelve ? (h<12?' AM':' PM') : '';
 
-  byId('mini').textContent = t + period;
-  if(byId('quickTime')) byId('quickTime').textContent=t+period;
+  for(const node of [byId('mini'),byId('quickTime')]) {
+    if(node && node.textContent!==t+period) node.textContent=t+period;
+  }
 }
 function wallpaper() {
   if (!walls[prefs.wall]) prefs.wall=7;
@@ -165,6 +168,17 @@ function setViewer(account) {
   avatar(byId('settings'),viewer);applyPrefs();
 }
 function applyPrefs() {
+  if(prefs.simple && spotlightTimer) {
+    clearInterval(spotlightTimer);spotlightTimer=0;
+    ++generation;Plex.cancel();
+    features=[];videos=[];channels=[];media=[];
+  } else if(!prefs.simple && !spotlightTimer) {
+    spotlightTimer=setInterval(()=>{
+      if(!document.hidden && !menu && flow.hidden && !detail && !ambientActive && !prefs.pause && features.length>1 && document.activeElement===nav.children[page]) {
+        hero=(hero+1)%features.length;spotlight(features[hero]);
+      }
+    },12000);
+  }
   wallpaper();clock();
   byId('mini').hidden=!prefs.clock&&!prefs.simple;
   document.body.classList.toggle('still',prefs.motion);
@@ -187,10 +201,15 @@ function appList() {
   }
   return list;
 }
+function gridApps() {
+  const apps=appList().apps;
+  return prefs.simple?apps.filter(a=>!prefs.simpleHidden.includes(a.key)):apps;
+}
 function goHome() {
-  media=TVLayout.titles(prefs,Plex.items().concat(videos,channels));
+  media=prefs.simple?[]:TVLayout.titles(prefs,Plex.items().concat(videos,channels));
   applyPrefs();showTab(tabs.indexOf(prefs.landing));
   markFirst('home-interactive');
+  sharePanel();
   requestAnimationFrame(()=>requestAnimationFrame(()=>markFirst('home-painted')));
   loadMedia();
   if(window.WeatherTV) WeatherTV.viewer(prefs,save);
@@ -199,10 +218,20 @@ function goHome() {
 function markFirst(name) {
   if(performance.mark && !performance.getEntriesByName(name).length) performance.mark(name);
 }
-async function loadMedia() {
+async function loadMedia(manualPlex=false) {
+  if(prefs.simple && !manualPlex) {
+    if(plexChecked) return;
+    const current=generation;
+    await Plex.restoreAccount();
+    if(current!==generation || !prefs.simple || plexChecked) return;
+    plexChecked=true;
+    refreshNotices();
+    markFirst('simple-account-ready');
+    return;
+  }
   const run=++generation;
   const enabled=appList().apps.map(a=>a.key);
-  if(viewer && viewer.youtube && enabled.includes('youtube') && prefs.youtubePicks) {
+  if(!prefs.simple && viewer && viewer.youtube && enabled.includes('youtube') && prefs.youtubePicks) {
     GoogleTV.subscriptions().then(async items=>{
       if(run!==generation) return;
       if(youtubeRelinkNeeded) {youtubeRelinkNeeded=false;refreshNotices();}
@@ -216,7 +245,7 @@ async function loadMedia() {
       youtubeRelinkNeeded=true;refreshNotices();notify('Reconnect Google in Accounts & sign-in.');
     }});
   } else {channels=[];videos=[];}
-  await Plex.restore({apps:enabled,guide:prefs.guide!==false,services:prefs.services!==false},()=>{
+  await Plex.restore({apps:enabled,guide:!prefs.simple && prefs.guide!==false,services:!prefs.simple && prefs.services!==false},()=>{
     if(run===generation) updateMedia();
   });
   if(run!==generation) return;
@@ -232,6 +261,7 @@ async function loadMedia() {
   updateMedia();
 }
 function updateMedia() {
+  if(prefs.simple) return;
   invalidateViews();
   media=TVLayout.titles(prefs,Plex.items().concat(videos,channels));
   if(media.length) markFirst('first-titles');
@@ -472,7 +502,7 @@ function render(switching=false) {
   cacheable=!detail&&!moving&&!prefs.simple&&!query;
   if(detail) return renderDetail();
   if(grid) {
-    const items=appList().apps,n=Fire.gridColumns(prefs.size);
+    const items=gridApps(),n=Fire.gridColumns(prefs.size);
     for(let i=0;i<items.length;i+=n) row(i?'':'Your apps',items.slice(i,i+n),tile);
     if(!items.length) actions([['Choose apps',()=>chooseApps(finishSetup,returnToPage,true)]]);
   } else if(current==='Search') search();
@@ -580,6 +610,7 @@ const tabMotion=(()=>{
 })();
 let focusingTab=false;
 function showTab(i) {
+  TVIntro.stop();
   const animateTab=tabMotion.begin(i);
   const reuse=cacheable && !detail && !moving && !refreshPending && flow.hidden &&
     nav.contains(document.activeElement) && page!==i && !query &&
@@ -646,11 +677,7 @@ function move(key) {
   const current=document.activeElement;
   const delta=key===37||key===38?-1:1;
   const horizontal=key===37||key===39;
-  if(menu) {
-    const buttons=quickButtons(),i=buttons.indexOf(current);
-    const next=Fire.quick(i,buttons.length,horizontal?delta:0,horizontal?0:delta,selectedColumn);
-    focusOn(buttons[next]);return;
-  }
+  if(menu) return moveQuickPanel(key);
   if(moving) return moveItem(horizontal?delta:0,horizontal?0:delta);
   const top=Array.from(nav.children).filter(b=>!b.hidden).concat(byId('settings'));
   if(top.includes(current)){
@@ -748,11 +775,13 @@ window.addEventListener('wheel',e=>{if(ready && e.deltaY) {activity=Date.now();m
 window.addEventListener('mousemove',()=>{activity=Date.now();if(ambientActive)stopAmbient();});
 window.addEventListener('resize',fit);
 window.addEventListener('focus',()=>{if(ready && lastFocus && lastFocus.isConnected) focusOn(lastFocus);});
-function resume(home=false,quick=false){
+function resume(home=false,quick=false,action,wake=false){
   if(ready) TVLock.tick();
   clock();activity=Date.now();launching=false;exitUntil=0;byId('toast').hidden=true;
   if(pickRefresh) return pickRefresh();
-  Store.resume();
+  if(!wake) Store.resume();
+  else requestAnimationFrame(()=>TVIntro.after(()=>Store.resume()));
+  sharePanel();
   // Only an explicit launcher request opens the drawer. Keep Back anchored
   // to the current selection, including when returning from a different app.
   if(quick) {
@@ -760,6 +789,7 @@ function resume(home=false,quick=false){
     TVRemote.cancel();
     if(ambientActive) stopAmbient();
     if(!menu) openSettings();
+    if(action) panelDestination(action);
     return;
   }
   // A launcher request is the Fire TV onNewIntent path. An ordinary return
@@ -773,30 +803,44 @@ function resume(home=false,quick=false){
     const landing=tabs.indexOf(prefs.landing);
     if(page!==landing || detail || query || refreshPending) showTab(landing);
     else select(prefs.simple?0:-1);
+    if(wake) TVIntro.start('wake');
     return;
   }
   if(!flow.hidden || menu || detail || !ready || moving) return;
   if(TVRemote.resume()) return;
   if(lastFocus && lastFocus.isConnected) focusOn(lastFocus);
 }
-let relaunchPending=null;
+let relaunchPending=null,lastWake=null;
 function launcherEvent(event) {
   // LG delivers the action in event.detail, including on a cold launch.
   // Never fall back to the previous launch's parameters on ordinary resume.
   const quick=!!(event.detail && event.detail.simplyTVAction==='quickSettings');
-  if(!quick && event.type==='webOSLaunch') return;
+  const action=quick && event.detail.panelDestination;
+  const wake=!!(event.detail && event.detail.simplyTVAction==='wake');
+  if(wake) {
+    // A single power cycle can send a launch, a relaunch and a correction.
+    // Never rewind an opening, even if the viewer has already skipped it.
+    const token=event.detail.wakeId;
+    if(token && token===lastWake) return;
+    if(token) lastWake=token;
+    if(event.type==='webOSLaunch'||TVIntro.active) return;
+  } else {
+    if(!quick && event.type==='webOSLaunch') return;
+    TVIntro.stop();
+  }
   if(document.hidden) {
-    relaunchPending={quick,viewer:owner};
+    relaunchPending={quick,action,wake,viewer:owner};
     return;
   }
   relaunchPending=null;
-  resume(true,quick);
+  resume(true,quick,action,wake);
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden) return;
   const pending=relaunchPending;
   relaunchPending=null;
-  resume(!!pending,!!(pending && pending.quick && pending.viewer===owner));
+  const same=!!pending && pending.viewer===owner;
+  resume(!!pending,same && pending.quick,pending && pending.action,same && pending.wake);
 });
 document.addEventListener('webOSLaunch',launcherEvent);
 document.addEventListener('webOSRelaunch',launcherEvent);
@@ -809,11 +853,6 @@ function init() {
   setViewer(GoogleTV.current());
   setInterval(clock,10000);
   setInterval(()=>{TVLock.tick();ambientTick();},1000);
-  setInterval(()=>{
-    if(!document.hidden && !menu && flow.hidden && !detail && !ambientActive && !prefs.pause && features.length>1 && document.activeElement===nav.children[page]) {
-      hero=(hero+1)%features.length;spotlight(features[hero]);
-    }
-  },12000);
   Store.start();
   if(!prefs.completed && !owner) welcome();
   ready=true;
@@ -825,3 +864,23 @@ function init() {
   });
 }
 init();
+// The LG web runtime creates a new document on a cold load. A Home tap,
+// return from another app or Quick Settings request should never replay it.
+function coldOpening() {
+  if(document.hidden) {
+    document.addEventListener('visibilitychange',coldOpening,{once:true});
+    return;
+  }
+  try {
+    if(TVIntro.active)return;
+    byId('startup').hidden=true;
+    try {
+      const system=window.webOSSystem||window.PalmSystem;
+      const params=system && JSON.parse(system.launchParams||'{}');
+      if(params && params.simplyTVAction==='quickSettings') return;
+      if(params && params.simplyTVAction==='wake' && params.wakeId)lastWake=params.wakeId;
+    } catch(_) {}
+    TVIntro.start(lastWake?'wake':'cold');
+  } finally {window.simplyRibbon=null;}
+}
+coldOpening();

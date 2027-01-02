@@ -18,6 +18,7 @@ window.TVLock=(()=>{
   }
   function write(account,value) {
     localStorage.setItem(key(account),JSON.stringify(value));
+    if(typeof sharePanel==='function') sharePanel();
   }
   function erase(account) {
     localStorage.removeItem(key(account));
@@ -171,6 +172,7 @@ window.TVLock=(()=>{
     if(typeof clearArt==='function') clearArt(byId('art'));
     if(entry) entry.stop();
     blocked=true;
+    if(typeof sharePanel==="function") sharePanel();
     ++setupRun;
     GoogleTV.cancel();
     Plex.cancel();

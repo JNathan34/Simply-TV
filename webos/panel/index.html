@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920">
+<title>Simply TV Quick Settings</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="screens.css">
+<link rel="stylesheet" href="store.css">
+<link rel="stylesheet" href="quick.css">
+<style>
+html,body,#screen{background:transparent}
+#panel #cells button[data-key] {overflow:hidden}
+</style>
+</head>
+<body>
+<main id="screen">
+  <div id="veil" hidden><aside id="panel" role="dialog" aria-modal="true" aria-label="Quick settings"></aside></div>
+  <div role="status" id="toast" hidden></div>
+</main>
+<script src="webOSTV.js"></script>
+<script src="fire.js"></script>
+<script src="setup.js"></script>
+<script src="store.js"></script>
+<script src="quick.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

@@ -27,7 +27,7 @@ window.TVRemote=(()=>{
   }
   function help(done=returnToPage) {
     const box=side('Remote shortcuts',[
-      'Quick settings · Press Green or hold Red. With the Simply TV Home Helper update, hold Home on the Magic Remote.',
+      'Quick settings · Press Green or hold Red. With the optional panel and Home Helper update, hold Home over another app.',
       'Hold OK or press Red for actions or to edit a shortcut. Press Back to return.',
       'Yellow opens Search. Blue opens this guide. Play opens a title or submits a search.',
       'Hold 1–8 for LG Quick Access. Hold 0 to edit.'

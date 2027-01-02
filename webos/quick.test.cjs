@@ -49,7 +49,7 @@ const path=require('node:path');
     return page;
   }
   async function ready(page) {
-    await page.waitForFunction(()=>ready && performance.getEntriesByName('library-complete').length &&
+    await page.waitForFunction(()=>ready && (prefs.simple ? plexChecked : performance.getEntriesByName('library-complete').length) &&
       appList().apps.some(t=>t.key==='youtube') && document.activeElement.matches('button'));
   }
   async function keys(page,...seq) {
@@ -204,6 +204,23 @@ const path=require('node:path');
     await focus(simple,'Settings');
     await keys(simple,back);await focus(simple,'Netflix');
     await simple.close();
+
+    // A Simple profile only recalls the local Plex pairing. Exercise the
+    // actual shortcut both ways, including a rapid close/reopen on the grid.
+    const modes=await open({simple:true,quick:local});
+    assert.deepEqual(await modes.evaluate(async()=>{
+      await loadMedia();
+      return [!!spotlightTimer,plexChecked,performance.getEntriesByName('library-complete').length];
+    }),[false,true,0]);
+    await keys(modes,green,back,green);
+    await modes.waitForTimeout(210);
+    await focus(modes,'Settings');
+    assert.equal(await modes.evaluate(()=>getComputedStyle(panel).backdropFilter),'none');
+    await keys(modes,down,down,down,ok);
+    await modes.waitForFunction(()=>!prefs.simple && spotlightTimer && performance.getEntriesByName('library-complete').length);
+    await keys(modes,green,down,down,down,ok);
+    await modes.waitForFunction(()=>prefs.simple && !spotlightTimer && !menu);
+    await modes.close();
 
     const originals=['clock','prime','live','sound','network','access'];
     const missing=await open({live:false,quick:originals});

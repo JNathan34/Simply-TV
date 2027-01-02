@@ -21,8 +21,9 @@ const path=require('node:path');
       if(name==='webOSTV.js') return r.fulfill({contentType:'application/javascript',body:[
         "localStorage.setItem('simply.tv.webos.v1',JSON.stringify({completed:true,navSound:false,guide:false,services:false,pins:['youtube','plex','netflix'],quick:['plex','youtube','live','inputs','simple','access']}));",
         "window.opened=[];window.webOS={service:{request(uri,req){",
+        "if(req.method==='launch' && req.parameters.id==='uk.plexpoint.simplytv.panel'){window.shared=req.parameters.params.layout;return req.onSuccess({returnValue:true});}",
         "if(req.method==='launch'){opened.push(req.parameters.id);return req.onSuccess({returnValue:true});}",
-        "req.onSuccess({exist:['cdp-30','netflix','youtube.leanback.v4','com.webos.app.livetv','io.github.theogal.homehelper'].includes(req.parameters.appId)});}}};"
+        "req.onSuccess({exist:['cdp-30','netflix','youtube.leanback.v4','com.webos.app.livetv','io.github.theogal.homehelper','uk.plexpoint.simplytv.panel'].includes(req.parameters.appId)});}}};"
       ].join('\n')});
       const src=path.join(__dirname,name);
       const file=fs.existsSync(src)?src:path.join(stage,name);
@@ -134,7 +135,25 @@ const path=require('node:path');
       document.dispatchEvent(new Event('visibilitychange'));
     });
     await focus('For you');
+    const route=panelDestination=>page.evaluate(panelDestination=>document.dispatchEvent(
+      new CustomEvent('webOSRelaunch',{detail:{simplyTVAction:'quickSettings',panelDestination}})),panelDestination);
+    await page.waitForFunction(()=>window.shared && shared.tiles && shared.tiles.length===6);
+    assert.equal(await page.evaluate(()=>shared.tiles.some(t=>t[0]==='youtube')),true);
+    await route('settings');
+    await page.waitForSelector('#flow.fullSettings');
+    await remote(461);await focus('Settings');
+    await route('edit:2');
+    await page.waitForSelector('#flow.remoteEdit');
+    await remote(461);
+    await route('screen');
+    assert.equal(await page.evaluate(()=>ambientActive),true);
+    await remote(461);
+    await route('arbitrary.app');
+    await focus('Settings');
     await page.evaluate(()=>{TVLock.lock();document.dispatchEvent(new Event('webOSRelaunch'));});
+    await page.waitForFunction(()=>window.shared && !shared.tiles);
+    await route('screen');
+    assert.equal(await page.evaluate(()=>ambientActive),false);
     await launchQuick('webOSRelaunch');
     assert.equal(await page.evaluate(()=>TVLock.locked() && !flow.hidden),true);
     assert.equal(await page.evaluate(()=>byId('veil').hidden),true);

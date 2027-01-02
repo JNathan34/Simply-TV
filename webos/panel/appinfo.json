@@ -1,0 +1,17 @@
+{
+  "id":"uk.plexpoint.simplytv.panel",
+  "title":"Simply TV Quick Settings",
+  "vendor":"Jacob Nathan",
+  "version":"0.1.1",
+  "type":"web",
+  "main":"index.html",
+  "icon":"icon.png",
+  "resolution":"1920x1080",
+  "visible":false,
+  "transparent":true,
+  "defaultWindowType":"overlay",
+  "disableBackHistoryAPI":true,
+  "noSplashOnLaunch":true,
+  "spinnerOnLaunch":false,
+  "requiredACG":["application.launcher"]
+}

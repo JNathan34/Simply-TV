@@ -1,6 +1,6 @@
 {
   "id": "uk.plexpoint.simplytv",
-  "version": "0.4.9",
+  "version": "0.4.20",
   "screenSaverProperties": {"preferredType": 2},
   "vendor": "Jacob Nathan",
   "type": "web",
@@ -8,7 +8,9 @@
   "title": "Simply TV",
   "icon": "icon.png",
   "largeIcon": "icon.png",
-  "iconColor": "#0b1734",
+  "iconColor": "#060811",
+  "splashBackground": "launch.png",
+  "spinnerOnLaunch": false,
   "resolution": "1920x1080",
   "requiredACG": ["application.launcher", "application.query"],
   "disableBackHistoryAPI": true

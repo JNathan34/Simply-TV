@@ -731,9 +731,16 @@ const Plex = (() => {
     }
     Object.assign(shelves,rows);
   }
+  // Simple mode only needs the local pairing for Settings and notifications.
+  async function restoreAccount() {
+    if(account) return;
+    const run=session;
+    const saved=await recall(profile).catch(()=>null);
+    if(run===session && saved && !account) {account=saved;persisted=true;}
+  }
   async function restore(options={},onPartial) {
     cancel(true);
-    const run=session, id=profile;
+    const run=session;
     const progressive=typeof onPartial==='function';
     let timer, shown=false, guidePreview, libraryPreview, found=false;
     // Coalesce quick responses into the final render. If an independent
@@ -766,9 +773,9 @@ const Plex = (() => {
       queuePreview();
     }
     async function restoreLibrary() {
-      const saved=account||await recall(id).catch(()=>null);
+      await restoreAccount();
+      const saved=account;
       if(run!==session || !saved) return null;
-      if(!account) {account=saved;persisted=true;}
       for(let attempt=0;attempt<2;attempt++) {
         try {
           const library=await findServer(saved,run,undefined,previewLibrary);
@@ -836,7 +843,7 @@ const Plex = (() => {
     catch(_) {if(durable) throw Error('Could not remove the saved Plex account');}
     return visible;
   }
-  return {viewer,restore,connect,cancel,disconnect,art,logo,pruneImages,params,preview,service,photo,search,details,
+  return {viewer,restoreAccount,restore,connect,cancel,disconnect,art,logo,pruneImages,params,preview,service,photo,search,details,
     linked:()=>!!account,persistent:()=>persisted,rows:()=>shelves,items:()=>titles};
 })();
 

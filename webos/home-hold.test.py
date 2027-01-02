@@ -1,5 +1,5 @@
 """Validate the built IPK against the publisher's original, using isolated fixtures.
-Usage: python -B webos/home-hold.test.py path/to/original-arm.ipk
+Usage: python -B webos/home-hold.test.py path/to/original-arm.ipk [--wake-intro]
 """
 import io
 import os
@@ -63,6 +63,7 @@ def controller_tests(js):
         (tests/name).write_bytes(upstream("tests/"+name))
     harness = tests / "test-controller-target.cjs"
     with harness.open("ab") as out:
+        out.write(b"\nconst wakeIntro="+(b"true" if mod['WAKE_INTRO'] else b"false")+b";\n")
         out.write(b"\n"+(HERE/"home-hold.fixture.cjs").read_bytes())
     run(["node","--test","--test-reporter=spec",*map(str,sorted(tests.glob("test-*.cjs")))])
 

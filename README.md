@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk"><strong>Fire TV / Android TV</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-webOS.ipk"><strong>LG webOS</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/JNathan34/Simply-TV/releases/download/webos-v0.4.20/Simply-TV-webOS.ipk"><strong>LG webOS</strong></a> &nbsp; · &nbsp;
   <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe"><strong>Windows setup</strong></a> &nbsp; · &nbsp;
   <a href="docs/INSTALL.md">Install guide</a> &nbsp; · &nbsp;
   <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-tour.mp4">Watch the tour</a> &nbsp; · &nbsp;
@@ -20,7 +20,7 @@
 
 ## LG webOS
 
-Install the [LG package](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-webOS.ipk) with Developer Mode. The [LG guide](webos/README.md#install-on-lg) covers pairing, installation, app discovery and the optional Home shortcut. The LG app includes Google layout restore, Plex browsing, Quick Settings and the Simply TV screensaver.
+Install [Simply TV 0.4.20 for LG](https://github.com/JNathan34/Simply-TV/releases/download/webos-v0.4.20/Simply-TV-webOS.ipk) with Developer Mode. The [LG guide](webos/README.md#install-on-lg) covers pairing, installation, app discovery and the optional Home shortcut. The LG app includes Google layout restore, Plex browsing, Quick Settings and the Simply TV screensaver.
 
 ## Set up on Fire TV or Android TV
 

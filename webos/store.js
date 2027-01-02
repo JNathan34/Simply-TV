@@ -108,9 +108,12 @@ window.Store=(()=>{
     if(!prefs.completed) {update(true);return;}
     // Give webOS a frame to paint the first usable screen before performing
     // any Luna requests. The app must not await these calls before PIN checks.
-    requestAnimationFrame(()=>setTimeout(()=>{
+    const check=()=>setTimeout(()=>{
       if(!lastCheck && !updating && !document.hidden) update(true);
-    },0));
+    },0);
+    // A cached grid is ready for input. Avoid a burst of native app
+    // checks while the opening mark is drawing on older TVs.
+    requestAnimationFrame(()=>all.some(item=>item.id)?TVIntro.after(check):check());
   }
   function rememberLaunch(item) {
     if(item.key==='store') returning=true;
@@ -156,6 +159,7 @@ window.Store=(()=>{
     pending=Promise.all(Array.from({length:background?4:10},worker)).then(()=>{
       lastCheck=Date.now();
       remember();
+      if(typeof sharePanel==="function") sharePanel();
       const added=all.filter(t=>t.id && !before.has(t.key));
       const lost=all.filter(t=>!t.id && before.has(t.key));
       pending=null;
@@ -214,6 +218,9 @@ window.Store=(()=>{
   };
   // Local setup artwork is only used if the LG app has no working icon.
   const fallback={
+    discovery:['#091745',88,'jpg'],pluto:['#fef200',88,'jpg'],max:['#05060e',88,'jpg'],
+    amazonMusic:['#35dde6',88,'jpg'],appleMusic:['#f6f6f7',88,'jpg'],
+    crunchyroll:['#fe5e00',88,'jpg'],britbox:['#00182c',88,'jpg'],
     appletv:['#171717',179],bbc:['#000000',100],channel4:['#aaeb89',100],channel5:['#12253f',100],
     disney:['#054553',179],itvx:['#e3ee6b',150],netflix:['#ffffff',151],now:['#054a4f',179],
     paramount:['#0064ff',128],plex:['#000000',116],prime:['#0578ff',111],spotify:['#1ed760',100],
@@ -245,8 +252,8 @@ window.Store=(()=>{
     }
     function setup() {
       if(!Object.prototype.hasOwnProperty.call(fallback,item.key)) return label();
-      const [color,height]=fallback[item.key];
-      image('setup/'+item.key+'.webp',color,height,false);
+      const [color,height,ext='webp']=fallback[item.key];
+      image('setup/'+item.key+'.'+ext,color,height,false);
     }
     const color=/^#[a-f0-9]{6}$/i.test(item.color)?item.color:'#242731';
     function original() {

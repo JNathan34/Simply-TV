@@ -1,6 +1,6 @@
 """Build an optional local Simply TV variant of Home Helper v1.2.4.
 
-Usage: python -B webos/home-hold.py path/to/original-arm.ipk
+Usage: python -B webos/home-hold.py path/to/original-arm.ipk [--wake-intro]
 
 Requires the upstream git checkout at build/webos/helper-upstream-124,
 Zig 0.14.1 (the official ziglang wheel under build/webos/helper-compiler),
@@ -22,7 +22,8 @@ HERE = Path(__file__).resolve().parent
 BUILD = HERE.parent / "build" / "webos"
 UPSTREAM = BUILD / "helper-upstream-124"
 WORK = BUILD / "helper-home-hold"
-DEST = BUILD / "home-helper-home-hold.ipk"
+WAKE_INTRO = "--wake-intro" in sys.argv[2:]
+DEST = BUILD / ("home-helper-wake-intro.ipk" if WAKE_INTRO else "home-helper-home-hold.ipk")
 REVISION = "dd60013431dd671901590542309566d0e4c6fa22"
 ZIG = BUILD / "helper-compiler" / "ziglang" / ("zig.exe" if os.name == "nt" else "zig")
 WAKE = runpy.run_path(str(HERE / "quick-wake.py"))
@@ -142,7 +143,22 @@ def controller_source(fast):
   worker.simplyHold = on;
   worker.stdin.write(on ? 'H' : 'h');
 }
-function openHome(worker, held) {"""),
+function openHome(worker, held, fallback) {"""),
+        ("  suppressReturnUntil = 0;\n  launching = true;\n  launchHome('home', function (ok) {", """  suppressReturnUntil = 0;
+  launching = true;
+  // An overlay isn't a Home presentation. Leave the card underneath alone.
+  var simply = 'uk.plexpoint.simplytv';
+  if (held && !fallback && target() === simply && lastForeground !== simply) {
+    launch(simply + '.panel', function (ok, known) {
+      launching = false;
+      // Never race a slow launch. Only fall back on explicit rejection,
+      // and re-check relay ownership and the target before doing so.
+      if (!ok && known && target() === simply && lastForeground !== simply)
+        openHome(worker, true, true);
+    });
+    return;
+  }
+  launchHome('home', function (ok) {"""),
         ("worker.stdin.write(homeControl.enabled() ? 'E' : 'D');",
          "worker.stdin.write(homeControl.enabled() ? 'E' : 'D');\n        syncSimplyHold(worker);"),
         ("  homeControl.sync();\n  publishStatus(true);",
@@ -150,6 +166,29 @@ function openHome(worker, held) {"""),
         ("if (!ok && child === worker) worker.stdin.end();\n  });\n}\nvar timer",
          "if (!ok && child === worker) worker.stdin.end();\n  }, held);\n}\nvar timer"),
     ]).encode()
+    if WAKE_INTRO:
+        # The power callback is separate from remote handling. Retain the
+        # original app-exit logic, launch guards and ordinary Home behaviour.
+        hook = (HERE / "wake-intro.js").read_text(encoding="utf8")
+        src = replace(src.decode(), [
+            ("function launchHome(reason, done, held) {",
+             "function launchHome(reason, done, held, wakeCycle) {"),
+            ("var screenWatch = require('./screen-watch')(",
+             hook + "\nvar screenWatch = require('./screen-watch')("),
+            ("  var wakingInput = waitingForPower && !stopping && power.settledActive;",
+             "  var wakingInput = waitingForPower && !stopping && power.settledActive;\n"
+             "  simplyPower(p, power, wakingInput);"),
+            ("      homeLaunchPending = true;",
+             """      if (reason === 'simply-wake') {
+        if (destination !== 'uk.plexpoint.simplytv' || !simplyCycle ||
+            wakeCycle !== simplyCycle || !homeControl.enabled() || liveStop(false)) {
+          if (done) done(true);
+          return;
+        }
+        params = {simplyTVAction:'wake',wakeId:simplyCycle.id};
+      }
+      homeLaunchPending = true;"""),
+        ]).encode()
     subprocess.run(["node", "--check"], input=src, check=True)
     return src
 

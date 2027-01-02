@@ -33,6 +33,7 @@ const socket=fs.readFileSync(path.join(__dirname,'../res/drawable/ethernet.xml')
 const ethernet=socket.match(/android:pathData="([^"]+)"/);
 if(!ethernet) throw Error('Missing Ethernet icon path');
 const shared={
+  intro:require('./intro-source.cjs')(source('SimplyIntro'),source('Screen')),
   ethernetPath:ethernet[1],
   quickControls:array('QuickLayout','CONTROLS'), quickActions:array('QuickSettings','ACTIONS'),
   quickIcons:array('QuickSettings','ICONS'),
@@ -41,6 +42,13 @@ const shared={
   intervals:array('Wallpapers','INTERVALS'), minutes:array('SessionPolicy','MINUTES'),
   symbols:Object.fromEntries(Array.from(source('Symbols').matchAll(/case "([^"]+)":return "\\u([a-f0-9]+)"/g),m=>[m[1],m[2]]))
 };
+const sprite=require('./ribbon.json');
+const hash=bytes=>require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+const ribbon=fs.readFileSync(path.join(__dirname,'ribbon.webp'));
+if(sprite.source!==hash(JSON.stringify(shared.intro))||sprite.sha256!==hash(ribbon))
+  throw Error('Rebuild the opening mark with node webos/render-ribbon.cjs');
+shared.intro.sprite=sprite;
+fs.writeFileSync(path.resolve(process.argv[2],'ribbon.webp'),ribbon);
 output+='const SETTINGS_ROWS='+nav.match(/SETTINGS_ROWS=(\d+)/)[1]+';\nreturn Object.assign('+JSON.stringify(shared)+',{'+methods.join(',')+'});\n})();\n';
 const file=path.resolve(process.argv[2],'fire.js');
 fs.writeFileSync(file,output);
