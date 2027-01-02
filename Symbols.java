@@ -2,15 +2,19 @@ package uk.plexpoint.tvhome;
 
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 
 /** Rounded symbols, equal stroke weight and optical size on every TV surface. */
 final class Symbols {
     final Paint mark=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.SUBPIXEL_TEXT_FLAG);
     final Paint.FontMetrics metrics=new Paint.FontMetrics();
     final Screen s;
+    private final Drawable ethernet;
     Symbols(Screen screen){
         s=screen;mark.setTypeface(Typeface.createFromAsset(s.getContext().getAssets(),"Symbols.ttf"));
         mark.setTextAlign(Paint.Align.CENTER);
+        int id=s.getResources().getIdentifier("ethernet","drawable",s.getContext().getPackageName());
+        ethernet=s.getContext().getDrawable(id).mutate();
     }
     String icon(String name){
         switch(name){
@@ -46,7 +50,6 @@ final class Symbols {
             case "appearance":return "\ue429";
             case "privacy":return "\ue899";
             case "info":return "\ue88e";
-            case "ethernet":return "\ue8be";
             case "code":return "\uf2e2";
             case "trash":return "\ue92e";
             case "help":return "\ue8fd";
@@ -82,6 +85,15 @@ final class Symbols {
         }
     }
     boolean draw(String name,float x,float y,float size,int color){
+        if("ethernet".equals(name)){
+            int side=Math.round(size);
+            int left=Math.round(x-size/2),top=Math.round(y-size/2);
+            ethernet.setBounds(left,top,left+side,top+side);
+            ethernet.setTint(color|0xff000000);
+            ethernet.setAlpha(s.alpha(color)>>>24);
+            ethernet.draw(s.c);
+            return true;
+        }
         if("phone".equals(name)){
             s.paint(color);s.p.setStyle(Paint.Style.STROKE);s.p.setStrokeWidth(size*.079f);
             float a=size*.26f,b=size*.413f,r=size*.09f;

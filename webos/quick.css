@@ -1,0 +1,170 @@
+/* QuickView uses a 1280 × 720 canvas. The LG stage uses 1.5 pixels per unit. */
+#veil,#flow.remoteEdit{background:rgba(0,0,0,.361)}
+#veil #panel,#flow.remoteEdit .remotePane{
+  position:absolute;top:27px;bottom:27px;right:58.5px;width:663px;
+  padding:0;border:0;border-radius:51px;color:#fafafa;
+  box-shadow:inset 0 0 0 1.5px #ffffff29;
+  background:linear-gradient(90deg,#ffffff19,#ffffff08),linear-gradient(#282828,#171717);
+  animation:none
+}
+@supports (backdrop-filter:blur(14px)){
+  #veil #panel,#flow.remoteEdit .remotePane{
+    background:linear-gradient(90deg,#ffffff19,#ffffff08),linear-gradient(#191919a6,#090909c4),#444444cc;
+    backdrop-filter:blur(14px)
+  }
+}
+body.contrast #veil #panel,body.contrast #flow.remoteEdit .remotePane{background:#171717;backdrop-filter:none}
+
+/* The underlying page stays in place. Only the scrim and drawer animate. */
+@keyframes quickDim{from{background-color:transparent}to{background-color:rgba(0,0,0,.361)}}
+@keyframes quickSlide{from{transform:translateX(732px)}to{transform:translateX(0)}}
+@keyframes quickUndim{to{background-color:transparent}}
+@keyframes quickExit{to{transform:translateX(732px)}}
+body:not(.still) #veil{animation:quickDim 240ms cubic-bezier(.333,1,.667,1)}
+body:not(.still) #veil #panel{animation:quickSlide 240ms cubic-bezier(.333,1,.667,1)}
+#veil.quickLeaving{pointer-events:none}
+#veil.quickLeaving[hidden]{display:block!important}
+body.still #veil.quickLeaving[hidden]{display:none!important}
+body:not(.still) #veil.quickLeaving{animation:quickUndim 186ms cubic-bezier(.333,0,.667,.333) forwards}
+body:not(.still) #veil.quickLeaving #panel{animation:quickExit 186ms cubic-bezier(.333,0,.667,.333) forwards}
+@media (prefers-reduced-motion:reduce){
+  #veil,#veil #panel{animation:none!important}
+  #veil.quickLeaving[hidden]{display:none!important}
+}
+
+/* Screen.font() uses the same optical sizes at every output resolution. */
+#panel,#panel button:not([data-key]),.remoteEdit .remotePane,
+.remoteEdit .remotePane button:not([data-key]){
+  font-variation-settings:"wght" 525,"opsz" 19
+}
+#cells button small,.remoteEdit .remoteGrid button small,.remoteEdit .remotePane>p,
+.quickNotices .notification small{font-variation-settings:"wght" 400,"opsz" 20}
+
+/* Keep the portrait exactly over the Home profile, including in 12-hour mode. */
+#panel .quickTop{position:absolute;top:0;left:0;width:100%;height:162px;margin:0}
+#panel .quickTop time{position:absolute;left:40.5px;top:31.5px;font-size:51px;line-height:69px}
+#panel .quickTop small{margin:0 0 3px 1.5px;font-size:28.5px;line-height:40.5px;font-weight:500;color:#e6e6e6}
+#panel .quickTop button{position:absolute;left:405px;top:36px;margin:0}
+#panel .quickTop button .symbol{font-size:48px}
+#panel .quickTop button:not(.avatar):focus{box-shadow:0 3px 0 1.5px #0002;color:#181818}
+#panel .quickTop button.avatar{left:514.5px;background-color:#172338}
+#panel .quickTop button.avatar:focus:after{
+  top:-8px;left:-8px;bottom:-8px;right:-8px;box-shadow:inset 0 0 0 3px #131922
+}
+
+/* The editor and the dashboard share identical focus destinations. App
+   artwork, its background and the focus ring stay under store.css. */
+#cells,#flow.remoteEdit .remoteGrid{
+  position:absolute;top:162px;left:30px;width:603px;margin:0;
+  display:grid;grid-template-columns:294px 294px;grid-template-rows:repeat(3,132px);grid-gap:15px
+}
+#cells button:not([data-key]),.remoteEdit .remoteGrid button:not([data-key]){
+  width:294px;height:132px;margin:0;border-radius:36px;justify-content:flex-start;
+  padding:4.5px 10.5px 0 82.5px;text-align:left;font-size:27px;line-height:31.5px;
+  color:#fafafa;background:#ffffff19
+}
+#cells button.quickEnabled,.remoteEdit .remoteGrid button.quickEnabled{background:#ffffff39}
+.symbol.ethernet{width:1em;height:1em;pointer-events:none}
+#cells button>.symbol,.remoteEdit .remoteGrid button>.symbol:first-child{
+  position:absolute;left:30px;top:46.5px;margin:0;font-size:39px
+}
+#cells button>span:not(.symbol),.remoteEdit .remoteGrid button>span:not(.symbol),
+.quickNotices .notification>div,.remoteEdit .remoteActions h3{
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+#cells button small,.remoteEdit .remoteGrid button small,.quickNotices .notification small{
+  display:block;overflow:hidden;text-overflow:ellipsis;margin:0;opacity:1;
+  font-size:22.5px;font-weight:400;color:#e6e6e6
+}
+#panel #cells button:not([data-key]):focus,.remoteEdit .remoteGrid button:not([data-key]):focus{
+  background:var(--accent);color:#181818;box-shadow:0 3px 0 4px #0003,0 6px 0 #0002
+}
+#cells button:focus small,.remoteEdit .remoteGrid button:focus small{color:#373737}
+
+/* Translate QuickView.landscape's three contours and sun into the 196 × 88
+   control background. The shortcut label remains live text above it. */
+#cells button.quickLandscape,.remoteEdit .remoteGrid button.quickLandscape{
+  justify-content:center;padding:0 0 1.5px;font-size:27.75px
+}
+#cells .quickLandscape>.symbol,.remoteEdit .quickLandscape>.symbol{display:none}
+.quickLandscape:before{
+  content:"";position:absolute;top:0;left:0;width:100%;height:100%;border-radius:inherit;pointer-events:none;
+  background:center/100% 100% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 196 88' fill='white'%3E%3Ccircle cx='23' cy='20' r='10' opacity='.667'/%3E%3Cpath opacity='.22' d='M-2 64C31 72 37 53 61 61C118 85 129 57 157 62Q176 60 198 71V89H-2Z'/%3E%3Cpath opacity='.443' d='M-2 70C31 78 37 63 61 67C118 87 129 63 157 66Q176 66 198 77V89H-2Z'/%3E%3Cpath opacity='.282' d='M-2 76C31 84 37 73 61 73C118 89 129 69 157 70Q176 72 198 83V89H-2Z'/%3E%3C/svg%3E")
+}
+.quickLandscape:focus:before{filter:invert(1);opacity:.45}
+
+/* QuickView places the notification shelf and editor commands over the same
+   shaded region. Two complete notices fit between the heading and footer. */
+#panel .quickNotices,.remoteEdit .remoteActions{
+  position:absolute;left:0;right:0;top:616.5px;bottom:0;border-radius:51px;background:#00000010
+}
+#panel .quickNotices h2{
+  position:absolute;left:37.5px;top:16.5px;margin:0;
+  font-weight:500;font-size:29.25px;line-height:57px;letter-spacing:normal;text-shadow:none
+}
+.quickClear{
+  position:absolute;right:31.5px;top:13.5px;border-radius:28.5px;
+  width:166.5px;height:57px;background:#ffffff25;font-size:24px
+}
+.quickClear .symbol{font-size:27px;margin-right:10.5px}
+.quickClear:disabled{background:#ffffff0f;color:#ffffff7f;cursor:default}
+.quickClear:focus:after{display:none}
+.quickEmpty{
+  position:absolute;top:137.25px;left:0;width:100%;text-align:center;
+  font-size:27px;font-weight:500;line-height:36px;color:#e6e6e6
+}
+.quickEmpty .symbol{display:block;font-size:52.5px;margin-bottom:11.25px;opacity:.867}
+.quickList{
+  position:absolute;top:84px;left:30px;width:618px;height:219px;
+  overflow-x:hidden;overflow-y:auto
+}
+.quickList::-webkit-scrollbar{width:4.5px}
+.quickList::-webkit-scrollbar-track{background:#ffffff26;border-radius:3px}
+.quickList::-webkit-scrollbar-thumb{background:#ffffffae;border-radius:3px}
+.quickNotices .notification{
+  width:603px;height:103.5px;padding:0 30px 0 24px;margin:0 0 12px;
+  border-radius:33px;background:#ffffff1d;font-size:27px;line-height:33px
+}
+.quickNotices .notification:last-child{margin-bottom:0}
+.quickNotices .notification>div{padding-top:6px}
+.quickNotices .notification>img{
+  width:63px;height:63px;object-fit:contain;border-radius:16.5px;
+  margin:0 25.5px 0 1.5px;flex-shrink:0
+}
+.quickNotices .notification>.symbol{
+  width:66px;line-height:66px;font-size:36px;background:#ffffff1f;
+  border-radius:50%;text-align:center;margin-right:24px
+}
+.quickNotices .notification:focus>.symbol{background:#00000019}
+.quickNotices .notification small{font-size:23.25px}
+.quickNotices .notification:focus small{color:#494949}
+#panel #footer{top:948px;left:30px;right:30px;bottom:auto;font-size:26.25px}
+#panel #footer button{border-radius:33px;padding:0;width:75px;height:64.5px}
+#panel #footer button:first-child{width:180px}
+#panel #footer button.quickBattery{width:153px}
+#panel #footer .symbol{font-size:36px}
+#panel #footer .quickBattery .symbol{margin-right:12px}
+
+/* Editor selection becomes a thin anchored outline while an action has focus. */
+.remoteEdit .remotePane h2,.remoteEdit .remotePane>p{
+  position:absolute;left:40.5px;top:36px;margin:0;letter-spacing:normal
+}
+.remoteEdit .remotePane>p{top:97.5px;font-size:24px;line-height:36px;color:#dedede}
+.remoteEdit .remoteGrid button.remoteSelected:not([data-key]):not(:focus){box-shadow:0 0 0 3px #ffffffaf}
+.remoteEdit .remoteGrid button.remoteMoving:not([data-key]){outline:0;box-shadow:0 0 0 5px #212121,0 0 0 9px #fff}
+.remoteEdit .isMoving .remoteGrid button:not(.remoteMoving){opacity:.663}
+.remoteEdit .remoteActions{padding:27px 30px 0}
+.remoteEdit .remoteActions h3{
+  margin:0 10.5px 18px;font-size:30px;font-weight:500;line-height:46.5px;letter-spacing:normal
+}
+.remoteEdit .remoteActions button{
+  margin:0 0 12px;padding:0 32.25px;height:82.5px;
+  font-size:27.75px;border-radius:36px;background:#ffffff18
+}
+.remoteEdit .remoteActions button>.symbol:first-child{font-size:37.5px;margin-right:29.25px}
+.remoteEdit .remoteActions button:focus{background:var(--accent);color:#181818}
+.remoteEdit .remoteGrid:focus-within+.remoteActions button{color:#ffffffcf}
+.remoteEdit .remoteActions .moveHint{
+  display:flex;align-items:center;height:88.5px;font-size:28.5px;font-weight:500;padding-left:19.5px
+}
+.remoteEdit .remoteActions .moveHint .symbol{font-size:39px;margin-right:24px}

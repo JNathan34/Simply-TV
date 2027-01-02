@@ -2,7 +2,11 @@
 
 Created by Jacob Nathan. © 2026 Jacob Nathan. The original source code is licensed under [MIT](LICENSE). Branding and media are outside that grant; third-party terms are listed below.
 
-Simply TV is an independent Android TV launcher and an optional companion for the Fire TV Home button. This project is unaffiliated with Amazon, Google, Plex or the streaming services shown in the screenshots. Product names, logos and app icons belong to their respective owners. Installed apps supply most of their own artwork. The release does not include third-party streaming apps, films, Google Play services or a Google TV system image.
+Simply TV is an independent launcher for Android TV and LG webOS and an optional companion for the Fire TV Home button. This project is unaffiliated with Amazon, LG, Google, Plex or the streaming services shown in the screenshots. Product names, logos and app icons belong to their respective owners. Installed apps supply most of their own artwork. The release does not include third-party streaming apps, films, Google Play services or a Google TV system image.
+
+## LG webOS
+
+The webOS package includes LG’s webOSTV.js from the webOS CLI template and [qrcode-generator 2.0.4](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT). The optional Home Helper is distributed separately by its upstream project.
 
 ## Android apps
 

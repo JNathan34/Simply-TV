@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920">
+  <title>Simply TV</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="screens.css">
+  <link rel="stylesheet" href="search.css">
+  <link rel="stylesheet" href="ambient.css">
+  <link rel="stylesheet" href="weather.css">
+  <link rel="stylesheet" href="lock.css">
+  <link rel="stylesheet" href="remote.css">
+  <link rel="stylesheet" href="store.css">
+  <link rel="stylesheet" href="quick.css">
+</head>
+<body>
+  <main id="screen">
+    <div id="wall"></div>
+    <div id="stage"><div id="art"></div></div>
+    <header>
+      <span id="tabPill" aria-hidden="true" hidden></span>
+      <nav id="nav"></nav>
+      <time id="mini"></time>
+      <button id="settings" aria-label="Quick settings" class="avatar"></button>
+    </header>
+    <section id="hero">
+      <div id="provider"></div><h1 id="title"></h1><div id="blurb"></div>
+      <div id="dots"></div>
+    </section>
+    <h2 id="appsHeading">Your apps</h2>
+    <section id="content"><div id="rails"></div></section>
+    <div id="veil" hidden><aside role="dialog" aria-modal="true" aria-label="Quick settings" id="panel"></aside></div>
+    <section id="flow" hidden></section>
+    <section id="ambient"><div></div><div></div><time></time><span></span></section>
+    <div role="status" id="toast" hidden></div>
+  </main>
+  <script src="webOSTV.js"></script>
+  <script src="library.js"></script>
+  <script src="fire.js"></script>
+  <script src="qrcode.js"></script>
+  <script src="google.js"></script>
+  <script src="layout.js"></script>
+  <script src="setup.js"></script>
+  <script src="settings.js"></script>
+  <script src="quick.js"></script>
+  <script src="search.js"></script>
+  <script src="ambient.js"></script>
+  <script src="weather.js"></script>
+  <script src="lock.js"></script>
+  <script src="remote.js"></script>
+  <script src="inventory.js"></script>
+  <script src="store.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

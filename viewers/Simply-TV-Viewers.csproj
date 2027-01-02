@@ -8,7 +8,7 @@
     <ApplicationIcon>../installer/SimplyTV.ico</ApplicationIcon>
     <AssemblyName>Simply-TV-Viewers</AssemblyName>
     <RootNamespace>SimplyTV.Viewers</RootNamespace>
-    <Version>1.3.9</Version>
+    <Version>1.3.10</Version>
     <Company>Simply TV</Company>
     <Product>Simply TV Viewers</Product>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

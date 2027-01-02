@@ -74,7 +74,7 @@ $sources=foreach($source in Get-ChildItem -LiteralPath $root -Filter '*.java' -F
             $text=$text.Replace('android.provider.Settings.Global.getInt(h.getContentResolver(),android.provider.Settings.Global.ADB_ENABLED,0)==1','true')
         }
         'QuickSettings.java' {
-            $text=$text.Replace('String link=p.tv.connection();','String link="Wi-Fi connected";')
+            $text=$text.Replace('String link=p.tv.connection();','String link=h.getIntent().getBooleanExtra("sample_ethernet",false)?"Ethernet connected":"Wi-Fi connected";')
             $text=$text.Replace('p.devices.nearby.networkStatus(link)','"Connected"').Replace('p.devices.nearby.bluetoothStatus()','"Connected"')
         }
         'Wallpapers.java' {

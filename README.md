@@ -3,12 +3,13 @@
 </p>
 
 <p align="center">
-  <strong>A home screen for Fire TV with your apps, your library and no sponsored rows.</strong><br>
+  <strong>A home screen for Fire TV, Android TV and LG webOS with your apps, your library and no sponsored rows.</strong><br>
   Browse films from Plex, jump straight into an app or keep just the clock and your favourite tiles.
 </p>
 
 <p align="center">
-  <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk"><strong>Download for TV</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk"><strong>Fire TV / Android TV</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-webOS.ipk"><strong>LG webOS</strong></a> &nbsp; · &nbsp;
   <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-Setup.exe"><strong>Windows setup</strong></a> &nbsp; · &nbsp;
   <a href="docs/INSTALL.md">Install guide</a> &nbsp; · &nbsp;
   <a href="https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-tour.mp4">Watch the tour</a> &nbsp; · &nbsp;
@@ -17,7 +18,11 @@
 
 [![For you on a Fire TV Stick, with a Plex spotlight above a row of app shortcuts](docs/images/home.webp)](docs/images/home.webp)
 
-## Set up on the TV
+## LG webOS
+
+Install the [LG package](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV-webOS.ipk) with Developer Mode. The [LG guide](webos/README.md#install-on-lg) covers pairing, installation, app discovery and the optional Home shortcut. The LG app includes Google layout restore, Plex browsing, Quick Settings and the Simply TV screensaver.
+
+## Set up on Fire TV or Android TV
 
 1. Install the [signed TV app](https://github.com/JNathan34/Simply-TV/releases/latest/download/Simply-TV.apk) using your TV’s installer. [Step-by-step instructions](docs/INSTALL.md#just-the-tv)
 2. Choose **Sign in with Google** and scan the QR code on your phone, or **Continue as guest**. If you have a saved layout, you can restore it now.

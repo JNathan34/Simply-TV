@@ -1,0 +1,37 @@
+/* Screen.ambient uses a 1280 x 720 canvas. SVG keeps its text baselines,
+   weights and optical sizes intact when the TV scales to 1920 x 1080. */
+#ambient {
+  display:none;
+  position:absolute;
+  top:0; right:0; bottom:0; left:0;
+  z-index:20;
+  overflow:hidden;
+  background:black;
+  opacity:0;
+  --shade:0;
+}
+#ambient > div, #ambient > div img, #ambient svg, #ambient:before,
+#ambient:after, #art > .paperChange {
+  position:absolute;
+  top:0; left:0;
+  width:100%; height:100%;
+  pointer-events:none;
+}
+#ambient > div img {object-fit:cover;object-position:center}
+#ambient:before {
+  content:""; z-index:2;
+  background:linear-gradient(#030a1400 46.80556%,#02050a8c);
+}
+#ambient time,#ambient span {display:contents}
+#ambient svg {
+  z-index:3;
+  fill:#fafafa;
+  font:25px TV,sans-serif;
+  font-variation-settings:"wght" 400,"opsz" 20;
+  text-shadow:0 1.5px 4px #00000090;
+}
+#ambient .paperClock {font-size:106px;font-variation-settings:"wght" 380,"opsz" 46}
+#ambient .paperTitle {font-size:20px;font-variation-settings:"wght" 525,"opsz" 19}
+#ambient .paperCredit {font-size:17px;fill:#ffffffea}
+#ambient:after {content:"";z-index:4;background:black;opacity:var(--shade)}
+#art > .paperChange {background-size:cover;background-position:50% 22%}

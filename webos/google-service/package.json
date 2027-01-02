@@ -1,0 +1,6 @@
+{
+  "name": "uk.plexpoint.simplytv.google",
+  "version": "1.0.0",
+  "description": "Simply TV Google sign-in",
+  "main": "service.js"
+}

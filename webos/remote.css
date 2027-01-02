@@ -1,0 +1,30 @@
+/* Screen.settingsPane and QuickSettings at the Fire TV 1280x720 reference scale. */
+#flow.remote{background:#0007}
+.remotePane{position:absolute;top:37.5px;bottom:37.5px;right:39px;width:708px;border-radius:51px;padding:43px 30px;background:linear-gradient(155deg,#424344f7,#202021f7);box-shadow:inset 0 0 0 1.5px #ffffff35,0 22px 50px #0004;animation:showUp .2s ease-out}
+@supports (backdrop-filter:blur(12px)){.remotePane{background:linear-gradient(145deg,#484849df,#222224da);backdrop-filter:blur(32px)}}
+.remotePane h2,.remotePane h3{margin:0 18px;font-weight:500;letter-spacing:-.75px;text-shadow:none}
+.remotePane h2{font-size:40.5px;line-height:54px;max-height:108px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.remotePane p{font-size:27px;color:#dfe4e9;line-height:36px;white-space:pre-line;margin:15px 18px 43px}
+.remotePane button{justify-content:flex-start;height:79.5px;border-radius:39px;width:100%;font-size:30px;padding:0 34.5px;margin-top:6px}
+.remotePane button>.symbol:first-child{margin-right:27px;font-size:36px}
+.remotePane button:focus,.remoteGrid button.remoteSelected{background:#fafafa;color:#151619}
+.remotePane button:focus:after{display:none}
+.remoteTitles p{margin-top:19px;margin-bottom:48px;max-height:108px;overflow:hidden}
+.remoteEdit .remotePane{top:27px;bottom:27px;right:60px;width:661.5px;padding:36px 29px}
+.remoteEdit .remotePane h2{margin-left:11px}
+.remoteEdit .remotePane p{margin:7px 11px 30px;font-size:24px}
+.remoteEdit .remoteGrid{position:absolute;left:29px;right:29px;top:162px;display:grid;grid-template-columns:1fr 1fr;grid-gap:15px}
+.remoteGrid button,.remoteActions button{margin:0;height:132px;border-radius:33px;font-size:27px;justify-content:center;background:#ffffff19;padding:0 12px}
+.remoteGrid button>.symbol:first-child{margin-right:14px;font-size:36px}
+.remoteGrid .face{font-size:29px}
+.remoteGrid .plex img,#cells .plex img{width:61%}
+.remoteGrid .plex .face,#cells .plex .face{mix-blend-mode:screen}
+.remoteGrid .plex.remoteSelected .face,.remoteGrid .plex:focus .face,#cells .plex:focus .face{mix-blend-mode:multiply;filter:invert(1) hue-rotate(180deg)}
+.remoteGrid .remoteSelected .face svg,.remoteGrid button:focus .face svg,#cells button:focus .face svg{filter:invert(1)}
+.remoteGrid .youtube:not(:focus):not(.remoteSelected){color:#fff}
+.remoteGrid button small{display:block;font-size:22px;opacity:.78;font-weight:400}
+.remoteGrid button.remoteMoving{outline:6px dashed white;outline-offset:3px}
+.remoteActions{position:absolute;top:645px;left:29px;right:29px}
+.remoteActions h3{margin-left:11px;font-size:30px;line-height:42px;margin-bottom:21px}
+.remoteActions button{height:82.5px;justify-content:flex-start;padding:0 32px;margin-bottom:12px}
+.remoteActions button:disabled{opacity:.5}

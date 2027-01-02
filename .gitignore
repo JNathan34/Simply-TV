@@ -72,3 +72,6 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+!/webos/
+!/webos/appinfo.json
+!/webos/google-service/*.json

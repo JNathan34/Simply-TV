@@ -1,0 +1,10 @@
+{
+  "id": "uk.plexpoint.simplytv.google",
+  "description": "Simply TV Google sign-in",
+  "services": [
+    {
+      "name": "uk.plexpoint.simplytv.google",
+      "description": "Sign in on the TV and read Simply TV backups"
+    }
+  ]
+}

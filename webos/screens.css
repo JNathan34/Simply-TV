@@ -1,0 +1,132 @@
+@font-face{font-family:Symbols;src:url(Symbols.ttf)}
+.symbol{font:42px Symbols;display:inline-block;flex-shrink:0;line-height:1}
+#flow{position:absolute;top:0;left:0;right:0;bottom:0;z-index:4;background:linear-gradient(90deg,#09090aed 0%,#09090ad1 20%,#0a0b0f6b 81%,#09090a38),linear-gradient(#090a0c29,#090a0c80),url(wallpapers/the-night-is-coming.jpg) center/cover}
+.brand{position:absolute;top:84px;left:120px;height:72px;width:1670px;padding-left:91.5px;display:flex;align-items:center;font-size:39px;font-weight:500;background:url(mark.svg) no-repeat left center/72px}
+.brand i{display:block;border-radius:4px;width:42px;height:7.5px;background:#ffffff56;margin-left:12px}
+.brand i:first-child{margin-left:auto}
+.brand i.lit{background:#fafafa}
+.intro{position:absolute;top:232px;left:126px;animation:showUp .27s ease-out}
+@keyframes showUp{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+.intro h1,.codeBox h1{font-size:79.5px;font-weight:500;line-height:1.3;margin:0;letter-spacing:-1.2px}
+.intro p{margin:23px 0 0 4.5px;font-size:34.5px;line-height:46.5px;max-width:822px;color:#e5e6e8}
+.choices{position:absolute;left:3px;top:306px}
+.pill{width:405px;height:87px;border-radius:47px;background:#ffffff32;font-size:30px;margin-bottom:27px}
+.pill:focus{color:#17191e;background:#fafafa}
+.pill:focus:after,.profile:focus:after,.settingRow:focus:after{display:none}
+.pill .symbol{font-size:36px;margin-right:18px}
+.pill .switch{margin-left:25px}
+.google.pill,.google.pill:focus{background:url(google-sign-in-dark.png) no-repeat center/contain;color:transparent}
+.google.pill:focus{background-image:url(google-sign-in-light.png)}
+.welcome .intro{top:302px}
+.welcome .choices{top:156px}
+.footnote{position:absolute;top:940px;left:130px;font-size:25.5px;color:#dbdce0}
+.tips,.settingsPane{background:linear-gradient(150deg,#ffffff26,#ffffff12);border:2px solid #ffffff17;border-radius:51px;box-shadow:0 20px 27px #0002}
+.tips{position:absolute;left:1147.5px;top:274.5px;width:645px;height:493.5px;padding:26px 38px}
+.tips>div{display:flex;align-items:center;height:147px;font-size:31px}
+.tips .symbol{border-radius:50%;background:#ffffff18;padding:17px;margin-right:31px}
+.tips small{display:block;margin-top:5px;font-size:24px;color:#dedee2}
+.chooser .intro{top:257px}
+.chooser h1{font-size:72px}
+.chooser p{width:1560px;max-width:none;margin-top:7px;font-size:31.5px}
+.chooser .choices{top:218px}
+.appStrip{display:flex;width:1662px;position:relative;margin-bottom:90px}
+.appStrip button{width:303.6px;height:171px;border-radius:21px;margin-right:36px}
+.appStrip button:focus{transform:scale(1.025)}
+.appStrip .symbol{position:absolute;bottom:12px;right:12px;font-size:28px;width:40px;height:40px;padding:6px;background:#080b0fcf;border-radius:50%;color:white}
+.appStrip [aria-pressed=true] .symbol{background:#fafafa;color:#111;border:2px solid #111;padding:4px}
+.appStrip .prev,.appStrip .next{background:none;top:65px;bottom:auto;right:-70px;font-size:36px;padding:2px}
+.appStrip .prev{left:-70px}
+.chooser .pill{width:306px}
+.installApp{position:absolute;left:1090px;top:286px;width:700px;height:394px;border-radius:46px;font-size:80px}
+.codeBox{position:absolute;left:246px;top:214px;width:1428px;height:652px;border-radius:63px;border:3px solid #ffffff14;background:linear-gradient(155deg,#222224ee,#0a0a0cef);padding:138px 88px}
+.codeBox h1{font-size:57px}
+.codeBox p{font-size:36px;color:#e8e8e8;margin:56px 0 22px;max-width:760px}
+.codeBox strong{font-size:96px;font-weight:500;white-space:nowrap}
+.codeBox canvas{position:absolute;right:80px;top:85px;width:476px;height:476px;border-radius:32px;image-rendering:pixelated}
+#flow.modal{background:#02030682;display:flex;align-items:center;justify-content:center}
+.dialog{width:995px;background:linear-gradient(145deg,#242426ee,#111113f2);border:2px solid #ffffff13;border-radius:52px;padding:36px 30px 30px;box-shadow:0 28px 58px #0004}
+.dialog h2,.settingsPane h2{margin:0 32px 32px;font-size:46px;line-height:60px}
+.dialog p{margin:0 32px 35px;font-size:28px;color:#ddd}
+#flow.profiles{display:flex;flex-direction:column;align-items:center;background:linear-gradient(90deg,#04060980,transparent),linear-gradient(#03060730,#03060799),url(wallpapers/the-night-is-coming.jpg) center/cover}
+.profiles h1{font-size:63px;font-weight:400;margin:185px 0 150px}
+.profiles>div{display:flex;justify-content:center}
+.profile{display:flex;flex-direction:column;margin:0 67px;width:210px;font-size:29px}
+.profile .avatar{display:flex;justify-content:center;align-items:center;width:184px;height:184px;background:#333;font-size:71px;margin-bottom:36px;transition:transform .2s}
+.profile .avatar .symbol{font-size:66px}
+.profile:last-child .avatar{background:#eee;color:#111}
+.profile:focus .avatar{transform:scale(1.18);border:4px solid white}
+.profile strong{overflow:hidden;text-overflow:ellipsis;max-width:300px;font-weight:400;white-space:nowrap}
+.profile small{margin-top:10px}
+
+#flow.fullSettings{background:linear-gradient(90deg,#08080aec,#08080abf 32%,#08080a56),linear-gradient(transparent,#02020266),var(--scene);background-size:cover;background-position:center}
+.fullSettings h1,.fullSettings>.avatar,.fullSettings time,.categories,.settingsPane{position:absolute}
+.fullSettings h1{font-weight:500;font-size:57px;margin:0;left:120px;top:77px}
+.fullSettings time{top:85px;right:249px;font-size:31.5px;font-weight:500}
+.fullSettings>.avatar{right:123px;top:63px;display:flex;align-items:center;justify-content:center}
+.categories{left:102px;top:206px;width:622px}
+.settingsPane{top:182px;left:764px;width:1040px;height:831px;padding:43px 29px}
+.settingsPane h2{margin-bottom:36px}
+.settingRow{width:100%;height:84px;margin-bottom:13.5px;border-radius:50px;padding:0 35px;justify-content:flex-start;text-align:left;font-size:32px}
+.settingRow .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.settingRow .symbol{margin-right:34px}
+.settingRow .symbol:last-child,.settingRow small,.settingRow .switch{margin-left:auto;margin-right:0;flex-shrink:0}
+.settingRow small{font-size:24px;opacity:.85}
+.settingRow.chosen{background:#ffffff24}
+.settingRow:focus{background:#fafafa;color:#151619}
+.settingRow:focus:after{display:none}
+.categories .settingRow:not(.chosen) .symbol:last-child{opacity:0}
+.categories .settingRow{font-size:34.5px}
+.switch{height:36px;width:68px;border-radius:25px;background:#ffffff47;padding:6px}
+.switch:before{content:"";display:block;width:24px;height:24px;border-radius:50%;background:white}
+[aria-pressed=true] .switch{background:#fafafa}
+[aria-pressed=true] .switch:before{margin-left:32px;background:#17181c}
+button:focus .switch{background:#0003}
+button:focus .switch:before{background:#17181c}
+button[aria-pressed=true]:focus .switch{background:#15161a}
+button[aria-pressed=true]:focus .switch:before{background:#fafafa}
+.dialog p{line-height:1.4;white-space:pre-line}
+.dialog .settingRow{margin-bottom:7px}
+.quickTop button.avatar{margin:0;font-size:33px}
+.quickTop button.avatar:focus:after{display:block}
+.quickTop button.avatar:focus{background:#192334!important;color:white!important}
+#cells button{flex-direction:row}
+#cells .symbol{font-size:37px;margin-right:15px}
+#cells button small{display:block}
+#footer{display:flex;right:50px;justify-content:space-between;align-items:center;bottom:25px}
+#footer button{border-radius:44px;padding:12px 16px}
+#footer button:focus:after{display:none}
+[hidden]{display:none!important}
+body{--accent:#fafafa}
+body[data-theme="1"]{--accent:#b2dafb}
+body[data-theme="2"]{--accent:#ffd6b0}
+body[data-theme="3"]{--accent:#e4cfff}
+nav button:focus,.settingRow:focus,.pill:not(.google):focus,.action:focus,#panel button:focus{background:var(--accent)}
+button:focus:after{border-color:var(--accent)}
+
+
+#flow.setup,#flow.pairing{background:linear-gradient(90deg,#090909ed,#090909bd 32%,#0909094a 83%),linear-gradient(#09090938,#0909098e),url(wallpapers/the-night-is-coming.jpg) center/cover}
+.intro h1{letter-spacing:0}
+.welcome .intro{top:305px}
+.welcome .choices{top:153px}
+.google.pill,.google.pill:focus{background-size:105.6% auto}
+.chooser .youtube img{width:auto;height:100%}
+.chooser .youtube b{display:none}
+.chooser .plex img,.chooser .disney img,.chooser .prime img{clip-path:none;width:auto;height:100%;transform:none;object-fit:contain}
+.chooser .prime{background:#0879f8}
+.chooser .disney{background:linear-gradient(#06273a,#058998 78%,#74ebee)}
+.chooser .netflix img{height:auto;width:81%;object-fit:contain}
+.codeBox.loading{padding-top:80px}
+.codeBox.loading small{display:block;margin-top:32px;color:#ddd}
+.codeBox.loading p{margin-top:35px;max-width:100%}
+.codeBox.loading .pill{margin-top:56px}
+.settingsPane .settingRow{font-size:31.5px}
+.dialog{max-height:1050px}
+.dialog p{font-size:27px}
+.home:not(.browse) #hero{top:calc(709px - var(--featuredHeight))}
+body:not(.contrast) .apps #wall:after,body:not(.contrast) .library #wall:after,body:not(.contrast) .simple #wall:after{background:linear-gradient(#09090950,#090909a3),linear-gradient(90deg,#05050573,#0505052b)}
+
+
+.summary .cast{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dialog .settingRow{white-space:nowrap;overflow:hidden}
+.dialog .label{text-overflow:ellipsis}
+#flow.modal .dialog{background:linear-gradient(145deg,#242426f2,#111113f7)}

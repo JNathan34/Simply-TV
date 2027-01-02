@@ -1,0 +1,39 @@
+/* Use the original LG artwork and colour on every surface, including focused
+   quick settings and the remote editor. Only the focus ring changes colour. */
+.fromLG .face,.fromSetup .face{
+  background:var(--appColor);mix-blend-mode:normal!important;filter:none!important
+}
+.fromLG .face img.tvIcon,.fromSetup .face img.tvIcon{
+  width:100%!important;height:var(--artHeight,100%);object-fit:contain;object-position:center;
+  flex-shrink:0;margin:0;clip-path:none;filter:none;transform:none
+}
+/* Size the artwork, including its original clear space, for a 16:9 tile.
+   High resolution images are local files and never need a network request. */
+.fromLG.highRes .face img.tvIcon{height:var(--markH,100%);width:var(--markW,100%)!important}
+.highRes.plex{--markW:59%}
+.highRes.appletv{--markW:52%}
+.fromLG.highRes.appletv .face img.tvIcon{filter:brightness(0) invert(1)}
+.highRes.netflix{--markW:67%}
+.highRes.youtube{--markW:98%}
+.highRes.lg_amazon_alexa_view{--markW:47%}
+.highRes.prime{--markH:116%}
+.highRes.itvx{--markH:146%}
+.highRes.disney,.highRes.geforce,.highRes.tubi,.highRes.rakuten,.highRes.luna,.highRes.lg_chilieu{--markH:112%}
+.fromLG.highRes.bbc .face img.tvIcon,.fromLG.highRes.iplayerSounds .face img.tvIcon{object-fit:cover}
+.fromLG:not(.highRes) .face img.tvIcon{max-height:152px}
+#cells button.fromLG:focus:after,#cells button.fromSetup:focus:after,
+.remoteGrid button.fromLG.remoteSelected:after,.remoteGrid button.fromSetup.remoteSelected:after,
+.remoteGrid button.fromLG:focus:after,.remoteGrid button.fromSetup:focus:after{
+  content:"";display:block;position:absolute;top:-6px;left:-6px;right:-6px;bottom:-6px;
+  border:4px solid #fff;border-radius:inherit;box-shadow:0 0 0 1px #0007;pointer-events:none
+}
+.lgApp .face{background:#233653;color:#fafafa;padding:5% 6%;font-weight:500;text-align:center}
+.nativeName{max-width:100%;display:-webkit-box;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:break-word;line-height:1.15;font-size:.9em}
+#cells button.lgApp:focus .face,.remoteGrid button.lgApp:focus .face,.remoteGrid button.lgApp.remoteSelected .face{background:#fafafa;color:#181818}
+
+
+#appsHeading{display:none;position:absolute;left:123px;top:213px}
+.apps #appsHeading{display:block}
+.apps #content{top:258px}
+.apps #rails{top:28px}
+.apps .row h2{display:none}
